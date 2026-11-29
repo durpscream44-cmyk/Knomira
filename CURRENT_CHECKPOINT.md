@@ -1,3 +1,15 @@
+# Knomira — PLAY-02R1 startup repair candidate
+
+**CP-2026-11-29-07 · PARTIAL / separate draft, not runtime accepted.**
+
+- Manual ChatGPT implementation, issue #65. Base #61 exact f2a22de396de7204e7c05ff882b41805d82f1f08. Branch feature/play02r1-name-generation-guard-20261129; source 44b850a8cb510705e2b1582fb85903301720e95f. No Codex work performed here.
+- #61 and #63 all three exact-head Windows CI runs passed, but packaged runtime FAILED. #61 artifact 15305671078 Exit Test caused 0xc0000005 / exit 1 / orphan marked root; second same-artifact Escape exit 0 cleaned root, OpenAL 18-buffer warning. R2 queued-close repair separately owned by Codex per handoff; not visible on GitHub when checked. Do not duplicate it.
+- #63 artifact 15306536372 head 1ab2bc3cb4bc5090a7a18ad936b44581f0152e0f: Start caused Qt6Cored.dll 6.8.3 qstring.h:1096 n <= d.size - pos; aborted, no world, exit 1, orphan root, empty save. Neither accepted; root cause of observed startup assertion remains unconfirmed without stack.
+- R1 confirmed shared defect: Strings::replaceNamePart2 sampled zero-based values as SQLite rowids, unchecked empty pools and out[0]. Game constructor creates NeighborManager which generates names. Fix: sample actual nonempty word rows, guard empty/malformed tokens/rules, warn and return "Unnamed Kingdom" for invalid rule. Preserve normal reserved words, compound behavior, RNG policy, DB API and save format. Fallback can repeat only on invalid name data; follow-up if diagnostics indicate actual data issues.
+- Changed only src/gui/strings.cpp, prototype/rmlui/engine_services_bootstrap_test.cpp, this checkpoint. Existing asset-free service test adds isolated in-memory transaction with deterministic single-outcome fixtures: rowid 1, sparse rowids, blank/NULL, compound, missing column, malformed token, no words/rules; rollback verified. No local compile or GPU test, CI pending. No production saves/assets, C1A, threading, merges or automatic dispatch.
+- Next: verify exact candidate CI, independent review; reconcile R2 separately with #61 and then #63 after acceptance. Capture startup stack if assertion repeats; repeat isolated desktop startup and exit, resize, invalid shader, >100 ticks/pause/speed/zero preview jobs. No source/CI pass substitutes for actual runtime. Preserve failed roots for diagnosis. Master pointer remains #61; this is an unaccepted parallel repair.
+
+## Historical base checkpoint
 # Knomira — Current Development Checkpoint
 
 **Checkpoint CP-2026-11-29-01** · **Status: PARTIAL, draft work only**
