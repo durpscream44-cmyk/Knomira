@@ -1,3 +1,14 @@
+# Knomira — PLAY-02R1 desktop verification update
+
+**CP-2026-11-29-10 · PARTIAL / separate draft, not runtime accepted.**
+
+## Latest evidence (supersedes historical status below)
+- Draft PR #66 branch `feature/play02r1-name-generation-guard-20261129`, tested head `74ccd1b0ad4095ff8910971873ef766591bb619b`, source `44b850a8cb510705e2b1582fb85903301720e95f`, base PR #61 `f2a22de396de7204e7c05ff882b41805d82f1f08`. All three named Windows workflows PASS at tested head: Noesis-free 46300701896, Qt-hosted 46300701858, prototype 46300701843. Additional unnamed Actions run 46309112230 reports startup_failure; not evidence of a source compile or game runtime failure. Cause unverified.
+- Owner/Codex desktop report November 29: exact Noesis-free artifact 15326108083, digest sha256:8e816051c99924c843966cd8190eca3ac2d01891647b79d2cdf1ec4733d93bec; asset-free preflight passed; one disposable colony rendered visibly with copied authorized content; Escape exited code 0 and removed marked root. Exit Test intentionally not clicked because #66 lacks queued-close repair. One successful startup does not prove intermittent #63 QString assertion eliminated or establish its cause. No production saves touched.
+- Separate draft PR #67 queued-close source `1d2e345387e9f03efa26860cbb076183a9c5bb4f`, tested head `00beccd42ec0842c6781611d03b823293ea921e7`, artifact 15329078238, digest sha256:5ee8a9b933e84947cc9c34443434266fccf1885a44fd661fb3df2cf6afb7363d. All three named Windows workflows passed; local Debug and packaged artifact each rendered colony and Exit Test exited code 0 with root cleanup; known OpenAL 18-buffer warning. Authoritative checkpoint CP-2026-11-29-03 at `1b2f5cb84bc4ceb8297aff157de07f01469ec6f0`; PR description stale due GitHub account write restriction. Additional unnamed run 46309115614 startup_failure; cause unverified. No combined source yet.
+- Both draft, unmerged, independent reviews empty. Repeat startup on #66 and close paths on #67; obtain independent reviews, then plan separate combined candidate and regression. #63 pause/speed, invalid shader, resize, real gameplay and C1A remain blocked. No worker migration, production saves, asset publication, merge or automatic dispatch. This update records reported local observations, not desktop execution by ChatGPT. GitHub account previously returned 403 email verification required; do not circumvent. Master pointer unchanged.
+
+## Historical R1 checkpoint (retained)
 # Knomira — PLAY-02R1 startup repair candidate
 
 **CP-2026-11-29-07 · PARTIAL / separate draft, not runtime accepted.**
