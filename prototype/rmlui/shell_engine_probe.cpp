@@ -177,6 +177,31 @@ bool KnomiraShellEngineProbe::hasGame() const {
     return manager_ && manager_->game();
 }
 
+bool KnomiraShellEngineProbe::paused() const {
+    return !manager_ || manager_->thread() != QThread::currentThread() ||
+           manager_->paused();
+}
+
+bool KnomiraShellEngineProbe::fast() const {
+    return manager_ && manager_->thread() == QThread::currentThread() &&
+           manager_->gameSpeed() == GameSpeed::Fast;
+}
+
+bool KnomiraShellEngineProbe::setPaused(bool paused) {
+    if (!manager_ || manager_->thread() != QThread::currentThread() || !hasGame())
+        return false;
+    manager_->eventConnector()->onSetPause(paused);
+    return manager_->paused() == paused;
+}
+
+bool KnomiraShellEngineProbe::setFast(bool fast) {
+    if (!manager_ || manager_->thread() != QThread::currentThread() || !hasGame())
+        return false;
+    const auto speed = fast ? GameSpeed::Fast : GameSpeed::Normal;
+    manager_->eventConnector()->onSetGameSpeed(speed);
+    return manager_->gameSpeed() == speed;
+}
+
 QString KnomiraShellEngineProbe::saveRoot() const {
     return root_ && root_->isValid()
         ? root_->path() + QStringLiteral("/save")
