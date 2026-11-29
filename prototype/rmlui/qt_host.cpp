@@ -1762,7 +1762,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 #endif
     } else if (id == "exit_world_probe") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        window_->close(); // No saving: all data resides in a marked QTemporaryDir.
+        // Return from RmlUi's click dispatch before closeEvent shuts RmlUi down.
+        // No saving: all data resides in a marked QTemporaryDir.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     } else if (id == "toggle_mine_preview") {
