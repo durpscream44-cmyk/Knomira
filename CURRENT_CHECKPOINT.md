@@ -1,3 +1,18 @@
+# Knomira — PLAY-02B candidate checkpoint
+
+**CP-2026-11-29-02 · PARTIAL / dependent draft, not accepted.**
+
+- Manual provider: ChatGPT GPT-6.2. Owner asked to recheck and continue development; task [#62](https://github.com/durpscream44-cmyk/Knomira/issues/62). No Codex or automatic dispatch.
+- Candidate branch: `feature/play02b-probe-simulation-controls-20261129`. Source SHA `7cc0618c4af552acd49a5d60619b6d6cb9dd1f0c`. This checkpoint commit is documentation only.
+- Base: draft [#61](https://github.com/durpscream44-cmyk/Knomira/pull/61) exact head `f2a22de396de7204e7c05ff882b41805d82f1f08`, gameplay source `b0d63e50a79e287e20a3ec6bf215b02303459763`; all three base workflows passed ([Noesis-free](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46248755373), [Qt-hosted](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46248755392), [prototype](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46248755431)). Neither #61 nor #60 merged. #61 independent review and supervised resize/invalid-shader/shutdown regressions remain pending.
+- Base local observations only: Codex observed original rendered world, camera navigation, tile inspection, non-submitting mining preview and clean exit. No local desktop execution in this session; new controls not runtime-proven.
+- New source: five allowed files in `prototype/rmlui/` (qt_host.cpp, game_shell.rml, shell_engine_probe.h/.cpp, shell_engine_preflight_test.cpp). Queued UI heartbeat reply, explicit engine-backed Pause/Resume/Normal/Fast, tick/status text, same-thread/no-game guards, pause before renderer release, negative preflight assertions. Existing mining preview and test-root isolation unchanged. No calendar HUD, real jobs, threading migration, save/load, production code, workflow, or save schema edits.
+- Source checks: exact replacement anchors and fetched base blobs; checked existing EventConnector, GameManager and GameSpeed/tick types, CMake test linkage. No compile/test executed in ChatGPT. Candidate CI not yet verified at publication; do not transfer #61 status. No real GPU acceptance or independent approval.
+- Next: inspect exact candidate PR head Windows CI; fix only a proven in-scope failure. Obtain independent review of #61 and candidate, then supervised disposable Windows regression: valid render, resize/hit test, invalid nonempty shader failure, >100 actual ticks, pause freezes tick, resume advances, normal/fast confirmed, mining preview submits nothing, close running/paused, temp-root cleanup. Stop on failure. No merges, no production saves/assets publication, no unattended agents. Next design after acceptance: responsive startup/thread ownership before real commands.
+- Master checkpoint pointer remains #61 intentionally; candidate is a dependent unaccepted draft. Follow #62/its linked PR for latest candidate; don't overwrite user local checkout.
+
+## Base checkpoint (historical, unchanged)
+
 # Knomira — Current Development Checkpoint
 
 **Checkpoint CP-2026-11-29-01** · **Status: PARTIAL, draft work only**
