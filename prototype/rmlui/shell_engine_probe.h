@@ -24,6 +24,11 @@ public:
     // Deliberately synchronous while rendering/thread integration is unverified.
     bool startNewGame(QString* error);
     bool hasGame() const;
+    // Test-only controls: valid only on the current probe's owning UI thread.
+    bool paused() const;
+    bool fast() const;
+    bool setPaused(bool paused);
+    bool setFast(bool fast);
     QString saveRoot() const;
 
 private:
