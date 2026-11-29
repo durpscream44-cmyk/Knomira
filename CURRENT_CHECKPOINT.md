@@ -1,3 +1,16 @@
+# Knomira — PLAY-02R1/R2 individual desktop regression matrix
+
+**CP-2026-11-29-11 · PARTIAL / individual desktop checklist passed, independent reviews and combined regression pending.**
+
+## Current evidence (supersedes earlier provisional observations)
+- Owner/Codex reports exact #66 packaged artifact 15326108083, tested head `74ccd1b0ad4095ff8910971873ef766591bb619b`, source `44b850a8cb510705e2b1582fb85903301720e95f`, digest sha256:8e816051c99924c843966cd8190eca3ac2d01891647b79d2cdf1ec4733d93bec. Three separate disposable colony startups visibly rendered, no QString assertion or name-generation warning observed. All three Escape exits returned 0 and removed marked roots. Exit Test intentionally not used because R2 is absent. Three named Windows CI workflows and asset-free preflight passed. Supports R1; does not prove the intermittent #63 assertion's cause or permanent elimination.
+- Owner/Codex reports exact #67 packaged artifact 15329078238, tested head `00beccd42ec0842c6781611d03b823293ea921e7`, source `1d2e345387e9f03efa26860cbb076183a9c5bb4f`, digest sha256:5ee8a9b933e84947cc9c34443434266fccf1885a44fd661fb3df2cf6afb7363d. Four separate disposable colonies visibly rendered; Exit Test twice, Escape once, native title-bar Close once; all four returned 0, all marked roots removed, no access violation. Local Debug button exit also passed. Three named Windows CI workflows and asset-free preflight passed. This supports R2 for the tested paths, not long-session or gameplay acceptance.
+- All seven packaged runs emitted known OpenAL `18 Buffers not deleted` warning; no other console errors reported. Track audio cleanup separately, do not widen these repairs.
+- Verified published #67 [CP-2026-11-29-04](https://github.com/durpscream44-cmyk/Knomira/blob/fix/play02a-world-probe-queued-exit-20261129/CURRENT_CHECKPOINT.md) at `bb9260707debb9b88c232bbc6f571f21e20d43fe` contains matrix and differs from tested head only in CURRENT_CHECKPOINT.md. #67 PR description stale after reported 403 email-verification restriction. Isolated local fix worktree synced to that head per handoff; primary checkout untouched. #66 prior head `02bb030aebebb075078791df632f99a4af503931` also differs from tested head only in CURRENT_CHECKPOINT.md.
+- Both PRs share #61 base `f2a22de396de7204e7c05ff882b41805d82f1f08`, remain draft and unmerged, independent review lists verified empty. No combined candidate created. No production saves touched. No desktop execution by ChatGPT; records reported local evidence. Prior unnamed Actions startup_failure runs remain separately unexplained, not source/runtime test failures.
+- Next exact action: independent review of #66/#67 (and inherited #61/#63 gates); only then separately authorize and prepare combined repair candidate, verify exact-head CI and repeat isolated desktop regressions before reconciling #63 simulation controls. C1A and active worker migration remain suspended. No merge, dispatch, source edit or master pointer change in this checkpoint update.
+
+## Earlier R1 observations (historical)
 # Knomira — PLAY-02R1 desktop verification update
 
 **CP-2026-11-29-10 · PARTIAL / separate draft, not runtime accepted.**
