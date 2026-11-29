@@ -1,11 +1,20 @@
 # Knomira — Current Development Checkpoint
 
-**Checkpoint CP-2026-11-29-01** · **Status: PARTIAL, draft work only**
+**Checkpoint CP-2026-11-29-02** · **Status: PARTIAL, draft work only**
 
-## Exact source and publication state
+## Latest packaged desktop check and pending exit fix
 
-- Latest playable-first source branch: `feature/play02a-world-probe-interaction-20261129` on draft [PR #61](https://github.com/durpscream44-cmyk/Knomira/pull/61), stacked on draft [PR #60](https://github.com/durpscream44-cmyk/Knomira/pull/60) at `d7952d0077d9c43a980e44a1fef377243afb0dd7`. No gameplay code has been merged to `master`.
-- Latest source commit: `b0d63e50a79e287e20a3ec6bf215b02303459763` (test-only world camera, tile inspection and safer close). The checkpoint/instruction edit may add a later docs-only commit; compare source changes against this SHA.
+- This checkpoint's latest source branch is `fix/play02a-world-probe-queued-exit-20261129`, based on draft PR #61. Source commit `1d2e345387e9f03efa26860cbb076183a9c5bb4f` changes only `prototype/rmlui/qt_host.cpp`: the test probe queues its Exit Test close until the RmlUi click callback returns. The local Debug `knomira_game_shell_world_probe` build passed. Exact-head Windows CI, packaged button regression, and independent review are pending. The fix is not in PR #61 or PR #63 until integrated.
+- The exact PR #61 packaged artifact rendered a disposable colony. Clicking **Exit Test** then crashed with Windows exception `0xc0000005` and exit code 1. A second run of the same artifact rendered the colony and exited with code 0 on **Escape**; its disposable temporary root was removed. The synchronous `window_->close()` inside the click callback is the source-based cause hypothesis, not a confirmed stack trace.
+- Draft [PR #63](https://github.com/durpscream44-cmyk/Knomira/pull/63) at source/head `1ab2bc3cb4bc5090a7a18ad936b44581f0152e0f` passed its three Windows CI jobs, but a single packaged colony-start attempt hit a Qt 6.8.3 `qstring.h:1096` assertion before rendering. Its asset-free preflight passed. The cause and repeatability remain unknown; pause/speed desktop acceptance is blocked.
+- Both packaged probes used copied, authorized test content and separate marked disposable temporary roots. No production saves were accessed or changed. The primary checkout remains untouched. PRs #61 and #63 remain draft, unmerged, and awaiting independent review. Do not advance threading or claim playable acceptance from these runs.
+
+The earlier PR #61 source/CI and local interaction record below is historical context. The latest source and runtime observations are above; compare the named branch's source commit before using the older next-action list.
+
+## Earlier PR #61 source and publication record
+
+- Earlier playable-first source branch: `feature/play02a-world-probe-interaction-20261129` on draft [PR #61](https://github.com/durpscream44-cmyk/Knomira/pull/61), stacked on draft [PR #60](https://github.com/durpscream44-cmyk/Knomira/pull/60) at `d7952d0077d9c43a980e44a1fef377243afb0dd7`. No gameplay code has been merged to `master`.
+- Earlier source commit: `b0d63e50a79e287e20a3ec6bf215b02303459763` (test-only world camera, tile inspection and safer close). Later checkpoint-only commits do not change that source.
 - **PR #61 Windows CI passed at head `313fb7b747b83493ac244638d4c78640a2fa6b8b` (which includes source commit `b0d63e5`):** [Noesis-free game shell 46247654619](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46247654619), [Qt-hosted RmlUi 46247654564](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46247654564), and [RmlUi prototype 46247654622](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46247654622). A later checkpoint-only commit does not change the tested source. CI did not perform a visible GPU colony acceptance test.
 - PR #60 is a packaging prerequisite; its exact-head [Noesis-free Windows run 45975786841](https://github.com/durpscream44-cmyk/Knomira/actions/runs/45975786841) passed. The separate legacy Noesis build is blocked by its existing license assertion.
 - The primary `C:/Users/durps/Knomira` checkout contains pre-existing user changes. Work is isolated in `C:/Users/durps/Knomira/work/ci-runtime-packaging-20261127`; do not reset or overwrite the primary checkout.
