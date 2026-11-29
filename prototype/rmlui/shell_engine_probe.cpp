@@ -12,6 +12,7 @@
 #include "../../src/gui/eventconnector.h"
 #include "../../src/gui/strings.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -79,10 +80,16 @@ bool KnomiraShellEngineProbe::prepare(QString* error) {
 }
 
 bool KnomiraShellEngineProbe::startNewGame(QString* error) {
-    const QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
+    QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
+    if (content.isEmpty()) {
+        const QString adjacentTestContent = QDir::cleanPath(
+            QCoreApplication::applicationDirPath() + QStringLiteral("/test-content"));
+        if (QFileInfo::exists(adjacentTestContent + QStringLiteral("/tilesheet/default.png")))
+            content = adjacentTestContent;
+    }
     if (content.isEmpty())
         return fail(error, QStringLiteral(
-            "No test tilesheets supplied. Set KNOMIRA_TEST_CONTENT_DIR to authorized local assets."));
+            "No test tilesheets supplied. Set KNOMIRA_TEST_CONTENT_DIR or stage authorized assets in test-content beside the executable."));
     if (!QDir::isAbsolutePath(content) ||
         !QFileInfo::exists(content + QStringLiteral("/tilesheet/default.png")))
         return fail(error, QStringLiteral("Authorized test content directory is invalid."));
@@ -108,6 +115,23 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error) {
         QFile shader(assetDir + QStringLiteral("/") + relativePath);
         if (!shader.open(QIODevice::ReadOnly) || shader.size() <= 0)
             return fail(error, QStringLiteral("Required renderer shader missing, unreadable or empty: ")
+                               + relativePath);
+    }
+
+    for (const auto& aiId : DB::ids("AI")) {
+        const QString xmlName = DB::select("BehaviorTree", "AI", aiId).toString();
+        const QString relativePath = QStringLiteral("ai/") + xmlName;
+        if (xmlName.isEmpty() || QFileInfo(xmlName).fileName() != xmlName ||
+            !QFileInfo::exists(assetDir + QStringLiteral("/") + relativePath))
+            return fail(error, QStringLiteral("Required behavior tree missing or invalid: ")
+                               + relativePath);
+    }
+
+    for (const char* jsonName : {"newgame.json", "profs.json"}) {
+        const QString relativePath = QStringLiteral("JSON/") + QString::fromLatin1(jsonName);
+        QFile jsonFile(assetDir + QStringLiteral("/") + relativePath);
+        if (!jsonFile.open(QIODevice::ReadOnly) || jsonFile.size() <= 0)
+            return fail(error, QStringLiteral("Required game configuration missing, unreadable or empty: ")
                                + relativePath);
     }
 

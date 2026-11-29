@@ -129,6 +129,8 @@
     #world_hud { display: none; position: absolute; top: 16px; left: 16px;
                  width: 410px; padding: 18px; border: 2px solid #bc9760;
                  background-color: #17262ce6; }
+    #camera_status, #cursor_status, #selection_status, #action_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
+    #tile_info { display: block; max-width: 330px; max-height: 190px; overflow-y: auto; margin: 8px 0px 0px 0px; color: #e3e9e6; font-size: 12px; }
     #world_hud button { width: 215px; min-height: 42px; margin-top: 12px; }
   </style>
 </head>
@@ -206,7 +208,13 @@
   </div>
   <div id="world_hud">
     <p class="eyebrow">ORIGINAL WORLD RENDERER · TEST ONLY</p>
-    <p>Disposable colony. No gameplay controls or saving connected. Press Escape or Xbox B / Back to exit.</p>
+    <p>Camera test: drag or WASD / arrows pan, Q / E rotate, +/- zoom, PageUp / PageDown change floors. No gameplay or saving. Escape or Xbox B / Back exits.</p>
+    <p id="camera_status">Floor 100 | Zoom 1.00 | Rotation 0</p>
+    <p id="cursor_status">Hover: —</p>
+    <p id="selection_status">Selected: —</p>
+    <p id="action_status">Mode: tile inspection</p>
+    <p id="tile_info">Click a tile to inspect its contents.</p>
+    <button id="toggle_mine_preview">Preview mining</button>
     <button id="exit_world_probe">Exit Test</button>
   </div>
 </body>

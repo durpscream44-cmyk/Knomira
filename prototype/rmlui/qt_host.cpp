@@ -40,8 +40,11 @@
 // Do not add it to the shipping menu or the existing engine-only probe.
 #include "../../src/gui/mainwindowrenderer.h"
 #include "../../src/gui/eventconnector.h"
+#include "../../src/gui/aggregatorselection.h"
+#include "../../src/gui/aggregatortileinfo.h"
 #include "../../src/base/global.h"
 #include "../../src/base/gamestate.h"
+#include "../../src/base/selection.h"
 #endif
 #ifdef KNOMIRA_GAME_SHELL
 #include "save_catalog.h"
@@ -95,6 +98,50 @@ int Modifiers(Qt::KeyboardModifiers modifiers) {
     if (modifiers & Qt::MetaModifier) result |= Rml::Input::KM_META;
     return result;
 }
+
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+std::string EscapeRmlText(const QString& text) {
+    std::string escaped = text.toUtf8().toStdString();
+    auto replaceAll = [&escaped](const std::string& from, const std::string& to) {
+        size_t offset = 0;
+        while ((offset = escaped.find(from, offset)) != std::string::npos) {
+            escaped.replace(offset, from.size(), to);
+            offset += to.size();
+        }
+    };
+    replaceAll("&", "&amp;");
+    replaceAll("<", "&lt;");
+    replaceAll(">", "&gt;");
+    return escaped;
+}
+
+std::string FormatTileInfo(const GuiTileInfo& info) {
+    QStringList lines;
+    for (const QString* detail : {&info.wall, &info.floor, &info.embedded,
+                                  &info.plant, &info.water, &info.constructed}) {
+        if (!detail->isEmpty()) lines.append(*detail);
+    }
+    if (!info.designationName.isEmpty()) lines.append("Designation: " + info.designationName);
+    if (!info.jobName.isEmpty()) lines.append("Job: " + info.jobName);
+    if (info.numGnomes || info.numAnimals || info.numMonsters)
+        lines.append(QString("Creatures: %1 (Gnomes %2, animals %3, monsters %4)")
+            .arg(info.numGnomes + info.numAnimals + info.numMonsters)
+            .arg(info.numGnomes).arg(info.numAnimals).arg(info.numMonsters));
+    if (info.numItems) lines.append(QString("Items: %1").arg(info.numItems));
+    for (int i = 0; i < qMin(3, info.creatures.size()); ++i)
+        lines.append(info.creatures[i].text);
+    for (int i = 0; i < qMin(3, info.items.size()); ++i)
+        lines.append(info.items[i].text);
+    if (lines.isEmpty()) lines.append("No terrain, objects, or creatures reported.");
+
+    std::string result;
+    for (const QString& line : lines) {
+        if (!result.empty()) result += "<br/>";
+        result += EscapeRmlText(line);
+    }
+    return result;
+}
+#endif
 
 Rml::Input::KeyIdentifier Key(int qtKey) {
     using namespace Rml::Input;
@@ -261,17 +308,37 @@ public:
     }
 #endif
 
+    void ReleaseRml() {
+        if (!glContext_ || !glContext_->makeCurrent(this)) {
+            qWarning() << "No GL context available for RmlUi teardown";
+            return;
+        }
+        // Shutdown while the QWindow surface still exists. Once closeEvent
+        // reaches QWindow::closeEvent, Qt may retire that surface before the
+        // destructor can make the context current again.
+        if (rmlInitialised_) {
+            // Queued engine notifications may still be delivered between
+            // closeEvent() and QObject destruction. Make their UI callbacks
+            // harmless before RmlUi invalidates the document and context.
+            document_ = nullptr;
+            context_ = nullptr;
+            Rml::Shutdown();
+            rmlInitialised_ = false;
+        }
+        renderer_.reset();
+        if (glLoaderInitialised_) {
+            RmlGL3::Shutdown();
+            glLoaderInitialised_ = false;
+        }
+        glContext_->doneCurrent();
+    }
+
     ~QtMenuWindow() override {
         timer_.stop();
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         ReleaseWorldRenderer(); // fallback if closeEvent was not delivered
 #endif
-        if (glContext_ && glContext_->makeCurrent(this)) {
-            if (rmlInitialised_) Rml::Shutdown();
-            renderer_.reset();
-            if (glLoaderInitialised_) RmlGL3::Shutdown();
-            glContext_->doneCurrent();
-        }
+        ReleaseRml();
     }
 
     void SetStatus(const char* message) {
@@ -281,6 +348,27 @@ public:
         }
         requestUpdate();
     }
+
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    void ToggleMinePreview() {
+        if (!worldViewActive_ || !Global::sel || !document_) return;
+        if (Global::sel->action() == "Mine")
+            Global::sel->clear();
+        else
+            Global::sel->setAction("Mine");
+
+        const bool active = Global::sel->action() == "Mine";
+        if (auto* button = document_->GetElementById("toggle_mine_preview"))
+            button->SetInnerRML(active ? "Cancel mining preview" : "Preview mining");
+        if (auto* status = document_->GetElementById("action_status"))
+            status->SetInnerRML(active
+                ? "Mode: mining preview (map clicks never queue jobs)"
+                : "Mode: tile inspection");
+        if (hasWorldPointerPosition_)
+            UpdateProbeMouse(lastWorldPointerPosition_, Qt::NoModifier);
+        requestUpdate();
+    }
+#endif
 
     // Keyboard and Xbox controllers share a single, deterministic menu cursor.
     // The same navigation actions can later be routed to the real game UI.
@@ -430,6 +518,27 @@ public:
                 SetStatus("World shaders failed. Test colony remains paused. Exit and restart; see log.");
                 return;
             }
+            QObject::connect(Global::eventConnector->aggregatorSelection(),
+                             &AggregatorSelection::signalCursorPos, this,
+                             [this](const QString& position) {
+                if (!document_) return;
+                if (auto* cursor = document_->GetElementById("cursor_status"))
+                    cursor->SetInnerRML("Hover: " + position.toStdString());
+            }, Qt::QueuedConnection);
+            QObject::connect(Global::eventConnector->aggregatorSelection(),
+                             &AggregatorSelection::signalSelectTile, this,
+                             [this](unsigned int tileId) {
+                if (!document_) return;
+                if (auto* selection = document_->GetElementById("selection_status"))
+                    selection->SetInnerRML("Selected: " + Position(tileId).toString().toStdString());
+            }, Qt::QueuedConnection);
+            QObject::connect(Global::eventConnector->aggregatorTileInfo(),
+                             &AggregatorTileInfo::signalUpdateTileInfo, this,
+                             [this](const GuiTileInfo& info) {
+                if (!document_) return;
+                if (auto* details = document_->GetElementById("tile_info"))
+                    details->SetInnerRML(FormatTileInfo(info));
+            }, Qt::QueuedConnection);
         }
         const QSize pixels = size() * devicePixelRatio();
         worldRenderer_->resize(pixels.width(), pixels.height());
@@ -452,6 +561,8 @@ public:
                 hud->SetProperty("display", "block");
         }
         worldViewActive_ = true;
+        UpdateProbeRenderParams();
+        RefreshWorldCameraStatus();
         glContext_->doneCurrent();
         requestUpdate();
         qInfo() << "Experimental original world render bridge enabled; GPU output NOT yet verified";
@@ -806,7 +917,12 @@ protected:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void closeEvent(QCloseEvent* event) override {
         // Release GPU objects before Qt disposes the QWindow surface.
+        // Prevent a queued update/timer tick from rendering through a context
+        // whose global RmlUi resources have just been shut down.
+        timer_.stop();
+        failed_ = true;
         ReleaseWorldRenderer();
+        ReleaseRml();
         QWindow::closeEvent(event);
     }
 #endif
@@ -824,6 +940,7 @@ protected:
             if (pixels.width() > 0 && pixels.height() > 0)
                 worldRenderer_->resize(pixels.width(), pixels.height());
         }
+        UpdateProbeRenderParams();
 #endif
         requestUpdate();
     }
@@ -837,6 +954,29 @@ protected:
     }
 
     void mouseMoveEvent(QMouseEvent* event) override {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (worldViewActive_ && worldPointerPressed_ && worldRenderer_) {
+            if (!worldPanning_ && (event->position() - worldPressPosition_).manhattanLength() >= 5.0)
+                worldPanning_ = true;
+            if (worldPanning_) {
+                const QPointF delta = (event->position() - lastWorldPanPosition_) * devicePixelRatio();
+                worldRenderer_->move(float(delta.x()), float(delta.y()));
+                lastWorldPanPosition_ = event->position();
+                UpdateProbeRenderParams();
+                RefreshWorldCameraStatus();
+                requestUpdate();
+                event->accept();
+                return;
+            }
+        }
+        if (worldViewActive_ && !IsWorldHudPointer(Rml::Vector2f(
+                float(std::lround(event->position().x() * devicePixelRatio())),
+                float(std::lround(event->position().y() * devicePixelRatio()))))) {
+            lastWorldPointerPosition_ = event->position();
+            hasWorldPointerPosition_ = true;
+            UpdateProbeMouse(event->position(), event->modifiers());
+        }
+#endif
         if (context_) {
             const double scale = devicePixelRatio();
             context_->ProcessMouseMove(
@@ -850,6 +990,22 @@ protected:
     void mousePressEvent(QMouseEvent* event) override {
 #ifdef KNOMIRA_GAME_SHELL
         pendingScrollToFocus_ = false; // Never auto-scroll under a mouse click.
+#endif
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (worldViewActive_ && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton) && context_) {
+            const double scale = devicePixelRatio();
+            const Rml::Vector2f pointer{
+                float(std::lround(event->position().x() * scale)),
+                float(std::lround(event->position().y() * scale))};
+            if (!IsWorldHudPointer(pointer)) {
+                worldPointerPressed_ = event->button() == Qt::LeftButton;
+                worldPanning_ = false;
+                worldPressPosition_ = event->position();
+                lastWorldPanPosition_ = event->position();
+                event->accept();
+                return;
+            }
+        }
 #endif
         if (context_) {
             const double scale = devicePixelRatio();
@@ -896,6 +1052,29 @@ protected:
     }
 
     void mouseReleaseEvent(QMouseEvent* event) override {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (worldViewActive_ && worldPanning_ && event->button() == Qt::LeftButton) {
+            worldPanning_ = false;
+            worldPointerPressed_ = false;
+            event->accept();
+            requestUpdate();
+            return;
+        }
+        if (worldViewActive_ && worldPointerPressed_ && event->button() == Qt::LeftButton) {
+            worldPointerPressed_ = false;
+            if (!worldPanning_) {
+                UpdateProbeMouse(event->position(), event->modifiers());
+                if (Global::sel && !Global::sel->hasAction())
+                    QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onLeftClick",
+                        Qt::QueuedConnection,
+                        Q_ARG(bool, bool(event->modifiers() & Qt::ShiftModifier)),
+                        Q_ARG(bool, bool(event->modifiers() & Qt::ControlModifier)));
+            }
+            event->accept();
+            requestUpdate();
+            return;
+        }
+#endif
 #ifdef KNOMIRA_GAME_SHELL
         if (event->button() == Qt::LeftButton && swallowBindingMouseRelease_) {
             // The corresponding down was handled directly. Do not forward an
@@ -922,6 +1101,39 @@ protected:
     }
 
     void wheelEvent(QWheelEvent* event) override {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (worldViewActive_ && worldRenderer_) {
+            const QPointF position = event->position() * devicePixelRatio();
+            const int delta = event->angleDelta().y() != 0
+                ? event->angleDelta().y() : event->pixelDelta().y();
+            if (IsWorldHudPointer(Rml::Vector2f(float(position.x()), float(position.y())))) {
+                context_->ProcessMouseWheel(
+                    Rml::Vector2f(0.f, -float(delta) / 120.f),
+                    Modifiers(event->modifiers()));
+            } else {
+                if (delta != 0) {
+                    // Match the original game's default wheel convention:
+                    // Ctrl+wheel zooms; wheel alone changes the visible floor.
+                    if (event->modifiers() & Qt::ControlModifier) {
+                        worldRenderer_->scale(std::pow(1.002f, float(delta)));
+                        UpdateProbeRenderParams();
+                    } else {
+                        const int level = qBound(0, GameState::viewLevel + (delta > 0 ? 1 : -1),
+                                                 qMax(0, Global::dimZ - 1));
+                        if (level != GameState::viewLevel) {
+                            GameState::viewLevel = level;
+                            worldRenderer_->onRenderParamsChanged();
+                            UpdateProbeRenderParams();
+                        }
+                    }
+                }
+            }
+            RefreshWorldCameraStatus();
+            requestUpdate();
+            event->accept();
+            return;
+        }
+#endif
         if (context_) {
             const QPoint delta = event->angleDelta();
             context_->ProcessMouseWheel(
@@ -936,8 +1148,58 @@ protected:
         // The only in-world UI is the test HUD. Do not navigate/activate
         // controls belonging to the now-hidden main menu.
         if (worldViewActive_) {
-            if (!event->isAutoRepeat() && event->key() == Qt::Key_Escape)
-                close();
+            if (!event->isAutoRepeat()) {
+                switch (event->key()) {
+                case Qt::Key_Escape:
+                    close();
+                    break;
+                case Qt::Key_W:
+                case Qt::Key_Up:
+                    worldRenderer_->move(0.f, 64.f);
+                    break;
+                case Qt::Key_S:
+                case Qt::Key_Down:
+                    worldRenderer_->move(0.f, -64.f);
+                    break;
+                case Qt::Key_A:
+                case Qt::Key_Left:
+                    worldRenderer_->move(64.f, 0.f);
+                    break;
+                case Qt::Key_D:
+                case Qt::Key_Right:
+                    worldRenderer_->move(-64.f, 0.f);
+                    break;
+                case Qt::Key_Q:
+                    worldRenderer_->rotate(-1);
+                    break;
+                case Qt::Key_E:
+                    worldRenderer_->rotate(1);
+                    break;
+                case Qt::Key_Plus:
+                case Qt::Key_Equal:
+                    worldRenderer_->scale(1.2f);
+                    break;
+                case Qt::Key_Minus:
+                    worldRenderer_->scale(1.f / 1.2f);
+                    break;
+                case Qt::Key_PageUp:
+                case Qt::Key_PageDown: {
+                    const int direction = event->key() == Qt::Key_PageUp ? 1 : -1;
+                    const int level = qBound(0, GameState::viewLevel + direction,
+                                             qMax(0, Global::dimZ - 1));
+                    if (level != GameState::viewLevel) {
+                        GameState::viewLevel = level;
+                        worldRenderer_->onRenderParamsChanged();
+                        UpdateProbeRenderParams();
+                    }
+                    break;
+                }
+                default:
+                    break;
+                }
+            }
+            UpdateProbeRenderParams();
+            RefreshWorldCameraStatus();
             event->accept();
             return;
         }
@@ -1041,6 +1303,63 @@ protected:
     }
 
 private:
+    bool IsWorldHudPointer(const Rml::Vector2f& position) const {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (!context_) return false;
+        for (Rml::Element* element = context_->GetElementAtPoint(position);
+             element; element = element->GetParentNode()) {
+            if (element->GetId() == "world_hud") return true;
+        }
+#else
+        Q_UNUSED(position);
+#endif
+        return false;
+    }
+
+    void UpdateProbeRenderParams() {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (!worldRenderer_ || !Global::eventConnector) return;
+        const QSize pixels = size() * devicePixelRatio();
+        QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onRenderParams",
+            Qt::QueuedConnection,
+            Q_ARG(int, pixels.width()), Q_ARG(int, pixels.height()),
+            Q_ARG(int, worldRenderer_->moveX()), Q_ARG(int, worldRenderer_->moveY()),
+            Q_ARG(float, worldRenderer_->scale()), Q_ARG(int, worldRenderer_->rotation()));
+#endif
+    }
+
+    void UpdateProbeMouse(const QPointF& position, Qt::KeyboardModifiers modifiers) {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (!worldRenderer_ || !Global::eventConnector) return;
+        UpdateProbeRenderParams();
+        const double dpr = devicePixelRatio();
+        QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onMouse",
+            Qt::QueuedConnection,
+            Q_ARG(int, int(std::lround(position.x() * dpr))),
+            Q_ARG(int, int(std::lround(position.y() * dpr))),
+            Q_ARG(bool, bool(modifiers & Qt::ShiftModifier)),
+            Q_ARG(bool, bool(modifiers & Qt::ControlModifier)));
+#else
+        Q_UNUSED(position);
+        Q_UNUSED(modifiers);
+#endif
+    }
+
+    void RefreshWorldCameraStatus() {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (!document_ || !worldRenderer_) return;
+        if (Rml::Element* status = document_->GetElementById("camera_status")) {
+            const std::string text =
+                "Floor " + std::to_string(GameState::viewLevel) +
+                " | Zoom " + std::to_string(worldRenderer_->scale()) +
+                " | Rotation " + std::to_string(worldRenderer_->rotation());
+            if (text == worldCameraStatus_) return;
+            status->SetInnerRML(text);
+            worldCameraStatus_ = text;
+        }
+#endif
+    }
+
     std::string SelectedId() const {
 #ifdef KNOMIRA_GAME_SHELL
         if (confirmingExit_)
@@ -1305,7 +1624,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe",
+                               "exit_world_probe", "toggle_mine_preview",
 #endif
                                "controls_reset", "controls_back",
                                "controls_tab_menu", "controls_tab_world",
@@ -1398,6 +1717,13 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     std::unique_ptr<MainWindowRenderer> worldRenderer_;
     bool worldViewActive_ = false;
+    bool worldPointerPressed_ = false;
+    bool worldPanning_ = false;
+    bool hasWorldPointerPosition_ = false;
+    QPointF lastWorldPointerPosition_;
+    QPointF worldPressPosition_;
+    QPointF lastWorldPanPosition_;
+    std::string worldCameraStatus_;
 #endif
     std::unique_ptr<QOpenGLContext> glContext_;
     std::unique_ptr<RenderInterface_GL3> renderer_;
@@ -1437,6 +1763,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id == "exit_world_probe") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         window_->close(); // No saving: all data resides in a marked QTemporaryDir.
+#endif
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    } else if (id == "toggle_mine_preview") {
+        window_->ToggleMinePreview();
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
