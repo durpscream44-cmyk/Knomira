@@ -7,19 +7,22 @@ authorized the ongoing RmlUi replacement experiment in this directory.
 
 ## Current playable-first handoff
 
-For the next engine integration milestone, read the root
-[CODEX_HANDOFF.md](../../CODEX_HANDOFF.md) on
-`feature/playable-engine-compile-gate` and use that branch for PLAY-01.
-The original controls test instructions below still apply when investigating
-that shell and its separate draft PR #6. Before switching branches, inspect
-`git status` and protect local changes. Don't treat the current shell as
-having a playable map.
+Read the root [CURRENT_CHECKPOINT.md](../../CURRENT_CHECKPOINT.md) and its
+named branch/PR before choosing the next engine integration task. The root
+checkpoint may describe newer draft work than `master` or this older controls
+test procedure. Read [CODEX_HANDOFF.md](../../CODEX_HANDOFF.md) only for
+historical detail. Before switching branches, inspect `git status` and protect
+local changes. Treat any world probe as test-only until the checkpoint records
+the exact desktop and gameplay acceptance evidence.
 
-## Local machine and tools
+## Historical controls-shell test procedure
+
+The paths and controls bug below describe the earlier menu-shell checkout.
+Verify the current branch and executable against the root checkpoint first.
 
 - Project checkout: `C:\Users\durps\Knomira`.
-- Working branch: `feature/controls-menu-redesign` (check `git status` and
-  do not discard local user changes).
+- Earlier controls branch: `feature/controls-menu-redesign` (check `git status`
+  and do not discard local user changes).
 - The tested Noesis-free Qt/RmlUi shell executable is expected at
   `build\rmlui-prototype\desktop-test-controls-v2\knomira_game_shell.exe`.
 - Windows PowerShell 5.1 and GitHub CLI `gh` are installed on the user's PC.
@@ -68,5 +71,5 @@ observed to prove the bug is fixed.
 - Stop the tested process when the user requests it; don't leave loops or
   monitoring tasks running after the task ends.
 - Do not claim visual mouse success from a headless geometry test alone.
-- The new RmlUi shell is not yet connected to GameManager. Menu/input tests
-  are not a substitute for actual colony simulation tests.
+- Menu/input tests are not a substitute for actual colony simulation and
+  desktop world-rendering tests. Use the root checkpoint for their current status.

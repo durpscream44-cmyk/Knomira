@@ -4,6 +4,13 @@
 
 **Read [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) FIRST.** It is the short, verified current branch/CI map and the next single playable-first task. The longer [CODEX_HANDOFF.md](CODEX_HANDOFF.md) retains prior technical findings and historical troubleshooting; some older headings there describe superseded branches. Re-read GitHub only when the checkpoint SHA differs from the current branch/CI or a new PR exists. After a ticket, update the current checkpoint with the exact commit, CI result and next blocker.
 
+### Cross-environment handoff gate
+
+- Before giving work to ChatGPT or another agent, record the exact branch, commit, PR, local dirty state, tests actually run, CI status, runtime observations, remaining limits, and next action in `CURRENT_CHECKPOINT.md`. Mark unpublished work as local-only; never imply GitHub contains it.
+- Publish a reviewable branch and checkpoint when the work is ready to share, then send the exact PR/branch/SHA and checkpoint link to the destination chat. If it is not published, send a self-contained local-only report and do not ask the destination to infer the work from GitHub.
+- At every check-in, compare the named branch's latest source commit with the checkpoint's source SHA; a later docs-only checkpoint commit does not change the source SHA. If source has moved or the checkout is unavailable, report that gap before planning from source. Distinguish work done in the current chat from the project's overall state, and distinguish source/CI evidence from observed desktop behavior.
+- A checkpoint on `master` can lag an unmerged draft stack. Read the checkpoint at the explicitly named branch/ref; do not treat `master`'s older checkpoint as the latest draft progress.
+
 Do not present standalone compiler or menu-test success as live gameplay success.
 
 ## Mission
