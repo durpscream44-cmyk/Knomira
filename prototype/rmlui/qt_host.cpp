@@ -964,6 +964,9 @@ protected:
         // whose global RmlUi resources have just been shut down.
         timer_.stop();
         failed_ = true;
+        // Stop live simulation before releasing its renderer and HUD.
+        if (engineProbe_ && engineProbe_->hasGame())
+            engineProbe_->setPaused(true);
         ReleaseWorldRenderer();
         ReleaseRml();
         QWindow::closeEvent(event);
