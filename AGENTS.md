@@ -2,7 +2,7 @@
 
 ## Current handoff / next-ticket checkpoint
 
-**Read [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) FIRST.** It is the short, verified current branch/CI map and the next single playable-first task. The longer [CODEX_HANDOFF.md](CODEX_HANDOFF.md) retains prior technical findings and historical troubleshooting; some older headings there describe superseded branches. Re-read GitHub only when the checkpoint SHA differs from the current branch/CI or a new PR exists. After a ticket, update the current checkpoint with the exact commit, CI result and next blocker.
+**Read [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) FIRST.** It is the short, verified current branch/CI map and the next single playable-first task. The longer [CODEX_HANDOFF.md](CODEX_HANDOFF.md) retains prior technical findings and historical troubleshooting; some older headings there describe superseded branches. At each cross-environment pickup, check the named GitHub branch's latest source commit against the checkpoint; re-review prior CI only when the source SHA, PR or result changed. After a ticket, update the current checkpoint with the exact commit, CI result and next blocker.
 
 ### Cross-environment handoff gate
 
