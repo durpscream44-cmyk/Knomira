@@ -277,6 +277,19 @@ public:
         if (!controls_.load(&bindingsError))
             qWarning() << "Controls profile invalid; safe defaults used:" << bindingsError;
 #endif
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        // The test probe owns the original engine on this UI thread and
+        // outlives the window. A queued delivery to the window acknowledges
+        // progress only when the GUI event loop is processing events.
+        if (auto* connector = Global::eventConnector) {
+            QObject::connect(connector, &EventConnector::signalHeartbeat, this,
+                             [this, connector](int value) {
+                if (failed_ || !engineProbe_ || !engineProbe_->hasGame()) return;
+                connector->onHeartbeatResponse(value);
+                if (worldViewActive_) RefreshSimulationStatus();
+            }, Qt::QueuedConnection);
+        }
+#endif
         pollClock_.start();
         QObject::connect(&timer_, &QTimer::timeout, this, [this] {
             PollGamepad();
@@ -350,6 +363,35 @@ public:
     }
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    void SetSimulationPaused(bool paused) {
+        if (failed_ || !worldViewActive_ || !engineProbe_) return;
+        if (!engineProbe_->setPaused(paused))
+            qWarning() << "Isolated simulation pause command refused";
+        RefreshSimulationStatus();
+        requestUpdate();
+    }
+
+    void SetSimulationFast(bool fast) {
+        if (failed_ || !worldViewActive_ || !engineProbe_) return;
+        if (!engineProbe_->setFast(fast))
+            qWarning() << "Isolated simulation speed command refused";
+        RefreshSimulationStatus();
+        requestUpdate();
+    }
+
+    void RefreshSimulationStatus() {
+        if (!document_ || !engineProbe_ || !engineProbe_->hasGame()) return;
+        if (auto* status = document_->GetElementById("simulation_status")) {
+            const std::string text = std::string("Simulation: ") +
+                (engineProbe_->paused() ? "Paused" : "Running") +
+                (engineProbe_->fast() ? " | Fast" : " | Normal") +
+                " | Tick " + std::to_string(GameState::tick);
+            if (text == simulationStatus_) return;
+            status->SetInnerRML(text);
+            simulationStatus_ = text;
+        }
+    }
+
     void ToggleMinePreview() {
         if (!worldViewActive_ || !Global::sel || !document_) return;
         if (Global::sel->action() == "Mine")
@@ -561,6 +603,7 @@ public:
                 hud->SetProperty("display", "block");
         }
         worldViewActive_ = true;
+        RefreshSimulationStatus();
         UpdateProbeRenderParams();
         RefreshWorldCameraStatus();
         glContext_->doneCurrent();
@@ -1625,6 +1668,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview",
+                               "world_pause", "world_resume", "world_normal", "world_fast",
 #endif
                                "controls_reset", "controls_back",
                                "controls_tab_menu", "controls_tab_world",
@@ -1724,6 +1768,7 @@ private:
     QPointF worldPressPosition_;
     QPointF lastWorldPanPosition_;
     std::string worldCameraStatus_;
+    std::string simulationStatus_;
 #endif
     std::unique_ptr<QOpenGLContext> glContext_;
     std::unique_ptr<RenderInterface_GL3> renderer_;
@@ -1765,6 +1810,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->close(); // No saving: all data resides in a marked QTemporaryDir.
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    } else if (id == "world_pause" || id == "world_resume") {
+        window_->SetSimulationPaused(id == "world_pause");
+    } else if (id == "world_normal" || id == "world_fast") {
+        window_->SetSimulationFast(id == "world_fast");
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();
 #endif
