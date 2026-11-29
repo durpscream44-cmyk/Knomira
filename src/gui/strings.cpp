@@ -92,18 +92,28 @@ void Strings::insertString( QString key, QString string )
 /// @return Freshly generated kingdom name.
 QString Strings::randomKingdomName()
 {
-	auto ruleList = DB::selectRows( "Namerules_Rule", "Faction" );
+	const auto ruleList = DB::selectRows( "Namerules_Rule", "Faction" );
+	if ( ruleList.isEmpty() )
+	{
+		qWarning() << "Kingdom name generation: no Faction rules; using fallback";
+		return QStringLiteral( "Unnamed Kingdom" );
+	}
 
 	srand( std::chrono::system_clock::now().time_since_epoch().count() );
-	auto rule = ruleList.at( rand() % ruleList.size() ).value( "Part" ).toString().split( "|" );
-	QString name;
-	for ( auto part : rule )
+	const auto rule = ruleList.at( rand() % ruleList.size() ).value( "Part" ).toString().split( "|" );
+	QStringList words;
+	for ( const auto& part : rule )
 	{
-		name += replaceNamePart( part );
-		name += " ";
+		const auto word = replaceNamePart( part );
+		if ( word.isEmpty() )
+		{
+			qWarning() << "Kingdom name generation: unresolved rule token" << part
+			           << "; using fallback";
+			return QStringLiteral( "Unnamed Kingdom" );
+		}
+		words.append( word );
 	}
-	name.remove( name.size() - 1, 1 );
-	return name;
+	return words.join( " " );
 }
 
 /// @brief Resolves one name-rule part into an actual word. Reserved words ("The", "of",
@@ -133,13 +143,16 @@ QString Strings::replaceNamePart( QString part )
 		{
 			if ( pl.at( 0 ) == "Compound" )
 			{
-				out = replaceNamePart2( pl.at( 1 ), pl.at( 2 ) );
-				out += replaceNamePart2( pl.at( 1 ), pl.at( 2 ) );
+				const auto first = replaceNamePart2( pl.at( 1 ), pl.at( 2 ) );
+				const auto second = replaceNamePart2( pl.at( 1 ), pl.at( 2 ) );
+				if ( !first.isEmpty() && !second.isEmpty() )
+					out = first + second;
 			}
 		}
 		break;
 	}
-	out.replace( 0, 1, out[0].toUpper() );
+	if ( !out.isEmpty() )
+		out.replace( 0, 1, out[0].toUpper() );
 	return out;
 }
 
@@ -148,9 +161,7 @@ QString Strings::replaceNamePart( QString part )
 /// @return Randomly chosen word.
 QString Strings::replaceNamePart2( QString part )
 {
-	QString tableName = "Words_" + part;
-	int ra            = rand() % DB::numRows( tableName );
-	return DB::select( "Word", tableName, ra ).toString();
+	return replaceNamePart2( part, QStringLiteral( "Word" ) );
 }
 
 /// @brief Picks a random row from the Words_<part> table and returns a specified column.
@@ -164,9 +175,23 @@ QString Strings::replaceNamePart2( QString part, QString part2 )
 	{
 		part2 = "Word";
 	}
-	QString tableName = "Words_" + part;
-	int ra            = rand() % DB::numRows( tableName );
-	return DB::select( part2, tableName, ra ).toString();
+	// DB::select(int) takes a SQLite rowid, not a zero-based list index.
+	// Sample existing nonempty values instead; rowids may start at 1 or have gaps.
+	const QString tableName = "Words_" + part;
+	QStringList candidates;
+	for ( const auto& row : DB::selectRows( tableName ) )
+	{
+		const auto word = row.value( part2 ).toString();
+		if ( !word.trimmed().isEmpty() )
+			candidates.append( word );
+	}
+	if ( candidates.isEmpty() )
+	{
+		qWarning() << "Kingdom name generation: no usable words in"
+		           << tableName << "column" << part2;
+		return QString();
+	}
+	return candidates.at( rand() % candidates.size() );
 }
 
 /// @brief Returns the English word for a non-negative integer up to 19 (from the
