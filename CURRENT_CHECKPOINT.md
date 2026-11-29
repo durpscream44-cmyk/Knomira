@@ -1,62 +1,28 @@
 # Knomira — Current Development Checkpoint
 
-**Checkpoint CP-2026-11-15-05** · **Branch:** `completion/play01e-colony-roundtrip` · [Draft PR #22](https://github.com/durpscream44-cmyk/Knomira/pull/22), based on [#21](https://github.com/durpscream44-cmyk/Knomira/pull/21)
+**Checkpoint CP-2026-11-29-01** · **Status: PARTIAL, draft work only**
 
-**Last CI-verified CODE SHA:** `f982056470e3fbf5d046d2582f278b6c4d4856e7` · **Local runtime PASS; all three Windows workflows PASS.**
+## Exact source and publication state
 
-**At that SHA:** [Noesis-free Windows #43768110225](https://github.com/durpscream44-cmyk/Knomira/actions/runs/43768110225), [Qt-hosted #43768110220](https://github.com/durpscream44-cmyk/Knomira/actions/runs/43768110220), [RmlUi prototype #43768110231](https://github.com/durpscream44-cmyk/Knomira/actions/runs/43768110231). CI executes PLAY-01D and verifies PLAY-01E's missing-asset skip; the full colony runtime pass uses local authorized assets.
+- Latest playable-first source branch: `feature/play02a-world-probe-interaction-20261129` on draft [PR #61](https://github.com/durpscream44-cmyk/Knomira/pull/61), stacked on draft [PR #60](https://github.com/durpscream44-cmyk/Knomira/pull/60) at `d7952d0077d9c43a980e44a1fef377243afb0dd7`. No gameplay code has been merged to `master`.
+- Latest source commit: `b0d63e50a79e287e20a3ec6bf215b02303459763` (test-only world camera, tile inspection and safer close). The checkpoint/instruction edit may add a later docs-only commit; compare source changes against this SHA.
+- **PR #61 Windows CI passed at head `313fb7b747b83493ac244638d4c78640a2fa6b8b` (which includes source commit `b0d63e5`):** [Noesis-free game shell 46247654619](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46247654619), [Qt-hosted RmlUi 46247654564](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46247654564), and [RmlUi prototype 46247654622](https://github.com/durpscream44-cmyk/Knomira/actions/runs/46247654622). A later checkpoint-only commit does not change the tested source. CI did not perform a visible GPU colony acceptance test.
+- PR #60 is a packaging prerequisite; its exact-head [Noesis-free Windows run 45975786841](https://github.com/durpscream44-cmyk/Knomira/actions/runs/45975786841) passed. The separate legacy Noesis build is blocked by its existing license assertion.
+- The primary `C:/Users/durps/Knomira` checkout contains pre-existing user changes. Work is isolated in `C:/Users/durps/Knomira/work/ci-runtime-packaging-20261127`; do not reset or overwrite the primary checkout.
 
-**Prior CI-verified lifecycle SHA:** `8d5f67bec87ee2e1863b10cb06485a0f66eae10f`; [Noesis-free Windows](https://github.com/durpscream44-cmyk/Knomira/actions/runs/43766361570), [Qt-hosted](https://github.com/durpscream44-cmyk/Knomira/actions/runs/43766361653), [RmlUi prototype](https://github.com/durpscream44-cmyk/Knomira/actions/runs/43766361619): **ALL PASS**.
+## What has actually been checked
 
-## Fast pickup — don't replay the whole chat
+- On the disposable local Windows colony probe, Codex observed the original GPU-rendered world and transparent test HUD. Camera pan, rotation, zoom and floor navigation; tile hover/selection and terrain/creature/item inspection; a mining **preview** that queues no jobs; and clean exit were exercised locally. These are local desktop observations, not CI or release acceptance.
+- The source commit adds input routing and status text only to the test-only world probe. It does not connect normal gameplay, save/load controls, real job designation, or a responsive simulation thread to the RmlUi shell.
+- The test uses authorized local content and a marked disposable data root. Production saves and original asset files were not modified or published. `build-local/` is a generated local build directory and must not be committed.
 
-1. Read this page and `AGENTS.md`. Read [CODEX_HANDOFF.md](CODEX_HANDOFF.md) **only for detailed source history**.
-2. Protect the local working tree: `git status --short --branch`; never reset/overwrite user changes.
-3. **Don't recheck old PRs/CI** when the exact code SHA above is unchanged. Only refresh when a new commit/PR or failure appears.
-4. Do **one bounded playable-first task**, run the relevant Windows checks, and update this short page with the new code SHA, PASS/PARTIAL/BLOCKED, and next blocker.
-5. Files in the original user save directory `Documents/My Games/Ingnomia` are off-limits to tests; use the existing **marked temporary data-root safeguard**.
+## Open verification and next action
 
-## Verified and working
+1. Obtain independent review and supervised disposable Windows regression for PR #61, including resize, invalid-shader behavior, and clean shutdown. The observed valid-content render and green CI do not prove those other cases.
+2. Continue the playable-first path with pause/speed, responsive simulation startup, real world commands and interactive save/load, each with its own acceptance check. Do not label the colony fully playable yet.
 
-- Qt/RmlUi **menu shell**, save-slot metadata discovery, automated input/geometry tests and packaged original game data.
-- Real original `Config`, `DB::init()`, `DB::initStructs()`, `Strings::init()` and `NewGameSettings` execute in **isolated linked smoke tests**.
-- Original gameplay sources including `Game` and `GameManager` compile without Noesis/PCH in the existing selected-source gate.
-- **PLAY-01D PASS:** a dedicated test library links the original simulation, GameManager, EventConnector and all 15 real aggregators. Three startup/queued-command/shutdown cycles execute on Windows, verify QObject parent/thread affinity, clean global pointers and no colony saves. Cooperative `deleteLater` / `quit` / `wait`; no thread termination. The full link target uses a Qt-only PCH, not the legacy Noesis PCH.
-- Fixed confirmed lifecycle defects: explicit Util ownership, stale globals, missing AggregatorSettings include, OpenAL object destruction without the active context, and querying a closed OpenAL device.
-- Local MSVC 19.44 / Qt 6.12 / CMake 3.30 Debug builds passed for shell, lifecycle, original source/header gates, Qt host/adapter and RmlUi prototype. All **10 CTest regressions passed**, including Config, DB rollback/job cache, two-material embark, save roots/catalog, input and layout. CI uses Qt 6.8.3.
-- **PLAY-01E local runtime PASS:** actual New Game through EventConnector, 532,480 tiles and one settler; real timer/heartbeat, pause and fast speed; pending tree order saved/reloaded; settler completes restored order and produces wood. Squad identity/order, population/inventory/clock and original-slot SHA256s survive reload; second slot preserves the first. All **11 CTest tests passed locally**, including staged authorized audio resource cleanup. Missing assets explicitly skip the colony test (77); CI cannot claim its runtime coverage.
-- Fixed the reproduced New Game assertion in `MilitaryManager`: squad entity IDs were used as QList insertion indexes; append preserves creation and serialized order. The existing dirty checkout already had this narrow fix; it was ported without overwriting that work. No save schema or production save-path changes.
-- Real job caching fix from [PR #15](https://github.com/durpscream44-cmyk/Knomira/pull/15) prevents cross-job task/sprite records.
-- **Newly integrated on draft PR #20:** PR #17's database startup failure detection and rollback, plus PR #18's two-material NewGameSettings fix. Both were tested in the **same CI run**: `Initialize original DB and Strings services in isolated runtime` and `Initialize real NewGameSettings and verify two-material embark roundtrip` succeeded, as did the original-source compilation and save-root checks.
+## Cross-environment pickup
 
-## PR organization — avoid duplicate work
+Read this checkpoint **at the named branch**, then verify the branch's latest source SHA and PR/CI status on GitHub. `master`'s checkpoint can lag unmerged draft work. If local source or test evidence is not published, explicitly mark it local-only and request a checkout report before changing the roadmap. Distinguish work performed in the current chat from project-wide status. At the end of each ticket, update this checkpoint and send the branch, SHA, PR, tests, limits and next action to the destination conversation.
 
-Canonical draft stack (none confirmed merged): **#8 → #10 → #11 → #12 → #14 → #15 → #18 → #20 → #21 → #22**; controls base #6. Each successive PR is based on the prior tested work.
-
-[#17](https://github.com/durpscream44-cmyk/Knomira/pull/17) is now **closed, included in #20**; [#13](https://github.com/durpscream44-cmyk/Knomira/pull/13), [#16](https://github.com/durpscream44-cmyk/Knomira/pull/16), and [#19](https://github.com/durpscream44-cmyk/Knomira/pull/19) were **closed unmerged as superseded/duplicates**. Do not resurrect any of them or re-extract their IO functions.  
-[#7](https://github.com/durpscream44-cmyk/Knomira/pull/7) is optional logistics/profiling; [#9](https://github.com/durpscream44-cmyk/Knomira/pull/9) is unverified legacy mouse diagnostics. Neither is a blocker for initial game bootstrap.
-
-## NEXT SINGLE CODING TASK: PLAY-02A
-
-**Connect the RmlUi shell to the verified session and original world renderer.** `prototype/rmlui/qt_host.cpp` still reports "world generation will be wired after simulation bootstrap" for New Game. `MainWindowRenderer`'s header is Noesis-free, but its implementation still includes/owns a legacy `MainWindow*` and calls that host's context/redraw methods. The preserved native viewer has useful host-decoupling work; inspect and selectively reuse it, never merge the dirty checkout wholesale.
-
-- Keep production and test engine objects separate: `knomira_lifecycle_engine` has a mandatory test-only temp-root definition and must not be shipped as the production simulation library.
-- Preserve the original renderer/selection and simulation. Align Qt/RmlUi GL context, GLAD loader and the world's OpenGL 4.3 compute-shader requirements; wire heartbeat acknowledgments and lifecycle signals.
-- Test New Game → rendered world → pause/resume → save/load → orderly exit using marked isolated roots and authorized assets. Verify actual desktop behavior before claiming UI playability. Keep legacy production saves untouched.
-
-**Not playable yet in RmlUi:** colony simulation, one job type and save/reload now execute in the single-Qt-thread regression, but the menu, live map and gameplay input are not connected. Active simulation/render-thread integration, malformed-save recovery, broader jobs, fresh-session resets after loaded games and multi-season stability remain unverified on this branch.
-
-## Local preservation and known limits
-
-- Development worktree: `C:/Users/durps/Knomira/work/play01d-real-lifecycle`, created from fetched integration head `b5d6348`. Original checkout remains on `feature/controls-menu-redesign` with all 53 pre-existing modified/untracked status entries preserved. Do not reset or merge over that work. Its `work/` entry now also contains this worktree.
-- Test IO uses only marked QTemporaryDir roots; production data path/save format unchanged. `BUILDING.md` contains build/runtime commands. No original player-save directory was opened.
-- Fresh temp roots log the existing optional `userpresets.json` warning. Existing compiler warnings include missing returns in `Util::borderPos` and `StockpileManager::getJob`; not fixed by this ticket.
-- The settings/C RNG seeds are fixed, but original subsystems reseed from the clock; assert within-run persistence invariants, not identical cross-run population counts. Missing optional `military.json` also logs on a fresh colony. Full changed-file list, commands and boundaries: [validation report](docs/PLAYABLE_LIFECYCLE_VALIDATION.md).
-- Legacy Noesis `src/main.cpp` still uses its historical thread termination path; this ticket verifies cooperative shutdown in the Noesis-free executable only. No legacy/Release/long-soak claim.
-
-## Short rolling log
-
-- **CP-05 · 2026-11-15:** PLAY-01E on separate branch/PR #22, prerequisite #21. Reproduced/fixed squad-index startup crash; 11 local tests pass, including real restored-job completion and save preservation. All three Windows workflows pass at `f982056`; colony asset/runtime boundary recorded above. Next PLAY-02A.
-- **CP-04 · 2026-11-15:** PLAY-01D implemented on isolated branch, reproduced/fixed real audio teardown failures; all three Windows workflows and 10 local tests passed at `8d5f67b`. Next PLAY-01E, then RmlUi session/world integration.
-- **CP-03 · 2026-11-14:** reconciled tested PR #17 into tested PR #18 on [PR #20](https://github.com/durpscream44-cmyk/Knomira/pull/20), verified one combined Windows CI run for rollback + embark parsing. Closed superseded #17 and duplicate #19 without merging. Next task PLAY-01D.
-- Earlier history and bug investigations are retained in [CODEX_HANDOFF.md](CODEX_HANDOFF.md) and Git history, **not recopied here**.
+The older November 15 checkpoint and detailed history remain available in Git history and [CODEX_HANDOFF.md](CODEX_HANDOFF.md); they are not the current draft status.
