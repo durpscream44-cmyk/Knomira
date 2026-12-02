@@ -1810,7 +1810,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 #endif
     } else if (id == "exit_world_probe") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        window_->close(); // No saving: all data resides in a marked QTemporaryDir.
+        // Return from RmlUi's click dispatch before closeEvent shuts RmlUi down.
+        // No saving: all data resides in a marked QTemporaryDir.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     } else if (id == "world_pause" || id == "world_resume") {
@@ -1853,7 +1856,9 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id.rfind("control_", 0) == 0) {
         window_->BeginCapture(id); // Controller/keyboard activation (Click).
     } else if (id == "exit_yes") {
-        window_->close();
+        // Defer close until RmlUi has returned from this event dispatch.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
     } else if (id.rfind("save_entry_", 0) == 0) {
         bool valid = false;
         const int index = QString::fromStdString(id.substr(11)).toInt(&valid);

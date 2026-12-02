@@ -1,3 +1,117 @@
+# Knomira — PLAY-02R3 current status
+
+**CP-2026-12-01-05 · PARTIAL.**
+
+## Focused artifact run
+- Exact source: `e757bea82021e757935525a796b74967c042b297`; artifact 15568784965, SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`. No source changes.
+- Repeated the invalid-shader attempt with the fixture placed at the artifact's documented adjacent `test-content/` location, including `tilesheet/default.png`; the fixture's copied `world_v.glsl` was intentionally invalid. The application opened. After Start, the menu remained and later displayed “Test colony already started. Exit and restart; see log.” No colony image or explicit shader-failure diagnostic appeared in the captured screen.
+- Opened the Exit confirmation and selected “Yes, Exit Knomira.” The test window disappeared on the next inventory refresh, with no visible crash. The interactive CUA launch did not expose a process exit code or shader log. Treat the queued confirmation-close path as **visibly exercised, clean window shutdown observed**, while shader recovery and exact exit code remain unverified.
+- Temporary test-content copies were removed after the run. No production saves/assets or tracked local source were changed. The earlier broader runtime outcomes and CI evidence remain unchanged.
+
+## Drafting / combat and next step
+- The artifact footer explicitly says gameplay controls are not connected. The separate colony viewer has no draft/squad order, so no drafting or combat behavior was exercised.
+- Next: obtain the shader log/diagnostic and a visible valid-restart result, and capture mining preview's actual job count if an isolated runner can expose those signals. Draft/combat needs a runtime with squad controls or a separately scoped test-only integration. The prior independent review predates e757bea; a fresh independent review is still needed.
+- PR #68 remains draft and unmerged. No C1A or production saves.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
+**CP-2026-12-01-04 · PARTIAL.**
+
+## Current candidate
+- Draft PR #68: https://github.com/durpscream44-cmyk/Knomira/pull/68, branch `feature/play02r3-combined-runtime-repairs-20261201`. Gameplay source under test: `e757bea82021e757935525a796b74967c042b297`; current PR head before this checkpoint update: `08f5d9ca3817707f88661a54185aa92944f40fbc`.
+- Windows artifact 15568784965; SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`. The three PR Windows workflows passed at source e757bea: Qt-hosted 46807796529, Noesis-free 46807796434, RmlUi prototype 46807796522. Separate legacy CMake run 46807789533 remains blocked by the known Noesis license assertion.
+
+## Focused invalid-shader confirmation run
+- Used the exact e757bea artifact. Staged the authorized disposable fixture beside it at `test-content/`; `tilesheet/default.png` was present, and the copied `shaders/world_v.glsl` was the intentionally invalid file. The staged folder was removed after the run.
+- The probe opened visibly. Clicking Start left the menu active; a second click displayed “Test colony already started. Exit and restart; see log.” This confirms the engine probe had started its isolated game, but no world image or explicit shader-failure message was captured. Shader diagnostics and renderer recovery state remain unknown.
+- Opened the Exit confirmation and clicked “Yes, Exit Knomira” on the e757bea build. The probe window disappeared with no visible crash. The interactive launch did not expose its process exit code or a shader log. The engine probe uses a QTemporaryDir that is released on shutdown; no Knomira temporary root was visible in the accessible Temp listing after exit. Do not report this as a full shader acceptance pass or claim a captured exit code.
+- The previous attempt with no adjacent test-content correctly displayed the missing-tilesheet preflight message; it did not create a test colony.
+
+## Drafting and combat
+- No draft/squad or combat controls exist in the test probe. Its visible footer says “World rendering and gameplay controls not connected.” The separate local colony viewer's order selector also has no squad/draft action. Drafting and combat remain **untested**; this is a test-surface limitation, not a pass or a reproduced crash.
+
+## Next steps
+1. Capture the invalid-shader diagnostic and visible failure/restart state with the exact artifact; obtain process exit code if the desktop runner can expose it. Do not repeat the full acceptance matrix.
+2. Add direct evidence for mining preview's zero-job condition.
+3. For drafting/combat, use a runtime that actually exposes existing squad controls, or scope a dedicated test-only integration; do not infer behavior from the current probe.
+4. Obtain an independent review of e757bea. The prior approval predates that change.
+5. Keep #68 draft and unmerged; no C1A, production saves, or unrelated features.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
+**CP-2026-12-02-01 · PARTIAL.**
+
+## Candidate and checks
+- Draft PR #68: `https://github.com/durpscream44-cmyk/Knomira/pull/68`, branch `feature/play02r3-combined-runtime-repairs-20261201`. Current gameplay source `e757bea82021e757935525a796b74967c042b297`; source candidate `d74e62acd8628cbeac9fa071b7ab7c7f0b6454d6` and checkpoint-only updates precede it.
+- New Noesis-free Windows artifact `15568784965`, SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`.
+- All 3 PR workflows passed on e757bea: Qt-hosted 46807796529, Noesis-free 46807796434, RmlUi prototype 46807796522. The separate legacy CMake workflow 46807789533 failed at the known `src/gui/license.h:15` Noesis-license static assertion; it does not build the changed RmlUi handler.
+- Narrow repair: both `exit_world_probe` and the `exit_yes` confirmation handler now queue `window_->close()` on the window QObject, so RmlUi event dispatch returns before closeEvent tears down RmlUi/renderer state. Diff contains only that added queued call/comment for `exit_yes`.
+- The prior independent approval was submitted at `88bd5b6584cd0fa5e9b63c39319ac9699f900291`, before e757bea; it is not an independent review of the new change. The e757bea change was authored through the same Personal account that supplied the prior approval, so a fresh independent review is still required.
+
+## Runtime status and remaining evidence
+- CP-2026-12-01-02 observations for the original source remain as recorded below. They do not cover the new `exit_yes` queued-close change.
+- I downloaded the e757bea CI artifact through GitHub (ID and digest above), but the local test environment could not resolve the artifact download host, so the invalid-shader → confirmation → exit path was **not rerun** on this build.
+- A separate attempt to check drafting/combat in the dirty local Noesis-free colony viewer used disposable roots only. Its order selector has no squad/draft controls. The window transitioned after selecting a non-peaceful setup but the OpenGL window was not available to the desktop capture tool; exact exit code and combat result are unknown. Drafting/combat remain **untested**.
+- Local checkout `C:\\Users\\durps\\Knomira` remains on `feature/controls-menu-redesign`, 11 commits behind origin, with pre-existing user edits. No tracked local source was changed. Test-only `work/draft-combat-check-20261201*` roots contain app settings/logs only; no production saves were read or changed.
+
+## Next actions
+1. Obtain independent review of e757bea, including the queued `exit_yes` close.
+2. Run artifact 15568784965 with the invalid-shader fixture and specifically click confirmation; record exit code, logs and cleanup. Avoid repeating the broader passing matrix.
+3. Add/verify direct job-count evidence for mining preview and retrieve invalid-shader diagnostics/restart-state evidence.
+4. Find a separate runtime surface that exposes squad/draft controls for a controlled combat attempt.
+5. Keep #68 draft and unmerged; no C1A, production saves, or unrelated work.
+
+---
+
+# Knomira — PLAY-02R3 integrated candidate
+
+**CP-2026-12-01-03 · PARTIAL.**
+
+## Current published candidate and review
+- Draft PR #68: `https://github.com/durpscream44-cmyk/Knomira/pull/68`, branch `feature/play02r3-combined-runtime-repairs-20261201`. Runtime-tested source head: `d74e62acd8628cbeac9fa071b7ab7c7f0b6454d6`; current PR head before this checkpoint-only update: `88bd5b6584cd0fa5e9b63c39319ac9699f900291`. Gameplay source is unchanged since the tested artifact. Three Windows workflows passed at source head: 46644679675, 46644679649, 46644679814. Artifact 15487253674, SHA-256 `f304241132e59a01195d98f3bf9fd57012f4a1eac64bfd73de85b9ab70fea859`.
+- Independent source review submitted APPROVED at PR head `88bd5b6584cd0fa5e9b63c39319ac9699f900291`, review ID `6144578791`. Approval covers integration and inherited pause/teardown behavior; it does not claim full runtime acceptance.
+- CP-2026-12-01-02 desktop observations remain as recorded below. Mining-preview zero-job count and invalid-shader diagnostics/restart-state remain unverified.
+
+## Drafting and combat follow-up
+- The local Noesis-free colony viewer was checked as a possible test surface. Its order selector exposes mining, chopping, harvesting, stairs, stockpiles and farms, but no military/draft controls. A non-peaceful setup was selected in a new disposable test root; after the UI transitioned from setup, the OpenGL window could not be captured by the desktop tool. Exact process exit code and combat outcome were not captured. Treat drafting/combat as **untested**, and do not infer a reproduced crash or successful combat.
+- The local checkout `C:\\Users\\durps\\Knomira` remains on `feature/controls-menu-redesign`, 11 commits behind origin, with pre-existing user edits. No tracked source was changed. This run created disposable roots under `work/draft-combat-check-20261201*` containing only app settings/logs; no production save was read or changed.
+
+## Next action
+1. Add a test-only, directly inspectable job counter to the isolated probe or equivalent instrumentation, then verify mining preview leaves actual jobs at zero.
+2. Capture the invalid-shader diagnostic and verify a fresh valid restart clears failure state.
+3. Select a separate test surface that actually exposes existing squad/draft controls and can stage a controlled non-peaceful combat encounter; do not claim this from the RmlUi probe.
+4. Keep #68 draft and unmerged. No C1A, production saves, or unrelated feature work.
+
+---
+
+# Knomira — PLAY-02R3 combined runtime candidate
+
+**CP-2026-12-01-02 · PARTIAL / combined desktop checks observed; job-count, shader log, and some recovery details remain limited.**
+
+## Exact candidate and artifact
+- Draft PR #68 exact head `d74e62acd8628cbeac9fa071b7ab7c7f0b6454d6`, branch `feature/play02r3-combined-runtime-repairs-20261201`; all three Windows workflows passed: prototype 46644679675, Qt-hosted 46644679649, Noesis-free 46644679814.
+- Exact Noesis-free artifact `15487253674`, SHA-256 `f304241132e59a01195d98f3bf9fd57012f4a1eac64bfd73de85b9ab70fea859`. Asset-free preflight passed with copied test content kept outside the artifact directory.
+- Copied authorized test assets and used a separate marked temporary root for every launch. No production saves or source assets were modified.
+
+## Combined disposable desktop results
+- Three required separate valid-asset colony launches all rendered. Additional valid launches were used for interaction and recovery checks.
+- First run: began paused at Tick 1. Resume reached Tick 2,520 in roughly five seconds (screen showed Running/Normal); Pause changed the displayed state to Paused. Fast and Normal buttons changed the displayed mode. Resume after Fast continued to Tick 501 from the earlier Tick 480 observation; later the running tick display reached 1,637 and 2,520 during active interaction. Exact comparative tick-rate benchmark not measured.
+- Mining-preview button changed status to `Mode: mining preview (map clicks never queue jobs)`. No job-count instrumentation or inspectable counter was available in the UI, so the required zero-actual-jobs condition is **not independently verified**.
+- Camera D pan visibly moved the world; click inspection selected a tile and displayed floor, tile coordinates, terrain, creature/item counts and animal name. Window maximize changed the display size and HUD/world remained visible.
+- Exit Test while paused: process exit 0, marked root empty. Exit Test while running: process exit 0, marked root cleanup observed. Escape: process exit 0. Native title-bar close: process exit 0.
+- Invalid-shader fixture was a copy of authorized test content with only copied `shaders/world_v.glsl` replaced by invalid text. Start displayed `World shaders failed. Test colony remains paused. Exit and restart; see log.` No colony rendered. Probe remained responsive and required confirmation to exit; process exited 1 after confirmation. The failed marked root is retained as evidence. No crash dialog/AV observed. A separate fresh run with original valid copied shaders rendered a colony and Escape exited 0, showing recovery by restart. Shader log contents were not retrieved, so compiler diagnostic details remain unavailable.
+- Known warning on successful packaged runs: `[ALSOFT] (WW) 18 Buffers not deleted`; probe startup also printed `No capture backend available!`. No other stderr text observed in the successful runs. The invalid-shader run did not expose a captured shader log in this session.
+- The shell explicitly states `no job submission or saving`; there are no draft or combat controls in the probe. Drafting/combat behavior is therefore out of scope and untested here. No claim of playable colony acceptance.
+
+## Remaining acceptance limits and next action
+- Job-count instrumentation is needed to prove mining preview queues zero jobs; UI text alone is insufficient. Retrieve the isolated shader log and verify whether restart after invalid shader clears all stale renderer/error state. If the named checklist requires all gates, do not mark combined runtime acceptance complete until those are observed.
+- Camera pan, tile inspection, maximize/resize and all four requested close paths completed without crash in observed runs. Individual and combined checks do not test long-session reliability.
+- No merge, C1A, branch integration, production save access, or unrelated feature work. Do not treat this probe as supporting draft/combat acceptance.
+## Historical #63 checkpoint (retained)
 # Knomira — PLAY-02B candidate checkpoint
 
 **CP-2026-11-29-02 · PARTIAL / dependent draft, not accepted.**
