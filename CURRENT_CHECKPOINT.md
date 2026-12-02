@@ -1,3 +1,29 @@
+# Knomira — PLAY-02R3 current status
+
+**CP-2026-12-02-01 · PARTIAL.**
+
+## Candidate and checks
+- Draft PR #68: `https://github.com/durpscream44-cmyk/Knomira/pull/68`, branch `feature/play02r3-combined-runtime-repairs-20261201`. Current gameplay source `e757bea82021e757935525a796b74967c042b297`; source candidate `d74e62acd8628cbeac9fa071b7ab7c7f0b6454d6` and checkpoint-only updates precede it.
+- New Noesis-free Windows artifact `15568784965`, SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`.
+- All 3 PR workflows passed on e757bea: Qt-hosted 46807796529, Noesis-free 46807796434, RmlUi prototype 46807796522. The separate legacy CMake workflow 46807789533 failed at the known `src/gui/license.h:15` Noesis-license static assertion; it does not build the changed RmlUi handler.
+- Narrow repair: both `exit_world_probe` and the `exit_yes` confirmation handler now queue `window_->close()` on the window QObject, so RmlUi event dispatch returns before closeEvent tears down RmlUi/renderer state. Diff contains only that added queued call/comment for `exit_yes`.
+- The prior independent approval was submitted at `88bd5b6584cd0fa5e9b63c39319ac9699f900291`, before e757bea; it is not an independent review of the new change. The e757bea change was authored through the same Personal account that supplied the prior approval, so a fresh independent review is still required.
+
+## Runtime status and remaining evidence
+- CP-2026-12-01-02 observations for the original source remain as recorded below. They do not cover the new `exit_yes` queued-close change.
+- I downloaded the e757bea CI artifact through GitHub (ID and digest above), but the local test environment could not resolve the artifact download host, so the invalid-shader → confirmation → exit path was **not rerun** on this build.
+- A separate attempt to check drafting/combat in the dirty local Noesis-free colony viewer used disposable roots only. Its order selector has no squad/draft controls. The window transitioned after selecting a non-peaceful setup but the OpenGL window was not available to the desktop capture tool; exact exit code and combat result are unknown. Drafting/combat remain **untested**.
+- Local checkout `C:\\Users\\durps\\Knomira` remains on `feature/controls-menu-redesign`, 11 commits behind origin, with pre-existing user edits. No tracked local source was changed. Test-only `work/draft-combat-check-20261201*` roots contain app settings/logs only; no production saves were read or changed.
+
+## Next actions
+1. Obtain independent review of e757bea, including the queued `exit_yes` close.
+2. Run artifact 15568784965 with the invalid-shader fixture and specifically click confirmation; record exit code, logs and cleanup. Avoid repeating the broader passing matrix.
+3. Add/verify direct job-count evidence for mining preview and retrieve invalid-shader diagnostics/restart-state evidence.
+4. Find a separate runtime surface that exposes squad/draft controls for a controlled combat attempt.
+5. Keep #68 draft and unmerged; no C1A, production saves, or unrelated work.
+
+---
+
 # Knomira — PLAY-02R3 integrated candidate
 
 **CP-2026-12-01-03 · PARTIAL.**
