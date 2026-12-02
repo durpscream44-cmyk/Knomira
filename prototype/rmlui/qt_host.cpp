@@ -1856,7 +1856,9 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id.rfind("control_", 0) == 0) {
         window_->BeginCapture(id); // Controller/keyboard activation (Click).
     } else if (id == "exit_yes") {
-        window_->close();
+        // Defer close until RmlUi has returned from this event dispatch.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
     } else if (id.rfind("save_entry_", 0) == 0) {
         bool valid = false;
         const int index = QString::fromStdString(id.substr(11)).toInt(&valid);
