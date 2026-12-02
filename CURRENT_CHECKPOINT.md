@@ -1,5 +1,31 @@
 # Knomira — PLAY-02R3 current status
 
+**CP-2026-12-01-04 · PARTIAL.**
+
+## Current candidate
+- Draft PR #68: https://github.com/durpscream44-cmyk/Knomira/pull/68, branch `feature/play02r3-combined-runtime-repairs-20261201`. Gameplay source under test: `e757bea82021e757935525a796b74967c042b297`; current PR head before this checkpoint update: `08f5d9ca3817707f88661a54185aa92944f40fbc`.
+- Windows artifact 15568784965; SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`. The three PR Windows workflows passed at source e757bea: Qt-hosted 46807796529, Noesis-free 46807796434, RmlUi prototype 46807796522. Separate legacy CMake run 46807789533 remains blocked by the known Noesis license assertion.
+
+## Focused invalid-shader confirmation run
+- Used the exact e757bea artifact. Staged the authorized disposable fixture beside it at `test-content/`; `tilesheet/default.png` was present, and the copied `shaders/world_v.glsl` was the intentionally invalid file. The staged folder was removed after the run.
+- The probe opened visibly. Clicking Start left the menu active; a second click displayed “Test colony already started. Exit and restart; see log.” This confirms the engine probe had started its isolated game, but no world image or explicit shader-failure message was captured. Shader diagnostics and renderer recovery state remain unknown.
+- Opened the Exit confirmation and clicked “Yes, Exit Knomira” on the e757bea build. The probe window disappeared with no visible crash. The interactive launch did not expose its process exit code or a shader log. The engine probe uses a QTemporaryDir that is released on shutdown; no Knomira temporary root was visible in the accessible Temp listing after exit. Do not report this as a full shader acceptance pass or claim a captured exit code.
+- The previous attempt with no adjacent test-content correctly displayed the missing-tilesheet preflight message; it did not create a test colony.
+
+## Drafting and combat
+- No draft/squad or combat controls exist in the test probe. Its visible footer says “World rendering and gameplay controls not connected.” The separate local colony viewer's order selector also has no squad/draft action. Drafting and combat remain **untested**; this is a test-surface limitation, not a pass or a reproduced crash.
+
+## Next steps
+1. Capture the invalid-shader diagnostic and visible failure/restart state with the exact artifact; obtain process exit code if the desktop runner can expose it. Do not repeat the full acceptance matrix.
+2. Add direct evidence for mining preview's zero-job condition.
+3. For drafting/combat, use a runtime that actually exposes existing squad controls, or scope a dedicated test-only integration; do not infer behavior from the current probe.
+4. Obtain an independent review of e757bea. The prior approval predates that change.
+5. Keep #68 draft and unmerged; no C1A, production saves, or unrelated features.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
 **CP-2026-12-02-01 · PARTIAL.**
 
 ## Candidate and checks
