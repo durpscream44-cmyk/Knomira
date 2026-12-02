@@ -1,5 +1,22 @@
 # Knomira — PLAY-02R3 current status
 
+**CP-2026-12-01-05 · PARTIAL.**
+
+## Focused artifact run
+- Exact source: `e757bea82021e757935525a796b74967c042b297`; artifact 15568784965, SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`. No source changes.
+- Repeated the invalid-shader attempt with the fixture placed at the artifact's documented adjacent `test-content/` location, including `tilesheet/default.png`; the fixture's copied `world_v.glsl` was intentionally invalid. The application opened. After Start, the menu remained and later displayed “Test colony already started. Exit and restart; see log.” No colony image or explicit shader-failure diagnostic appeared in the captured screen.
+- Opened the Exit confirmation and selected “Yes, Exit Knomira.” The test window disappeared on the next inventory refresh, with no visible crash. The interactive CUA launch did not expose a process exit code or shader log. Treat the queued confirmation-close path as **visibly exercised, clean window shutdown observed**, while shader recovery and exact exit code remain unverified.
+- Temporary test-content copies were removed after the run. No production saves/assets or tracked local source were changed. The earlier broader runtime outcomes and CI evidence remain unchanged.
+
+## Drafting / combat and next step
+- The artifact footer explicitly says gameplay controls are not connected. The separate colony viewer has no draft/squad order, so no drafting or combat behavior was exercised.
+- Next: obtain the shader log/diagnostic and a visible valid-restart result, and capture mining preview's actual job count if an isolated runner can expose those signals. Draft/combat needs a runtime with squad controls or a separately scoped test-only integration. The prior independent review predates e757bea; a fresh independent review is still needed.
+- PR #68 remains draft and unmerged. No C1A or production saves.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
 **CP-2026-12-01-04 · PARTIAL.**
 
 ## Current candidate
