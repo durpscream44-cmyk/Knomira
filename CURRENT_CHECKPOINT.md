@@ -1,3 +1,24 @@
+# Knomira — PLAY-02R3 integrated candidate
+
+**CP-2026-12-01-03 · PARTIAL.**
+
+## Current published candidate and review
+- Draft PR #68: `https://github.com/durpscream44-cmyk/Knomira/pull/68`, branch `feature/play02r3-combined-runtime-repairs-20261201`. Runtime-tested source head: `d74e62acd8628cbeac9fa071b7ab7c7f0b6454d6`; current PR head before this checkpoint-only update: `88bd5b6584cd0fa5e9b63c39319ac9699f900291`. Gameplay source is unchanged since the tested artifact. Three Windows workflows passed at source head: 46644679675, 46644679649, 46644679814. Artifact 15487253674, SHA-256 `f304241132e59a01195d98f3bf9fd57012f4a1eac64bfd73de85b9ab70fea859`.
+- Independent source review submitted APPROVED at PR head `88bd5b6584cd0fa5e9b63c39319ac9699f900291`, review ID `6144578791`. Approval covers integration and inherited pause/teardown behavior; it does not claim full runtime acceptance.
+- CP-2026-12-01-02 desktop observations remain as recorded below. Mining-preview zero-job count and invalid-shader diagnostics/restart-state remain unverified.
+
+## Drafting and combat follow-up
+- The local Noesis-free colony viewer was checked as a possible test surface. Its order selector exposes mining, chopping, harvesting, stairs, stockpiles and farms, but no military/draft controls. A non-peaceful setup was selected in a new disposable test root; after the UI transitioned from setup, the OpenGL window could not be captured by the desktop tool. Exact process exit code and combat outcome were not captured. Treat drafting/combat as **untested**, and do not infer a reproduced crash or successful combat.
+- The local checkout `C:\\Users\\durps\\Knomira` remains on `feature/controls-menu-redesign`, 11 commits behind origin, with pre-existing user edits. No tracked source was changed. This run created disposable roots under `work/draft-combat-check-20261201*` containing only app settings/logs; no production save was read or changed.
+
+## Next action
+1. Add a test-only, directly inspectable job counter to the isolated probe or equivalent instrumentation, then verify mining preview leaves actual jobs at zero.
+2. Capture the invalid-shader diagnostic and verify a fresh valid restart clears failure state.
+3. Select a separate test surface that actually exposes existing squad/draft controls and can stage a controlled non-peaceful combat encounter; do not claim this from the RmlUi probe.
+4. Keep #68 draft and unmerged. No C1A, production saves, or unrelated feature work.
+
+---
+
 # Knomira — PLAY-02R3 combined runtime candidate
 
 **CP-2026-12-01-02 · PARTIAL / combined desktop checks observed; job-count, shader log, and some recovery details remain limited.**
