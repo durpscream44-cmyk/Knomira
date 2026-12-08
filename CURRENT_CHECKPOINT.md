@@ -1,5 +1,24 @@
 # Knomira — PLAY-02R3 current status
 
+**CP-2026-12-08-01 · PARTIAL.**
+
+## Single-instance focused rerun
+- Tested exact source `e757bea82021e757935525a796b74967c042b297`, artifact 15568784965 (SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`). The desktop inventory had no Knomira process/window before launch; launching the artifact produced exactly one probe window.
+- Staged the authorized disposable invalid-shader fixture at adjacent `test-content/` with `tilesheet/default.png`. One mouse click on “Start isolated test colony” left the menu visible and displayed “Test colony already started. Exit and restart; see log.” No world image or shader failure message was visible.
+- Exit → “Yes, Exit Knomira” closed the only probe window on the next inventory refresh with no visible crash. The app was launched through the interactive desktop, which did not expose process exit code or stdout/stderr. The fixture copies were removed afterward. No tracked source or production saves changed.
+- The app itself displayed “Xbox controller detected.” The shell code polls XInput and can activate the selected menu button when a controller button transitions to pressed. A held/recent controller input may have started the test before the mouse click; this is a plausible explanation for the “already started” message, not proven by this run. The desktop inventory rules out a second visible Knomira instance, not duplicate input inside the one process.
+
+## Next focused attempt
+1. Before relaunch, disconnect the Xbox controller or otherwise ensure no controller button is pressed; verify the app inventory is clear.
+2. Launch only artifact 15568784965, click Start once, and immediately capture the status. If the same “already started” message appears, investigate duplicate event delivery / game-manager state in the probe source before more shader testing.
+3. Only after the renderer failure message is visible, capture its log and valid-restart result. Also capture the process exit code if a permitted test runner can do so.
+4. Drafting/combat still need a runtime with squad controls; this artifact explicitly says gameplay controls are not connected.
+5. Keep PR #68 draft/unmerged. No C1A or production saves. The prior independent approval predates e757bea; independent review remains outstanding.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
 **CP-2026-12-01-05 · PARTIAL.**
 
 ## Focused artifact run
