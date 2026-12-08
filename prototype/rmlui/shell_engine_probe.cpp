@@ -101,6 +101,7 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error) {
     const QString assetDir = QDir(content).canonicalPath();
     if (assetDir.isEmpty())
         return fail(error, QStringLiteral("Test asset directory could not be resolved."));
+    qInfo() << "Isolated probe content directory:" << assetDir;
 
     // The original world renderer reads these GLSL files from cfg->dataPath.
     // Fail before creating a test colony: tilesheets alone are not sufficient
