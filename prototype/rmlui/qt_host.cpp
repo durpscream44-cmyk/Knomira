@@ -1892,7 +1892,7 @@ void ProbeDiagnosticMessageHandler(QtMsgType type, const QMessageLogContext& con
             stream.flush();
         }
     }
-    qDefaultMessageHandler(type, context, message);
+    Q_UNUSED(context);
 }
 }
 #endif
