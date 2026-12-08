@@ -1,5 +1,24 @@
 # Knomira — PLAY-02R3 current status
 
+**CP-2026-12-08-02 · PARTIAL / shader probe diagnostic mismatch reproduced.**
+
+## Controllers-off focused run
+- Exact source/artifact unchanged: `e757bea82021e757935525a796b74967c042b297`, artifact 15568784965, SHA-256 `79ecceb20b21a3b4d4cde7b346f07bb14dfd6483ef7eefdbbce8c4da68417439`.
+- Desktop inventory showed no Knomira process/window before launch. One artifact window appeared. The menu still displayed “Xbox controller detected” even though the user reported controllers off; the label may be stale or reflect a virtual XInput device, so controller state is not proven.
+- Staged the authorized invalid shader fixture adjacent to the artifact. A single mouse click on Start led from the menu to a fully black client area. The test window remained open and responsive enough for the native close action; it disappeared on the following inventory refresh. No visible crash, shader error text, log, or process exit code was captured. Fixture copies were removed after shutdown.
+- This is a reproduced **black-screen outcome**, not a reproduced process crash. The source path in `qt_host.cpp` is expected to return to the menu with “World shaders failed” if `MainWindowRenderer::initializeGL()` fails. The renderer's `initializeGL()` calls `initShaders()`; the invalid vertex shader should cause `initShader()` to log a compile error and return failure. The black screen therefore does not match the expected failure path. Whether the fixture reached the renderer is unknown without the log.
+- The prior “already started” observation and current black screen both occurred with only one visible probe instance. Duplicate game windows are not supported as the explanation so far.
+
+## Next
+1. Add test-only persistent Qt/renderer diagnostics for the isolated probe, with output confined to a disposable test location, and verify the logger path in CI.
+2. Rerun only the invalid-shader scenario, confirm which content directory/shader was loaded, capture the compiler error, visible UI state, and clean exit result. Do not repeat the broad simulation matrix.
+3. If logs confirm shader initialization succeeded despite the invalid fixture, trace the resolved `dataPath` and test-content selection; if it failed, fix the mismatch between renderer failure and the visible black window.
+4. After shader recovery is resolved, collect mining zero-job evidence and use a separate runtime with squad controls for drafting/combat. Independent review of e757bea remains pending. Keep #68 draft/unmerged; no C1A or production saves.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
 **CP-2026-12-08-01 · PARTIAL.**
 
 ## Single-instance focused rerun
