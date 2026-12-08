@@ -34,8 +34,8 @@
 #include "shell_engine_probe.h"
 #include <QApplication>
 #endif
-#ifdef KNOMIRA_SHELL_WORLD_RENDERER
 #include <QCloseEvent>
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
 // This is a separate, opt-in original-engine world-rendering proof target.
 // Do not add it to the shipping menu or the existing engine-only probe.
 #include "../../src/gui/mainwindowrenderer.h"
@@ -964,21 +964,20 @@ public:
 #endif
 
 protected:
-#ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void closeEvent(QCloseEvent* event) override {
-        // Release GPU objects before Qt disposes the QWindow surface.
-        // Prevent a queued update/timer tick from rendering through a context
-        // whose global RmlUi resources have just been shut down.
+        // RmlUi must be shut down before Qt disposes the native surface; the
+        // destructor may no longer be able to make its GL context current.
         timer_.stop();
         failed_ = true;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
         // Stop live simulation before releasing its renderer and HUD.
         if (engineProbe_ && engineProbe_->hasGame())
             engineProbe_->setPaused(true);
         ReleaseWorldRenderer();
+#endif
         ReleaseRml();
         QWindow::closeEvent(event);
     }
-#endif
     void exposeEvent(QExposeEvent* event) override {
         QWindow::exposeEvent(event);
         if (isExposed()) requestUpdate();
