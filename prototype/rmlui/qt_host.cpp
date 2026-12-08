@@ -329,6 +329,9 @@ public:
 #endif
 
     void ReleaseRml() {
+        // closeEvent already released these resources while the native surface
+        // was valid. Do not retry makeCurrent() from the later destructor.
+        if (!rmlInitialised_ && !renderer_ && !glLoaderInitialised_) return;
         if (!glContext_ || !glContext_->makeCurrent(this)) {
             qWarning() << "No GL context available for RmlUi teardown";
             return;
