@@ -70,6 +70,13 @@
 
 #include <cmath>
 #include <array>
+#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#include <QDateTime>
+#include <QFile>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QTextStream>
+#endif
 #include <memory>
 #include <string>
 
@@ -1869,9 +1876,37 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 
 } // namespace
 
+#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+namespace {
+QFile probeDiagnosticLog;
+QMutex probeDiagnosticMutex;
+
+void ProbeDiagnosticMessageHandler(QtMsgType type, const QMessageLogContext& context,
+                                   const QString& message) {
+    {
+        QMutexLocker lock(&probeDiagnosticMutex);
+        if (probeDiagnosticLog.isOpen()) {
+            QTextStream stream(&probeDiagnosticLog);
+            stream << QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)
+                   << " [" << int(type) << "] " << message << Qt::endl;
+            stream.flush();
+        }
+    }
+    qDefaultMessageHandler(type, context, message);
+}
+}
+#endif
+
 int main(int argc, char** argv) {
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
     QApplication application(argc, argv);
+    probeDiagnosticLog.setFileName(QCoreApplication::applicationDirPath() +
+                                   QStringLiteral("/knomira-world-probe.log"));
+    if (probeDiagnosticLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+        qInstallMessageHandler(ProbeDiagnosticMessageHandler);
+    else
+        qWarning() << "Could not open isolated probe diagnostic log:"
+                   << probeDiagnosticLog.fileName();
 #else
     QGuiApplication application(argc, argv);
 #endif
