@@ -1,5 +1,47 @@
 # Knomira — PLAY-02R3 current status
 
+**CP-2026-12-08-04 · PARTIAL / clean shutdown paths verified; shader recovery fails; drafting and combat unavailable in these test surfaces.**
+
+## Exact candidate and artifact
+
+- Draft PR #68 remains open and unmerged. Tested gameplay source: `0adfd095064eff16efe18ea70148a40740fcc3db`, branch `feature/play02r3-combined-runtime-repairs-20261201`. The latest PR head before this docs-only update was `34ea40e8e2171fcdefd50cf96b7ebe9c95da8b63`.
+- Exact Noesis-free Windows artifact: `16225254142`, `knomira-game-shell-windows-debug`, 64,515,680 bytes, SHA-256 `2aa91168bb9acca7950e8335702a9c6ac181eb763e3407893b3b88c27f584086`. Local archive `C:/Users/durps/Knomira/work/pr68-0adfd-artifact.zip` matches.
+- The three PR workflows passed at tested source: Noesis-free `48178224147`, Qt-hosted `48178224275`, RmlUi Prototype `48178224248`. General CMake `48178207687` failed at the existing Noesis-license static assertion.
+
+## Supervised disposable runtime results
+
+- Asset-free preflight passed: the test-content directory was temporarily hidden, and the shell refused to start a colony with “No test tilesheets supplied.” Content was restored.
+- Four separate valid-content colonies rendered. The simulation advanced from Tick 1 past Tick 100 to Tick 762; Pause/Resume and Fast/Normal visibly changed state or speed.
+- Camera D pan, Q rotation, Equal zoom (1.2), PageUp floor change (105 to 106), tile hover/selection and tile details worked. Maximize resized the viewport while the world remained visible. One process later disappeared after resize before Exit Test was clicked; no exit code or crash evidence was captured. This remains an unexplained exit, not a confirmed crash.
+- Mining preview displayed “map clicks never queue jobs,” and a map click produced only a preview highlight. The probe exposes no job counter, so zero actual jobs were not directly measured. The exact source route bypasses the queued click call while the Mine action is active.
+- Clean exit results, each from a separate disposable run: Exit Test while Paused returned code 0; Exit Test while Running returned code 0; Escape while Running returned code 0; native title-bar close returned code 0.
+- Invalid copied shader recovery failed visibly. The disposable `world_v.glsl` produced a vertex-shader syntax error in the runtime log; the client became fully black rather than showing the expected paused-failure message. It remained closable; no process crash was observed and no exit code was captured for that shader run. The original copied shader was restored and hash-checked as `7421FABD410D472F82F2A09742476428643B7E33C42F3DFF19C08A6B3363C53D`. A later valid run rendered normally and exited 0.
+- Final cleanup check: no Knomira test processes, no `Knomira-*` roots under the accessible temp directory, no temporary shader backup, and the original staged shader hash is intact. Runtime log: `C:/Users/durps/Knomira/work/pr68-0adfd-artifact/knomira-world-probe.log`.
+
+## Drafting, combat and controller state
+
+- No controller input was used; testing used mouse and keyboard. The runtime nevertheless displayed “Xbox controller detected” while the user reported controllers off. This is a detection-label mismatch, not evidence that controller input was used.
+- Drafting/combat could not be exercised in PR #68’s artifact: its menu labels New Game “not connected,” and the isolated colony HUD exposes simulation, camera, tile inspection and non-submitting mining preview only.
+- I checked the separate older disposable playable shell as a possible route. Its startup hard-codes `setPeaceful(true)`; its HUD exposes Mine, Chop and Forage, but no squad/draft controls. It is not the PR #68 artifact and cannot provide a meaningful combat test. No source was changed to force a combat scenario.
+
+## Warnings and limits
+
+- Runtime emitted the known OpenAL “No capture backend available” warning, empty disposable `userpresets.json`/`military.json` parse warnings and missing packaged audio-file warnings.
+- The CUA window inventory did not expose the menu-only shell window launched for the draft/combat route check, so UI automation could not interact with it; source and the shell’s native window title confirmed the disconnected New Game route. No production saves, source assets or source code were modified.
+- Combined runtime acceptance remains PARTIAL. Shader recovery, direct zero-job-count evidence, and investigation of the unexplained post-resize exit remain open. Drafting/combat require a runtime that connects actual squad controls and allows a non-peaceful disposable scenario.
+
+## Next actions
+
+1. Diagnose the invalid-shader black frame and verify recovery on a fresh valid run.
+2. Add or expose test-only job-count evidence if the zero-job condition remains an acceptance gate.
+3. Investigate the unexplained post-resize exit using a wrapped run that captures its exit code.
+4. Run drafting/combat only when a disposable test runtime offers squad controls and a non-peaceful scenario.
+5. Keep PR #68 draft and unmerged; no C1A, production saves, or unrelated features.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
 **CP-2026-12-08-03 · PARTIAL / valid world and simulation controls passed; invalid-shader recovery failed visibly.**
 
 ## Exact candidate and CI
