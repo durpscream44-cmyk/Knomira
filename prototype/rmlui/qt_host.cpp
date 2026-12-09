@@ -34,8 +34,8 @@
 #include "shell_engine_probe.h"
 #include <QApplication>
 #endif
-#ifdef KNOMIRA_SHELL_WORLD_RENDERER
 #include <QCloseEvent>
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
 // This is a separate, opt-in original-engine world-rendering proof target.
 // Do not add it to the shipping menu or the existing engine-only probe.
 #include "../../src/gui/mainwindowrenderer.h"
@@ -70,6 +70,13 @@
 
 #include <cmath>
 #include <array>
+#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#include <QDateTime>
+#include <QFile>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QTextStream>
+#endif
 #include <memory>
 #include <string>
 
@@ -322,6 +329,9 @@ public:
 #endif
 
     void ReleaseRml() {
+        // closeEvent already released these resources while the native surface
+        // was valid. Do not retry makeCurrent() from the later destructor.
+        if (!rmlInitialised_ && !renderer_ && !glLoaderInitialised_) return;
         if (!glContext_ || !glContext_->makeCurrent(this)) {
             qWarning() << "No GL context available for RmlUi teardown";
             return;
@@ -957,21 +967,20 @@ public:
 #endif
 
 protected:
-#ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void closeEvent(QCloseEvent* event) override {
-        // Release GPU objects before Qt disposes the QWindow surface.
-        // Prevent a queued update/timer tick from rendering through a context
-        // whose global RmlUi resources have just been shut down.
+        // RmlUi must be shut down before Qt disposes the native surface; the
+        // destructor may no longer be able to make its GL context current.
         timer_.stop();
         failed_ = true;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
         // Stop live simulation before releasing its renderer and HUD.
         if (engineProbe_ && engineProbe_->hasGame())
             engineProbe_->setPaused(true);
         ReleaseWorldRenderer();
+#endif
         ReleaseRml();
         QWindow::closeEvent(event);
     }
-#endif
     void exposeEvent(QExposeEvent* event) override {
         QWindow::exposeEvent(event);
         if (isExposed()) requestUpdate();
@@ -1810,7 +1819,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 #endif
     } else if (id == "exit_world_probe") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        window_->close(); // No saving: all data resides in a marked QTemporaryDir.
+        // Return from RmlUi's click dispatch before closeEvent shuts RmlUi down.
+        // No saving: all data resides in a marked QTemporaryDir.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     } else if (id == "world_pause" || id == "world_resume") {
@@ -1853,7 +1865,9 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id.rfind("control_", 0) == 0) {
         window_->BeginCapture(id); // Controller/keyboard activation (Click).
     } else if (id == "exit_yes") {
-        window_->close();
+        // Defer close until RmlUi has returned from this event dispatch.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
     } else if (id.rfind("save_entry_", 0) == 0) {
         bool valid = false;
         const int index = QString::fromStdString(id.substr(11)).toInt(&valid);
@@ -1864,9 +1878,37 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 
 } // namespace
 
+#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+namespace {
+QFile probeDiagnosticLog;
+QMutex probeDiagnosticMutex;
+
+void ProbeDiagnosticMessageHandler(QtMsgType type, const QMessageLogContext& context,
+                                   const QString& message) {
+    {
+        QMutexLocker lock(&probeDiagnosticMutex);
+        if (probeDiagnosticLog.isOpen()) {
+            QTextStream stream(&probeDiagnosticLog);
+            stream << QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)
+                   << " [" << int(type) << "] " << message << Qt::endl;
+            stream.flush();
+        }
+    }
+    Q_UNUSED(context);
+}
+}
+#endif
+
 int main(int argc, char** argv) {
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
     QApplication application(argc, argv);
+    probeDiagnosticLog.setFileName(QCoreApplication::applicationDirPath() +
+                                   QStringLiteral("/knomira-world-probe.log"));
+    if (probeDiagnosticLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+        qInstallMessageHandler(ProbeDiagnosticMessageHandler);
+    else
+        qWarning() << "Could not open isolated probe diagnostic log:"
+                   << probeDiagnosticLog.fileName();
 #else
     QGuiApplication application(argc, argv);
 #endif

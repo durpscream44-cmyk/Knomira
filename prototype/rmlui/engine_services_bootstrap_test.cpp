@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QSqlQuery>
 
 // Minimal static game-global symbols used by actual DB/Strings/Position
 // methods when deliberately linking without the complete GameManager.
@@ -182,6 +183,62 @@ int main(int argc, char** argv)
     qInfo() << "Verified per-job task/sprite scope across" << rawJobs.size()
             << "jobs:" << cachedTaskCount << "tasks,"
             << cachedSpriteCount << "sprites";
+
+    // PLAY-02R1: deterministic naming regression. All SQL changes are confined
+    // to this process's original in-memory DB and rolled back. Each fixture has
+    // exactly one possible valid result, independent of the wall-clock RNG.
+    const auto execSql = [](const QString& sql) {
+        bool ok = false;
+        DB::execQuery3(sql, ok);
+        return ok;
+    };
+    if (!execSql("BEGIN TRANSACTION")) {
+        qCritical() << "Could not begin name fixture transaction";
+        Global::cfg = nullptr;
+        return 21;
+    }
+    const bool namesOk = [&] {
+        if (!execSql("ALTER TABLE Namerules_Rule RENAME TO KnomiraR1OriginalRules") ||
+            !execSql("CREATE TABLE Namerules_Rule(ID TEXT, Part TEXT)") ||
+            !execSql("CREATE TABLE Words_KnomiraR1Fixture(Word TEXT)") ||
+            !execSql("INSERT INTO Namerules_Rule VALUES('Faction','KnomiraR1Fixture')") ||
+            !execSql("INSERT INTO Words_KnomiraR1Fixture(rowid,Word) VALUES(1,'stone')"))
+            return false;
+        // The previous zero-based rowid lookup deterministically selected 0.
+        if (Strings::gi().randomKingdomName() != "Stone")
+            return false;
+        if (!execSql("DELETE FROM Words_KnomiraR1Fixture") ||
+            !execSql("INSERT INTO Words_KnomiraR1Fixture(rowid,Word) VALUES(17,'oak'),(25,''),(42,NULL)"))
+            return false;
+        if (Strings::gi().randomKingdomName() != "Oak")
+            return false;
+        if (!execSql("UPDATE Namerules_Rule SET Part='Compound_KnomiraR1Fixture_Singular'") ||
+            Strings::gi().randomKingdomName() != "Oakoak")
+            return false;
+        if (!execSql("UPDATE Namerules_Rule SET Part='KnomiraR1Fixture_Missing'") ||
+            Strings::gi().randomKingdomName() != "Unnamed Kingdom")
+            return false;
+        if (!execSql("UPDATE Namerules_Rule SET Part='Malformed_A_B_C'") ||
+            Strings::gi().randomKingdomName() != "Unnamed Kingdom")
+            return false;
+        if (!execSql("UPDATE Namerules_Rule SET Part='KnomiraR1Fixture'") ||
+            !execSql("DELETE FROM Words_KnomiraR1Fixture WHERE rowid=17") ||
+            Strings::gi().randomKingdomName() != "Unnamed Kingdom")
+            return false;
+        if (!execSql("DELETE FROM Words_KnomiraR1Fixture") ||
+            Strings::gi().randomKingdomName() != "Unnamed Kingdom")
+            return false;
+        return execSql("DELETE FROM Namerules_Rule") &&
+               Strings::gi().randomKingdomName() == "Unnamed Kingdom";
+    }();
+    const bool restored = execSql("ROLLBACK");
+    if (!namesOk || !restored || DB::numRows("Namerules_Rule", "Faction") <= 0 ||
+        DB::tables().contains("Words_KnomiraR1Fixture")) {
+        qCritical() << "Name generation fixture or rollback failed" << namesOk << restored;
+        Global::cfg = nullptr;
+        return 22;
+    }
+    qInfo() << "Verified name generation: existing rowids, gaps, empty pools and malformed rules";
 
     // Config/DB reads must not create a test save; the sandbox is disposable.
     if (!QDir(QDir(expected).filePath(QStringLiteral("save"))).isEmpty()) {
