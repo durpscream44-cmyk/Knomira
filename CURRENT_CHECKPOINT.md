@@ -6,7 +6,7 @@
 
 - PR #68 is draft, open and unmerged. Source commit `1a644eb1ef6135242f387802db06775b7711a149` on `feature/play02r3-combined-runtime-repairs-20261201` follows documentation head `f917d18eb8a46d180b790e9908ef8fb4117d7035`.
 - Windows Noesis-free run 50684022148, Qt-hosted run 50684022156 and RmlUi prototype run 50684022137 passed. Noesis-free artifact 17390226287 has SHA-256 `d807dddf1316207697abebdf5553fa0e34f898a765242c0b4ab2521f6a3be302`.
-- The general CMake push workflow 50684017811 is separate from the PR checks. Its result should be checked independently.
+- The separate general CMake push workflow 50684017811 failed at the existing Noesis-license static assertion in src/gui/license.h:15.
 
 ## Changes and limits
 
