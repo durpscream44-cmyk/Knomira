@@ -30,6 +30,8 @@ public:
     bool setPaused(bool paused);
     bool setFast(bool fast);
     QString saveRoot() const;
+    // UI-thread snapshot of the original job manager, or -1 if unavailable.
+    int jobCount() const;
 
 private:
     std::unique_ptr<QTemporaryDir> root_;

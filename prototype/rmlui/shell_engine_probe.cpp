@@ -8,6 +8,8 @@
 #include "../../src/base/io.h"
 #include "../../src/base/io_data_root.h"
 #include "../../src/game/gamemanager.h"
+#include "../../src/game/game.h"
+#include "../../src/game/jobmanager.h"
 #include "../../src/game/newgamesettings.h"
 #include "../../src/gui/eventconnector.h"
 #include "../../src/gui/strings.h"
@@ -207,4 +209,11 @@ QString KnomiraShellEngineProbe::saveRoot() const {
     return root_ && root_->isValid()
         ? root_->path() + QStringLiteral("/save")
         : QString();
+}
+
+int KnomiraShellEngineProbe::jobCount() const {
+    if (!manager_ || manager_->thread() != QThread::currentThread() ||
+        !manager_->game() || !manager_->game()->jm())
+        return -1;
+    return int(manager_->game()->jm()->allJobs().size());
 }

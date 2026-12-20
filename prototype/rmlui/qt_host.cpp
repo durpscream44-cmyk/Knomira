@@ -516,6 +516,20 @@ public:
 
 #ifdef KNOMIRA_GAME_SHELL
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    void QueueIsolatedColony() {
+        // Finish RmlUi's click dispatch before starting the engine or touching
+        // the shared GL context. Multiple clicks before delivery are ignored.
+        if (startPending_) return;
+        startPending_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            startPending_ = false;
+            StartIsolatedColony();
+        }, Qt::QueuedConnection);
+    }
+
+#endif
+
     void StartIsolatedColony() {
         QString error;
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
@@ -562,11 +576,30 @@ public:
             worldRenderer_ = std::make_unique<MainWindowRenderer>(this, glContext_.get());
             QObject::connect(worldRenderer_.get(), &MainWindowRenderer::redrawRequired,
                              this, [this] { requestUpdate(); });
+            // The world renderer installs a GL debug callback on this shared
+            // context. Restore the UI's previous callback if initialization
+            // fails, before rendering the menu again.
+            void* previousCallback = nullptr;
+            void* previousUserParam = nullptr;
+            glGetPointerv(GL_DEBUG_CALLBACK_FUNCTION, &previousCallback);
+            glGetPointerv(GL_DEBUG_CALLBACK_USER_PARAM, &previousUserParam);
+            const GLboolean debugEnabled = glIsEnabled(GL_DEBUG_OUTPUT);
             if (!worldRenderer_->initializeGL()) {
                 // Failed initialization deleted its candidates before creating
                 // any geometry. Disconnect the incomplete renderer immediately.
                 worldRenderer_.reset();
+                glDebugMessageCallback(reinterpret_cast<GLDEBUGPROC>(previousCallback), previousUserParam);
+                if (debugEnabled) glEnable(GL_DEBUG_OUTPUT);
+                else glDisable(GL_DEBUG_OUTPUT);
+                // RmlUi composites onto the window framebuffer. Reestablish
+                // the state it expects after the failed world initialization.
+                glBindFramebuffer(GL_FRAMEBUFFER, glContext_->defaultFramebufferObject());
+                glUseProgram(0);
+                glBindVertexArray(0);
+                glDisable(GL_SCISSOR_TEST);
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
                 glContext_->doneCurrent();
+                qWarning() << "World renderer initialization failed; returning to menu";
                 SetStatus("World shaders failed. Test colony remains paused. Exit and restart; see log.");
                 return;
             }
@@ -1118,7 +1151,18 @@ protected:
         if (worldViewActive_ && worldPointerPressed_ && event->button() == Qt::LeftButton) {
             worldPointerPressed_ = false;
             if (!worldPanning_) {
+                const bool miningPreview = Global::sel && Global::sel->action() == "Mine";
+                const int jobsBefore = miningPreview && engineProbe_ ? engineProbe_->jobCount() : -1;
                 UpdateProbeMouse(event->position(), event->modifiers());
+                if (miningPreview) {
+                    const int jobsAfter = engineProbe_ ? engineProbe_->jobCount() : -1;
+                    qInfo() << "Mining preview job count at click:" << jobsBefore << "->" << jobsAfter;
+                    if (document_ && jobsBefore >= 0 && jobsAfter >= 0) {
+                        if (auto* status = document_->GetElementById("action_status"))
+                            status->SetInnerRML("Mining preview | Jobs at click: " +
+                                std::to_string(jobsBefore) + " -> " + std::to_string(jobsAfter));
+                    }
+                }
                 if (Global::sel && !Global::sel->hasAction())
                     QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onLeftClick",
                         Qt::QueuedConnection,
@@ -1773,6 +1817,7 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     std::unique_ptr<MainWindowRenderer> worldRenderer_;
     bool worldViewActive_ = false;
+    bool startPending_ = false;
     bool worldPointerPressed_ = false;
     bool worldPanning_ = false;
     bool hasWorldPointerPosition_ = false;
@@ -1833,7 +1878,9 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleMinePreview();
 #endif
     } else if (id == "new_game") {
-#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        window_->QueueIsolatedColony();
+#elif defined(KNOMIRA_SHELL_ENGINE_PROBE)
         window_->StartIsolatedColony();
 #else
         window_->SetStatus("New Game: world generation will be wired after simulation bootstrap.");
