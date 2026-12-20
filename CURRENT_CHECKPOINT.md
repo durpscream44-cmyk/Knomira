@@ -1,5 +1,32 @@
 # Knomira — PLAY-02R3 current status
 
+**CP-2026-12-20-01 · PARTIAL / focused probe recovery candidate built; live verification pending.**
+
+## Candidate
+
+- PR #68 is draft, open and unmerged. Source commit `1a644eb1ef6135242f387802db06775b7711a149` on `feature/play02r3-combined-runtime-repairs-20261201` follows documentation head `f917d18eb8a46d180b790e9908ef8fb4117d7035`.
+- Windows Noesis-free run 50684022148, Qt-hosted run 50684022156 and RmlUi prototype run 50684022137 passed. Noesis-free artifact 17390226287 has SHA-256 `d807dddf1316207697abebdf5553fa0e34f898a765242c0b4ab2521f6a3be302`.
+- The general CMake push workflow 50684017811 is separate from the PR checks. Its result should be checked independently.
+
+## Changes and limits
+
+- The world probe queues colony startup until RmlUi click dispatch returns. Failed renderer initialization restores the previous GL debug callback and resets framebuffer, program, vertex array, scissor and color-mask state before returning to the menu.
+- Mining-preview clicks now log and display the original job manager's count immediately before and after the click handler. A snapshot of the count does not prove that no deferred work was submitted.
+- Source inspection found the 0adfd texture count increases monotonically in SpriteFactory and the renderer allocates newly needed arrays. This inspection is not a formal independent approval.
+- Local checkout was clean before editing. The three source files were published together in the source commit above. Local checks passed `git diff --check`. Windows CI passed the existing build, link and smoke checks. No live GPU test was run for this candidate in this environment.
+- The black frame's root cause remains unconfirmed. The changes address plausible shared-context and dispatch hazards. Shader failure visibility, valid restart, measured mining count and exit after resize still require a focused disposable Windows run.
+- Drafting/combat remain unavailable in this probe. Independent review is still required. No production saves or C1A were used. No merge was performed.
+
+## Next actions
+
+1. Test the exact new artifact with a disposable invalid shader, capture the visible status, log and process exit code, then restore the shader and verify a fresh valid launch.
+2. Record the actual job count before and after mining-preview clicks while paused. Capture the process exit code during a resize and close run.
+3. Obtain independent review of the source changes. Use a separate disposable runtime with actual squad controls for drafting/combat when available.
+
+---
+
+# Knomira — PLAY-02R3 current status
+
 **CP-2026-12-08-04 · PARTIAL / clean shutdown paths verified; shader recovery fails; drafting and combat unavailable in these test surfaces.**
 
 ## Exact candidate and artifact
