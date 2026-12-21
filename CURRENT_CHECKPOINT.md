@@ -1,3 +1,17 @@
+# Knomira — PLAY-02R4 current status
+
+**CP-2026-12-20-02 · PARTIAL / disposable save and reload candidate.**
+
+- Draft PR #69 stacks on #68. Source `562307c0273ef8ed0748b76c24d814a482d5e3ee` on `feature/play02r4-disposable-save-roundtrip`.
+- Windows checks passed at this source. Noesis-free 50746814702, Qt-hosted 50746814520 and RmlUi prototype 50746814578.
+- Artifact 17414558284, SHA-256 `43523c630984f1b0cdbb5cc140f72f2e4b40b8488037c984f4065391be5655b0`.
+- The isolated HUD saves and reloads only a recorded slot in its marked temporary root. Renderer resources are released before loading and reattached afterward.
+- CI compiled the regression executable and verified its asset-free skip. A real roundtrip and visual reload require authorized tilesheets. No live save/load or GPU test was run for this source.
+- Source review comments were recorded on #63, #66, #67, #68 and #69. These are inspection notes. Independent approval remains outstanding.
+- Next, run the asset-backed roundtrip and inspect the reloaded world, pause state, camera and exit cleanup. Shader recovery and resize exit from #68 also remain unverified. No production saves, C1A or merges.
+
+---
+
 # Knomira — PLAY-02R3 current status
 
 **CP-2026-12-20-01 · PARTIAL / focused probe recovery candidate built; live verification pending.**
