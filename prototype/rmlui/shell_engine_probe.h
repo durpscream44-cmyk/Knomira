@@ -32,12 +32,20 @@ public:
     QString saveRoot() const;
     // UI-thread snapshot of the original job manager, or -1 if unavailable.
     int jobCount() const;
+    // Disposable squad controls. IDs are resolved again after every load.
+    QString squadStatus() const;
+    unsigned int selectedSquadId() const;
+    bool selectNextSettler();
+    bool addTestSquad();
+    bool moveSelectedSettler(bool forward);
+    bool unassignSelectedSettler();
     // Only slots written by this probe in its marked temporary root may load.
     bool saveTestColony(QString* error);
     bool loadTestColony(QString* error);
     bool hasTestSave() const;
 
 private:
+    unsigned int selectedSettler_ = 0;
     QString lastTestSave_;
     std::unique_ptr<QTemporaryDir> root_;
     std::unique_ptr<Config> config_;

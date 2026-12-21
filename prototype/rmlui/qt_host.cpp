@@ -391,6 +391,7 @@ public:
 
     void RefreshSimulationStatus() {
         if (!document_ || !engineProbe_ || !engineProbe_->hasGame()) return;
+        RefreshSquadStatus();
         if (auto* status = document_->GetElementById("simulation_status")) {
             const std::string text = std::string("Simulation: ") +
                 (engineProbe_->paused() ? "Paused" : "Running") +
@@ -400,6 +401,35 @@ public:
             status->SetInnerRML(text);
             simulationStatus_ = text;
         }
+    }
+
+    void RefreshSquadStatus() {
+        if (!document_ || !engineProbe_ || !worldViewActive_) return;
+        const QString status = engineProbe_->squadStatus();
+        if (status == squadStatus_) return;
+        if (auto* element = document_->GetElementById("squad_status"))
+            element->SetInnerRML(EscapeRmlText(status));
+        squadStatus_ = status;
+        requestUpdate();
+    }
+
+    void QueueSquadAction(const std::string& action) {
+        // Finish RmlUi event dispatch before changing simulation state.
+        QMetaObject::invokeMethod(this, [this, action] {
+            if (failed_ || !worldViewActive_ || !engineProbe_) return;
+            bool changed = false;
+            if (action == "squad_select") changed = engineProbe_->selectNextSettler();
+            else if (action == "squad_add") changed = engineProbe_->addTestSquad();
+            else if (action == "squad_previous") changed = engineProbe_->moveSelectedSettler(false);
+            else if (action == "squad_next") changed = engineProbe_->moveSelectedSettler(true);
+            else if (action == "squad_remove") changed = engineProbe_->unassignSelectedSettler();
+            RefreshSquadStatus();
+            if (document_) {
+                if (auto* status = document_->GetElementById("squad_result"))
+                    status->SetInnerRML(changed ? "Command completed." : "No valid assignment change.");
+            }
+            requestUpdate();
+        }, Qt::QueuedConnection);
     }
 
     void ToggleMinePreview() {
@@ -604,6 +634,7 @@ public:
                 hud->SetProperty("display", "block");
         }
         worldViewActive_ = true;
+        RefreshSquadStatus();
         RefreshSimulationStatus();
         UpdateProbeRenderParams();
         RefreshWorldCameraStatus();
@@ -1784,6 +1815,7 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview",
                                "world_save_test", "world_reload_test",
+                               "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
 #endif
                                "controls_reset", "controls_back",
@@ -1876,6 +1908,7 @@ private:
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     std::unique_ptr<MainWindowRenderer> worldRenderer_;
+    QString squadStatus_;
     bool worldViewActive_ = false;
     bool startPending_ = false;
     bool worldHudConnected_ = false;
@@ -1938,6 +1971,9 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->SetSimulationFast(id == "world_fast");
     } else if (id == "world_save_test" || id == "world_reload_test") {
         window_->QueueProbeSaveOperation(id == "world_reload_test");
+    } else if (id == "squad_select" || id == "squad_add" || id == "squad_previous" ||
+               id == "squad_next" || id == "squad_remove") {
+        window_->QueueSquadAction(id);
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();
 #endif

@@ -33,6 +33,29 @@ int main(int argc, char** argv) {
             qCritical() << "Could not start disposable colony:" << error;
             return 3;
         }
+        // Exercise the same bridge used by the disposable HUD.
+        if (!probe.selectNextSettler() || !probe.addTestSquad() ||
+            !probe.moveSelectedSettler(true)) {
+            qCritical() << "Could not assign a test settler to a squad";
+            return 8;
+        }
+        const auto firstSquad = probe.selectedSquadId();
+        if (!firstSquad || !probe.moveSelectedSettler(true)) {
+            qCritical() << "Could not move the settler to the next squad";
+            return 9;
+        }
+        const auto secondSquad = probe.selectedSquadId();
+        if (!secondSquad || secondSquad == firstSquad ||
+            probe.moveSelectedSettler(true) || !probe.moveSelectedSettler(false) ||
+            probe.selectedSquadId() != firstSquad || !probe.unassignSelectedSettler() ||
+            probe.selectedSquadId() || !probe.moveSelectedSettler(true)) {
+            qCritical() << "Squad movement or boundary validation failed";
+            return 10;
+        }
+        if (probe.selectedSquadId() != firstSquad) {
+            qCritical() << "Reassignment changed the wrong squad";
+            return 11;
+        }
         if (!probe.saveTestColony(&error) || probe.paused() || !probe.hasTestSave()) {
             qCritical() << "Save failed or did not restore running state:" << error;
             return 4;
@@ -43,6 +66,10 @@ int main(int argc, char** argv) {
             GameState::tick != tick || probe.jobCount() != jobs) {
             qCritical() << "Reload changed tick/job count or failed to pause:" << error;
             return 5;
+        }
+        if (!probe.selectNextSettler() || probe.selectedSquadId() != firstSquad) {
+            qCritical() << "Squad assignment did not survive reload";
+            return 12;
         }
         if (!probe.saveTestColony(&error) || !probe.hasTestSave()) {
             qCritical() << "Second disposable save failed:" << error;

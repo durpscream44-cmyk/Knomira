@@ -9,6 +9,9 @@
 #include "../../src/base/io_data_root.h"
 #include "../../src/game/gamemanager.h"
 #include "../../src/game/game.h"
+#include "../../src/game/gnome.h"
+#include "../../src/game/gnomemanager.h"
+#include "../../src/game/militarymanager.h"
 #include "../../src/game/jobmanager.h"
 #include "../../src/game/newgamesettings.h"
 #include "../../src/gui/eventconnector.h"
@@ -20,6 +23,7 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QThread>
+#include <algorithm>
 
 #ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
 #error The shell-engine probe must never use the production save root
@@ -162,7 +166,7 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error) {
     embark->setZLevels(130);
     embark->setGround(100);
     embark->setNumGnomes(1);
-    embark->setPeaceful(true);
+    embark->setPeaceful(false);
     embark->setOceanSize(0);
     embark->setRivers(0);
 
@@ -216,6 +220,77 @@ int KnomiraShellEngineProbe::jobCount() const {
         !manager_->game() || !manager_->game()->jm())
         return -1;
     return int(manager_->game()->jm()->allJobs().size());
+}
+
+// Resolve live objects on the owning thread. Never retain pointers across loads.
+QString KnomiraShellEngineProbe::squadStatus() const {
+    if (!manager_ || manager_->thread() != QThread::currentThread() || !manager_->game())
+        return QStringLiteral("No test colony.");
+    auto* game = manager_->game();
+    auto* military = game->mil();
+    auto* gnomes = game->gm();
+    if (!military || !gnomes) return QStringLiteral("Squads unavailable.");
+    for (auto* gnome : gnomes->gnomes()) {
+        if (!gnome || gnome->id() != selectedSettler_) continue;
+        const auto* squad = military->getSquadForGnome(selectedSettler_);
+        return QStringLiteral("%1 (#%2) | %3 | %4 squads")
+            .arg(gnome->name()).arg(selectedSettler_)
+            .arg(squad ? squad->name : QStringLiteral("Unassigned"))
+            .arg(military->squads().size());
+    }
+    return QStringLiteral("Select a settler | %1 squads").arg(military->squads().size());
+}
+
+unsigned int KnomiraShellEngineProbe::selectedSquadId() const {
+    if (!manager_ || manager_->thread() != QThread::currentThread() || !manager_->game() ||
+        !manager_->game()->mil() || !selectedSettler_) return 0;
+    const auto* squad = manager_->game()->mil()->getSquadForGnome(selectedSettler_);
+    return squad ? squad->id : 0;
+}
+
+bool KnomiraShellEngineProbe::selectNextSettler() {
+    if (!manager_ || manager_->thread() != QThread::currentThread() ||
+        !manager_->game() || !manager_->game()->gm()) return false;
+    QList<unsigned int> ids;
+    for (auto* gnome : manager_->game()->gm()->gnomes())
+        if (gnome) ids.append(gnome->id());
+    if (ids.isEmpty()) { selectedSettler_ = 0; return false; }
+    std::sort(ids.begin(), ids.end());
+    auto next = std::upper_bound(ids.begin(), ids.end(), selectedSettler_);
+    selectedSettler_ = next == ids.end() ? ids.first() : *next;
+    return true;
+}
+
+bool KnomiraShellEngineProbe::addTestSquad() {
+    if (!manager_ || manager_->thread() != QThread::currentThread() ||
+        !manager_->game() || !manager_->game()->mil()) return false;
+    manager_->game()->mil()->addSquad();
+    return true;
+}
+
+bool KnomiraShellEngineProbe::moveSelectedSettler(bool forward) {
+    if (!manager_ || manager_->thread() != QThread::currentThread() ||
+        !manager_->game() || !manager_->game()->mil() || !manager_->game()->gm() ||
+        !selectedSettler_) return false;
+    bool exists = false;
+    for (auto* gnome : manager_->game()->gm()->gnomes())
+        if (gnome && gnome->id() == selectedSettler_) { exists = true; break; }
+    if (!exists) return false;
+    auto* military = manager_->game()->mil();
+    const auto& squads = military->squads();
+    const auto* current = military->getSquadForGnome(selectedSettler_);
+    // The legacy move-down method can duplicate a member at the last
+    // boundary. Only invoke it when there is a next squad.
+    if (forward && current && (!squads.size() || squads.last().id == current->id))
+        return false;
+    return forward ? military->moveGnomeDown(selectedSettler_)
+                   : military->moveGnomeUp(selectedSettler_);
+}
+
+bool KnomiraShellEngineProbe::unassignSelectedSettler() {
+    if (!manager_ || manager_->thread() != QThread::currentThread() ||
+        !manager_->game() || !manager_->game()->mil() || !selectedSettler_) return false;
+    return manager_->game()->mil()->removeGnome(selectedSettler_);
 }
 
 namespace {
@@ -272,5 +347,6 @@ bool KnomiraShellEngineProbe::loadTestColony(QString* error) {
         return fail(error, QStringLiteral("Disposable load failed. Exit and restart the probe."));
     }
     manager_->setPaused(true);
+    selectedSettler_ = 0;
     return true;
 }
