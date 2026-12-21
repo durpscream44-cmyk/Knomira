@@ -374,6 +374,10 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_dependencies(knomira_shell_engine_preflight_test
         knomira_game_shell_engine_probe)
 
+    add_executable(knomira_world_file_layout_test world_file_layout_test.cpp)
+    set_target_properties(knomira_world_file_layout_test PROPERTIES
+        CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+
     add_executable(knomira_probe_save_roundtrip_test
         probe_save_roundtrip_test.cpp shell_engine_probe.cpp shell_engine_probe.h)
     target_compile_definitions(knomira_probe_save_roundtrip_test PRIVATE
@@ -456,6 +460,7 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         "${CMAKE_CURRENT_SOURCE_DIR}/game_shell.rml")
     add_test(NAME knomira_shell_engine_preflight_test COMMAND knomira_shell_engine_preflight_test)
     set_tests_properties(knomira_shell_engine_preflight_test PROPERTIES TIMEOUT 60)
+    add_test(NAME knomira_world_file_layout_test COMMAND knomira_world_file_layout_test)
     add_test(NAME knomira_probe_save_roundtrip_test COMMAND knomira_probe_save_roundtrip_test)
     set_tests_properties(knomira_probe_save_roundtrip_test PROPERTIES
         TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
