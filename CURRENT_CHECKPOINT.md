@@ -1,3 +1,17 @@
+# Knomira — current playable-first status
+
+**CP-2026-12-21-02 · PR #73 merged into the integration branch.**
+
+- Integration branch `feature/play02b-probe-simulation-controls-20261129` at merge commit `1ffc0553a3edd0e96390fae7955e95afb446719e`.
+- #73 source `2428c6ae8154cf08734aef5666f8bfa88c117e74` adds non-peaceful squad assignment, movement and persistence assertions to the asset-backed lifecycle test. The local test passed.
+- Windows PR checks passed on #73 — Noesis-free 50782120741, Qt-hosted 50782120711 and prototype 50782120608.
+- #68–72 are merged into this integration branch. Independent approval and outside-agent review are temporarily waived by the owner.
+- Legacy CMake push workflow 50781171223 failed at the existing Noesis license assertion in `src/gui/license.h:15`. No license was supplied or modified.
+- Physical GPU recovery, live desktop acceptance, visible squad controls and actual combat remain unverified. No production saves were touched.
+- Next: connect disposable squad controls to the real military manager and test a non-peaceful combat scenario. Continue playable-first work using available automated checks.
+
+---
+
 # Knomira — current integration status
 
 **CP-2026-12-21-01 · PRs #68–72 merged into `feature/play02b-probe-simulation-controls-20261129`.**
