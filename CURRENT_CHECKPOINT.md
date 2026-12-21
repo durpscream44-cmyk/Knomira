@@ -1,5 +1,18 @@
 # Knomira — PLAY-02R3 current status
 
+## PLAY-02R5 · CP-2026-12-20-03
+
+**PARTIAL / world file validation candidate.**
+
+- Draft PR #70 stacks on #69. Source `2f9e3f5b8c3cf30f7742d145fa6659a246034485` on `feature/play02r5-world-file-validation`.
+- Windows Noesis-free 50747540322, Qt-hosted 50747540098 and RmlUi prototype 50747540329 passed. Artifact 17415589887, SHA-256 `6f97545c64969bf8151d1ebe3395dd8622b0f563fbd60a844ab9a3308518c15f`.
+- The loader checks dimensions and exact world file length before allocation, checks stream status per tile, and releases an incomplete game after a failed load.
+- Standalone layout checks passed locally with g++ and in Windows CI. The asset-backed lifecycle regression truncates only a second disposable slot and checks the original remains unchanged. It was not run in CI because authorized tilesheets were unavailable.
+- #69 Windows checks passed at source `562307c0273ef8ed0748b76c24d814a482d5e3ee`. Its live roundtrip and #68 shader recovery and resize checks remain pending.
+- Source inspection comments are recorded on the PRs. Independent approval remains outstanding. No production saves, C1A or merges.
+
+## Historical PLAY-02R3 checkpoint
+
 **CP-2026-12-20-01 · PARTIAL / focused probe recovery candidate built; live verification pending.**
 
 ## Candidate
