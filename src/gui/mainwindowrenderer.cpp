@@ -517,8 +517,10 @@ void MainWindowRenderer::initTextures()
 	qDebug() << "used " << Global::eventConnector->game()->sf()->size() << " sprites";
 
 	int maxArrayTextures = Global::cfg->get( "MaxArrayTextures" ).toInt();
+	m_texesUsed = qBound( 0, Global::eventConnector->game()->sf()->texesUsed(), 32 );
+	qInfo() << "Allocating sprite texture arrays:" << m_texesUsed << "of 32";
 
-	for ( int i = 0; i < 32; ++i )
+	for ( int i = 0; i < m_texesUsed; ++i )
 	{
 		createArrayTexture( i, maxArrayTextures );
 	}
@@ -1056,9 +1058,14 @@ void MainWindowRenderer::updateTextures()
 	{
 		DebugScope s( "update textures" );
 
-		m_texesUsed = Global::eventConnector->game()->sf()->texesUsed();
-
+		const int requiredTextures = qBound( 0, Global::eventConnector->game()->sf()->texesUsed(), 32 );
 		int maxArrayTextures = Global::cfg->get( "MaxArrayTextures" ).toInt();
+
+		for ( int i = m_texesUsed; i < requiredTextures; ++i )
+		{
+			createArrayTexture( i, maxArrayTextures );
+		}
+		m_texesUsed = requiredTextures;
 
 		for ( int i = 0; i < m_texesUsed; ++i )
 		{

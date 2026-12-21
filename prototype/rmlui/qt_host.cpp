@@ -34,8 +34,8 @@
 #include "shell_engine_probe.h"
 #include <QApplication>
 #endif
-#ifdef KNOMIRA_SHELL_WORLD_RENDERER
 #include <QCloseEvent>
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
 // This is a separate, opt-in original-engine world-rendering proof target.
 // Do not add it to the shipping menu or the existing engine-only probe.
 #include "../../src/gui/mainwindowrenderer.h"
@@ -70,6 +70,13 @@
 
 #include <cmath>
 #include <array>
+#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#include <QDateTime>
+#include <QFile>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QTextStream>
+#endif
 #include <memory>
 #include <string>
 
@@ -322,6 +329,9 @@ public:
 #endif
 
     void ReleaseRml() {
+        // closeEvent already released these resources while the native surface
+        // was valid. Do not retry makeCurrent() from the later destructor.
+        if (!rmlInitialised_ && !renderer_ && !glLoaderInitialised_) return;
         if (!glContext_ || !glContext_->makeCurrent(this)) {
             qWarning() << "No GL context available for RmlUi teardown";
             return;
@@ -506,6 +516,166 @@ public:
 
 #ifdef KNOMIRA_GAME_SHELL
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    void AttachWorldRenderer(const Position* requestedCenter) {
+        // Only this opt-in Windows probe uses the original GL renderer.
+        // GameManager is already attached to the marked disposable data root.
+        if (!glContext_ || !glContext_->makeCurrent(this)) {
+            SetStatus("Test colony started, but the Qt GL context is unavailable.");
+            return;
+        }
+        // The one game GLAD loader was initialized before RmlUi, on this
+        // exact same QOpenGLContext. Never load or unload a second loader here.
+        if (!worldRenderer_) {
+            worldRenderer_ = std::make_unique<MainWindowRenderer>(this, glContext_.get());
+            QObject::connect(worldRenderer_.get(), &MainWindowRenderer::redrawRequired,
+                             this, [this] { requestUpdate(); });
+            // The world renderer installs a GL debug callback on this shared
+            // context. Restore the UI's previous callback if initialization
+            // fails, before rendering the menu again.
+            void* previousCallback = nullptr;
+            void* previousUserParam = nullptr;
+            glGetPointerv(GL_DEBUG_CALLBACK_FUNCTION, &previousCallback);
+            glGetPointerv(GL_DEBUG_CALLBACK_USER_PARAM, &previousUserParam);
+            const GLboolean debugEnabled = glIsEnabled(GL_DEBUG_OUTPUT);
+            if (!worldRenderer_->initializeGL()) {
+                // Failed initialization deleted its candidates before creating
+                // any geometry. Disconnect the incomplete renderer immediately.
+                worldRenderer_.reset();
+                glDebugMessageCallback(reinterpret_cast<GLDEBUGPROC>(previousCallback), previousUserParam);
+                if (debugEnabled) glEnable(GL_DEBUG_OUTPUT);
+                else glDisable(GL_DEBUG_OUTPUT);
+                // RmlUi composites onto the window framebuffer. Reestablish
+                // the state it expects after the failed world initialization.
+                glBindFramebuffer(GL_FRAMEBUFFER, glContext_->defaultFramebufferObject());
+                glUseProgram(0);
+                glBindVertexArray(0);
+                glDisable(GL_SCISSOR_TEST);
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                glContext_->doneCurrent();
+                qWarning() << "World renderer initialization failed; returning to menu";
+                SetStatus("World shaders failed. Test colony remains paused. Exit and restart; see log.");
+                return;
+            }
+            if (!worldHudConnected_) {
+                QObject::connect(Global::eventConnector->aggregatorSelection(),
+                                 &AggregatorSelection::signalCursorPos, this,
+                                 [this](const QString& position) {
+                    if (!document_) return;
+                    if (auto* cursor = document_->GetElementById("cursor_status"))
+                        cursor->SetInnerRML("Hover: " + position.toStdString());
+                }, Qt::QueuedConnection);
+                QObject::connect(Global::eventConnector->aggregatorSelection(),
+                                 &AggregatorSelection::signalSelectTile, this,
+                                 [this](unsigned int tileId) {
+                    if (!document_) return;
+                    if (auto* selection = document_->GetElementById("selection_status"))
+                        selection->SetInnerRML("Selected: " + Position(tileId).toString().toStdString());
+                }, Qt::QueuedConnection);
+                QObject::connect(Global::eventConnector->aggregatorTileInfo(),
+                                 &AggregatorTileInfo::signalUpdateTileInfo, this,
+                                 [this](const GuiTileInfo& info) {
+                    if (!document_) return;
+                    if (auto* details = document_->GetElementById("tile_info"))
+                        details->SetInnerRML(FormatTileInfo(info));
+                }, Qt::QueuedConnection);
+                worldHudConnected_ = true;
+            }
+        }
+        const QSize pixels = size() * devicePixelRatio();
+        worldRenderer_->resize(pixels.width(), pixels.height());
+        // GameManager already emitted signalInitView() before this renderer
+        // existed. Recover the real original camera state, as the legacy
+        // MainWindow::onInitViewAfterLoad() does after New Game/Load Game.
+        worldRenderer_->setMove(GameState::moveX, GameState::moveY);
+        worldRenderer_->setScale(GameState::scale);
+        worldRenderer_->setViewLevel(GameState::viewLevel);
+        if (requestedCenter)
+            worldRenderer_->onCenterCameraPosition(*requestedCenter);
+        // GameManager signalled gameplay before the renderer existed.
+        // First paint calls MainWindowRenderer::initWorld(), which already
+        // emits fullDataRequired() after allocating the GPU tile buffer.
+        // Do not request the entire map twice (expensive for large colonies).
+        worldRenderer_->onSetInMenu(false);
+        if (document_) {
+            if (auto* menu = document_->GetElementById("screen"))
+                menu->SetProperty("display", "none");
+            if (auto* hud = document_->GetElementById("world_hud"))
+                hud->SetProperty("display", "block");
+        }
+        worldViewActive_ = true;
+        RefreshSimulationStatus();
+        UpdateProbeRenderParams();
+        RefreshWorldCameraStatus();
+        glContext_->doneCurrent();
+        requestUpdate();
+        qInfo() << "Experimental original world render bridge enabled; GPU output NOT yet verified";
+    }
+
+    void QueueProbeSaveOperation(bool load) {
+        if (worldIoPending_ || !worldViewActive_ || !engineProbe_) return;
+        worldIoPending_ = true;
+        QMetaObject::invokeMethod(this, [this, load] {
+            worldIoPending_ = false;
+            if (failed_ || !worldViewActive_ || !engineProbe_) return;
+            QString error;
+            if (!load) {
+                const bool saved = engineProbe_->saveTestColony(&error);
+                SetProbeIoStatus(saved ? QStringLiteral("Disposable save written.")
+                                       : error);
+                return;
+            }
+            if (!engineProbe_->hasTestSave()) {
+                SetProbeIoStatus(QStringLiteral("Save a disposable colony first."));
+                return;
+            }
+            // The renderer holds connections and GPU data for the old Game.
+            // Release it before the engine destroys that Game during load.
+            engineProbe_->setPaused(true);
+            ReleaseWorldRenderer();
+            if (!engineProbe_->loadTestColony(&error)) {
+                if (document_) {
+                    if (auto* hud = document_->GetElementById("world_hud"))
+                        hud->SetProperty("display", "none");
+                    if (auto* menu = document_->GetElementById("screen"))
+                        menu->SetProperty("display", "flex");
+                }
+                SetStatusText(error);
+                return;
+            }
+            AttachWorldRenderer(nullptr);
+            if (worldViewActive_) {
+                SetProbeIoStatus(QStringLiteral("Disposable save reloaded. Simulation paused."));
+            } else if (document_) {
+                if (auto* hud = document_->GetElementById("world_hud"))
+                    hud->SetProperty("display", "none");
+                if (auto* menu = document_->GetElementById("screen"))
+                    menu->SetProperty("display", "flex");
+            }
+        }, Qt::QueuedConnection);
+    }
+
+    void SetProbeIoStatus(const QString& message) {
+        if (document_) {
+            if (auto* status = document_->GetElementById("world_io_status"))
+                status->SetInnerRML(EscapeRmlText(message));
+        }
+        requestUpdate();
+    }
+
+    void QueueIsolatedColony() {
+        // Finish RmlUi's click dispatch before starting the engine or touching
+        // the shared GL context. Multiple clicks before delivery are ignored.
+        if (startPending_) return;
+        startPending_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            startPending_ = false;
+            StartIsolatedColony();
+        }, Qt::QueuedConnection);
+    }
+
+#endif
+
     void StartIsolatedColony() {
         QString error;
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
@@ -540,75 +710,7 @@ public:
             return;
         }
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        // Only this opt-in Windows probe uses the original GL renderer.
-        // GameManager is already attached to the marked disposable data root.
-        if (!glContext_ || !glContext_->makeCurrent(this)) {
-            SetStatus("Test colony started, but the Qt GL context is unavailable.");
-            return;
-        }
-        // The one game GLAD loader was initialized before RmlUi, on this
-        // exact same QOpenGLContext. Never load or unload a second loader here.
-        if (!worldRenderer_) {
-            worldRenderer_ = std::make_unique<MainWindowRenderer>(this, glContext_.get());
-            QObject::connect(worldRenderer_.get(), &MainWindowRenderer::redrawRequired,
-                             this, [this] { requestUpdate(); });
-            if (!worldRenderer_->initializeGL()) {
-                // Failed initialization deleted its candidates before creating
-                // any geometry. Disconnect the incomplete renderer immediately.
-                worldRenderer_.reset();
-                glContext_->doneCurrent();
-                SetStatus("World shaders failed. Test colony remains paused. Exit and restart; see log.");
-                return;
-            }
-            QObject::connect(Global::eventConnector->aggregatorSelection(),
-                             &AggregatorSelection::signalCursorPos, this,
-                             [this](const QString& position) {
-                if (!document_) return;
-                if (auto* cursor = document_->GetElementById("cursor_status"))
-                    cursor->SetInnerRML("Hover: " + position.toStdString());
-            }, Qt::QueuedConnection);
-            QObject::connect(Global::eventConnector->aggregatorSelection(),
-                             &AggregatorSelection::signalSelectTile, this,
-                             [this](unsigned int tileId) {
-                if (!document_) return;
-                if (auto* selection = document_->GetElementById("selection_status"))
-                    selection->SetInnerRML("Selected: " + Position(tileId).toString().toStdString());
-            }, Qt::QueuedConnection);
-            QObject::connect(Global::eventConnector->aggregatorTileInfo(),
-                             &AggregatorTileInfo::signalUpdateTileInfo, this,
-                             [this](const GuiTileInfo& info) {
-                if (!document_) return;
-                if (auto* details = document_->GetElementById("tile_info"))
-                    details->SetInnerRML(FormatTileInfo(info));
-            }, Qt::QueuedConnection);
-        }
-        const QSize pixels = size() * devicePixelRatio();
-        worldRenderer_->resize(pixels.width(), pixels.height());
-        // GameManager already emitted signalInitView() before this renderer
-        // existed. Recover the real original camera state, as the legacy
-        // MainWindow::onInitViewAfterLoad() does after New Game/Load Game.
-        worldRenderer_->setMove(GameState::moveX, GameState::moveY);
-        worldRenderer_->setScale(GameState::scale);
-        if (hasRequestedCenter)
-            worldRenderer_->onCenterCameraPosition(requestedCenter);
-        // GameManager signalled gameplay before the renderer existed.
-        // First paint calls MainWindowRenderer::initWorld(), which already
-        // emits fullDataRequired() after allocating the GPU tile buffer.
-        // Do not request the entire map twice (expensive for large colonies).
-        worldRenderer_->onSetInMenu(false);
-        if (document_) {
-            if (auto* menu = document_->GetElementById("screen"))
-                menu->SetProperty("display", "none");
-            if (auto* hud = document_->GetElementById("world_hud"))
-                hud->SetProperty("display", "block");
-        }
-        worldViewActive_ = true;
-        RefreshSimulationStatus();
-        UpdateProbeRenderParams();
-        RefreshWorldCameraStatus();
-        glContext_->doneCurrent();
-        requestUpdate();
-        qInfo() << "Experimental original world render bridge enabled; GPU output NOT yet verified";
+        AttachWorldRenderer(hasRequestedCenter ? &requestedCenter : nullptr);
 #else
         SetStatus("Original test colony created and paused in a disposable root. World rendering is NOT connected.");
 #endif
@@ -957,21 +1059,20 @@ public:
 #endif
 
 protected:
-#ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void closeEvent(QCloseEvent* event) override {
-        // Release GPU objects before Qt disposes the QWindow surface.
-        // Prevent a queued update/timer tick from rendering through a context
-        // whose global RmlUi resources have just been shut down.
+        // RmlUi must be shut down before Qt disposes the native surface; the
+        // destructor may no longer be able to make its GL context current.
         timer_.stop();
         failed_ = true;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
         // Stop live simulation before releasing its renderer and HUD.
         if (engineProbe_ && engineProbe_->hasGame())
             engineProbe_->setPaused(true);
         ReleaseWorldRenderer();
+#endif
         ReleaseRml();
         QWindow::closeEvent(event);
     }
-#endif
     void exposeEvent(QExposeEvent* event) override {
         QWindow::exposeEvent(event);
         if (isExposed()) requestUpdate();
@@ -1109,7 +1210,18 @@ protected:
         if (worldViewActive_ && worldPointerPressed_ && event->button() == Qt::LeftButton) {
             worldPointerPressed_ = false;
             if (!worldPanning_) {
+                const bool miningPreview = Global::sel && Global::sel->action() == "Mine";
+                const int jobsBefore = miningPreview && engineProbe_ ? engineProbe_->jobCount() : -1;
                 UpdateProbeMouse(event->position(), event->modifiers());
+                if (miningPreview) {
+                    const int jobsAfter = engineProbe_ ? engineProbe_->jobCount() : -1;
+                    qInfo() << "Mining preview job count at click:" << jobsBefore << "->" << jobsAfter;
+                    if (document_ && jobsBefore >= 0 && jobsAfter >= 0) {
+                        if (auto* status = document_->GetElementById("action_status"))
+                            status->SetInnerRML("Mining preview | Jobs at click: " +
+                                std::to_string(jobsBefore) + " -> " + std::to_string(jobsAfter));
+                    }
+                }
                 if (Global::sel && !Global::sel->hasAction())
                     QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onLeftClick",
                         Qt::QueuedConnection,
@@ -1671,6 +1783,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview",
+                               "world_save_test", "world_reload_test",
                                "world_pause", "world_resume", "world_normal", "world_fast",
 #endif
                                "controls_reset", "controls_back",
@@ -1764,6 +1877,9 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     std::unique_ptr<MainWindowRenderer> worldRenderer_;
     bool worldViewActive_ = false;
+    bool startPending_ = false;
+    bool worldHudConnected_ = false;
+    bool worldIoPending_ = false;
     bool worldPointerPressed_ = false;
     bool worldPanning_ = false;
     bool hasWorldPointerPosition_ = false;
@@ -1810,18 +1926,25 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 #endif
     } else if (id == "exit_world_probe") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        window_->close(); // No saving: all data resides in a marked QTemporaryDir.
+        // Return from RmlUi's click dispatch before closeEvent shuts RmlUi down.
+        // No saving: all data resides in a marked QTemporaryDir.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     } else if (id == "world_pause" || id == "world_resume") {
         window_->SetSimulationPaused(id == "world_pause");
     } else if (id == "world_normal" || id == "world_fast") {
         window_->SetSimulationFast(id == "world_fast");
+    } else if (id == "world_save_test" || id == "world_reload_test") {
+        window_->QueueProbeSaveOperation(id == "world_reload_test");
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();
 #endif
     } else if (id == "new_game") {
-#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        window_->QueueIsolatedColony();
+#elif defined(KNOMIRA_SHELL_ENGINE_PROBE)
         window_->StartIsolatedColony();
 #else
         window_->SetStatus("New Game: world generation will be wired after simulation bootstrap.");
@@ -1853,7 +1976,9 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id.rfind("control_", 0) == 0) {
         window_->BeginCapture(id); // Controller/keyboard activation (Click).
     } else if (id == "exit_yes") {
-        window_->close();
+        // Defer close until RmlUi has returned from this event dispatch.
+        QMetaObject::invokeMethod(window_, [window = window_] { window->close(); },
+                                  Qt::QueuedConnection);
     } else if (id.rfind("save_entry_", 0) == 0) {
         bool valid = false;
         const int index = QString::fromStdString(id.substr(11)).toInt(&valid);
@@ -1864,9 +1989,37 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 
 } // namespace
 
+#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+namespace {
+QFile probeDiagnosticLog;
+QMutex probeDiagnosticMutex;
+
+void ProbeDiagnosticMessageHandler(QtMsgType type, const QMessageLogContext& context,
+                                   const QString& message) {
+    {
+        QMutexLocker lock(&probeDiagnosticMutex);
+        if (probeDiagnosticLog.isOpen()) {
+            QTextStream stream(&probeDiagnosticLog);
+            stream << QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)
+                   << " [" << int(type) << "] " << message << Qt::endl;
+            stream.flush();
+        }
+    }
+    Q_UNUSED(context);
+}
+}
+#endif
+
 int main(int argc, char** argv) {
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
     QApplication application(argc, argv);
+    probeDiagnosticLog.setFileName(QCoreApplication::applicationDirPath() +
+                                   QStringLiteral("/knomira-world-probe.log"));
+    if (probeDiagnosticLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+        qInstallMessageHandler(ProbeDiagnosticMessageHandler);
+    else
+        qWarning() << "Could not open isolated probe diagnostic log:"
+                   << probeDiagnosticLog.fileName();
 #else
     QGuiApplication application(argc, argv);
 #endif
