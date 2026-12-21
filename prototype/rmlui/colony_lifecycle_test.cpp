@@ -177,7 +177,8 @@ int main(int argc, char** argv)
         settings->setZLevels(130);
         settings->setGround(100);
         settings->setNumGnomes(1);
-        settings->setPeaceful(true);
+        // Exercise the original military setup in a non-peaceful disposable world.
+        settings->setPeaceful(false);
         settings->setOceanSize(0);
         settings->setRivers(0);
         std::srand(120531);
@@ -191,6 +192,14 @@ int main(int argc, char** argv)
         const auto secondSquad = game->mil()->addSquad();
         game->mil()->moveSquadUp(secondSquad);
         require(game->mil()->squads().first().id == secondSquad, "squad reordering failed");
+        const unsigned int settlerId = game->gm()->gnomes().first()->id();
+        require(game->mil()->moveGnomeDown(settlerId) &&
+                game->mil()->getSquadForGnome(settlerId) &&
+                game->mil()->getSquadForGnome(settlerId)->id == secondSquad,
+                "unassigned settler was not assigned to the first squad");
+        require(game->mil()->moveGnomeDown(settlerId) &&
+                game->mil()->getSquadForGnome(settlerId)->id == firstSquad,
+                "settler did not move to the next squad");
         advanceTicks(manager, 3);
         // Pause must prevent timer callbacks from advancing the simulation.
         const quint64 pausedTick = GameState::tick;
@@ -238,6 +247,9 @@ int main(int argc, char** argv)
                 game->inv()->allItems().size() == items && game->w()->plants().size() == plants &&
                 game->cm()->count() == creatures && GameState::tick == tick,
                 "save/reload changed world population, inventory or clock");
+        require(game->mil()->getSquadForGnome(settlerId) &&
+                game->mil()->getSquadForGnome(settlerId)->id == firstSquad,
+                "squad assignment lost on reload");
         require(!game->jm()->getJob(orderID).isNull(), "pending terrain job lost on reload");
         require(game->mil()->squads().size() == 2 && game->mil()->squads()[0].id == secondSquad &&
                 game->mil()->squads()[1].id == firstSquad, "squad identity/order lost on reload");
