@@ -26,6 +26,7 @@
  */
 
 #include "io.h"
+#include "world_file_layout.h"
 
 #include "../base/config.h"
 #include "../base/db.h"
@@ -642,12 +643,15 @@ bool IO::loadWorld( QString folder )
 	QFile worldFile( folder + "world.dat" );
 	if ( worldFile.open( QIODevice::ReadOnly ) )
 	{
+		// Validate the complete record count before allocating the world.
+		if ( !Knomira::WorldFile::validSize( Global::dimX, Global::dimY, Global::dimZ, worldFile.size() ) )
+		{
+			qWarning() << "Invalid world.dat dimensions or byte length:"
+			           << Global::dimX << Global::dimY << Global::dimZ << worldFile.size();
+			return false;
+		}
 		QDataStream in( &worldFile );
-
-		loadWorld( in );
-
-		worldFile.close();
-		return true;
+		return loadWorld( in );
 	}
 	return false;
 }
@@ -659,18 +663,20 @@ bool IO::loadWorld( QString folder )
  *
  *  @param in Input data stream positioned at the start of tile data.
  */
-void IO::loadWorld( QDataStream& in )
+bool IO::loadWorld( QDataStream& in )
 {
-	unsigned short dimX = Global::dimX;
-	unsigned short dimY = Global::dimY;
-	unsigned short dimZ = Global::dimZ;
+	const auto count = Knomira::WorldFile::tileCount( Global::dimX, Global::dimY, Global::dimZ );
+	if ( !count ) return false;
+	const int dimX = Global::dimX;
+	const int dimY = Global::dimY;
+	const int dimZ = Global::dimZ;
 
 	g->setWorld( dimX, dimY, dimZ );
 	std::vector<Tile>& world = g->w()->world();
 	world.clear();
-	world.reserve( dimX * dimY * dimZ );
+	world.reserve( static_cast<size_t>( count ) );
 
-	while ( !in.atEnd() )
+	for ( std::int64_t index = 0; index < count; ++index )
 	{
 		quint16 wallType;
 		quint16 floorType;
@@ -693,6 +699,12 @@ void IO::loadWorld( QDataStream& in )
 		in >> tile.wallSpriteUID;
 		in >> tile.floorSpriteUID;
 		in >> tile.itemSpriteUID;
+		if ( in.status() != QDataStream::Ok )
+		{
+			qWarning() << "Incomplete world.dat tile at index" << index;
+			world.clear();
+			return false;
+		}
 		tile.flags     = (TileFlag)tileFlags;
 		tile.wallType  = (WallType)wallType;
 		tile.floorType = (FloorType)floorType;
@@ -701,6 +713,7 @@ void IO::loadWorld( QDataStream& in )
 		world.push_back( tile );
 	}
 	world.shrink_to_fit();
+	return true;
 }
 
 /** @brief Serializes all wall constructions into a JSON array.

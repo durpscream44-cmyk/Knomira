@@ -163,9 +163,13 @@ int main(int argc, char** argv)
                          connector, &EventConnector::onHeartbeatResponse);
         int starts = 0;
         int loads = 0;
+        bool expectLoadFailure = false;
         QObject::connect(connector, &EventConnector::startGame, &app, [&] { ++starts; });
         QObject::connect(connector, &EventConnector::signalLoadGameDone, &app,
-                         [&](bool success) { require(success, "real save load failed"); ++loads; });
+                         [&](bool success) {
+            require(success != expectLoadFailure, "unexpected real save load result");
+            ++loads;
+        });
         auto* settings = Global::newGameSettings;
         settings->setSeed("120531");
         settings->setKingdomName("Lifecycle Colony");
@@ -252,6 +256,17 @@ int main(int argc, char** argv)
         connector->onEndGame();
         require(!oldGame && !oldSelection && !manager.game() && !connector->game() &&
                 !Global::sel && Global::util, "ending a colony left live session objects");
+        // Corrupt only the second disposable slot. The first slot must remain
+        // intact, and a failed load must leave no partially initialized game.
+        QFile damaged(root + "/save/LifecycleColony/2/world.dat");
+        require(damaged.open(QIODevice::ReadWrite) && damaged.resize(1),
+                "could not truncate disposable world fixture");
+        damaged.close();
+        expectLoadFailure = true;
+        connector->onLoadGame(root + "/save/LifecycleColony/2");
+        require(loads == 2 && !manager.game() && !connector->game() &&
+                !Global::sel && saveHashes(slot) == hashes,
+                "truncated world left a live session or modified the original slot");
         qInfo() << "Original colony lifecycle passed:" << tiles << "tiles," << items << "items,"
                 << plants << "plants," << creatures << "creatures; restored job completed, wood produced, two save slots preserved.";
     }
