@@ -1,3 +1,15 @@
+# Knomira — playable runtime follow-up
+
+**CP-2026-12-21-04 · Disposable mining and lifecycle candidate**
+
+- Base integration `aa58d38`. Source `b78e561efa81b6eb62bda2079ba10f896bd41bc4` adds a mining designation control alongside the non-mutating preview, improves HUD readability and adds opt-in framebuffer capture.
+- The asset-backed colony lifecycle test passed. It verifies preview leaves jobs unchanged, two clicks create exactly one mining job on a valid tile, and a dead assigned settler is removed from its squad. Repeated cleanup preserves the original save.
+- The asset-backed probe save roundtrip passed, and the Windows Debug world probe built successfully. Desktop testing showed a rendered world on NVIDIA RTX 3070, preview count 0 → 0 and exit code 0. Framebuffer capture recorded 1,308,901 nonblack pixels at 1600 × 1000.
+- An isolated invalid world vertex shader produced a compiler error and returned to the menu. The process exited 0. Missing test audio and initial disposable settings warnings remain.
+- Desktop designation on a valid tile and visible squad assignment were not confirmed. The engine regression covers designation and cleanup. The test shell remains a prototype. No production saves were used.
+- Next: verify the designation and squad controls on a valid visible tile, then connect the playable route with explicit save boundaries. Run Windows CI on the candidate before integration. No merge performed.
+
+---
 # Knomira — current playable-first status
 
 **CP-2026-12-21-03 · PR #74 merged.**
