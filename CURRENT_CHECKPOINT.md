@@ -1,5 +1,18 @@
 # Knomira — current playable-first status
 
+**CP-2026-12-21-03 · PR #74 merged.**
+
+- Integration branch `feature/play02b-probe-simulation-controls-20261129` at merge commit `dc8ff53b682cb166e5dc4690edb4581d5e3bc60d`.
+- #74 source `24f14dc920299cfeffca1aee025954b30338e49a` connects disposable world HUD squad controls to the original military manager. Select settlers, create squads, move between squads and unassign. Test colonies now use non-peaceful settings.
+- Linux world-probe build and asset-backed probe roundtrip and colony lifecycle tests passed. The roundtrip exercises squad boundaries and persistence after reload.
+- Windows PR checks passed — Noesis-free 50861969164, Qt-hosted 50861969161, prototype 50861969141.
+- Desktop interaction, physical GPU recovery and actual combat/death outcomes remain unverified. No production saves used. Independent approval remains waived by the owner.
+- Next: test a deterministic combat/death cleanup scenario using the non-peaceful engine, and verify the squad HUD on a desktop when available.
+
+---
+
+# Knomira — current playable-first status
+
 **CP-2026-12-21-02 · PR #73 merged into the integration branch.**
 
 - Integration branch `feature/play02b-probe-simulation-controls-20261129` at merge commit `1ffc0553a3edd0e96390fae7955e95afb446719e`.
