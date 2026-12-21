@@ -262,6 +262,48 @@ int main(int argc, char** argv)
         connector->onSaveGame();
         require(QFileInfo::exists(root + "/save/LifecycleColony/2/world.dat") &&
                 saveHashes(slot) == hashes, "second save overwrote the original slot");
+        // Use the same two-click selection path as the disposable mining HUD.
+        Global::sel->setAction("Mine");
+        Position mineTile;
+        bool foundMineTile = false;
+        const auto jobsBeforePreview = game->jm()->allJobs().size();
+        for (int z = 100; z >= 1 && !foundMineTile; --z) {
+            for (int y = 1; y < 63 && !foundMineTile; ++y) {
+                for (int x = 1; x < 63 && !foundMineTile; ++x) {
+                    Position candidate(x, y, z);
+                    Global::sel->updateSelection(candidate, false, false);
+                    const auto& selection = Global::sel->getSelection();
+                    if (!selection.isEmpty() && selection.first().second &&
+                        game->jm()->getJobAtPos(candidate).isNull()) {
+                        mineTile = candidate;
+                        foundMineTile = true;
+                    }
+                }
+            }
+        }
+        require(foundMineTile && game->jm()->allJobs().size() == jobsBeforePreview,
+                "mining preview changed jobs or no valid tile was found");
+        require(!Global::sel->leftClick(mineTile, false, false),
+                "mining designation did not wait for the second corner");
+        Global::sel->updateSelection(mineTile, false, false);
+        require(Global::sel->leftClick(mineTile, false, false) &&
+                game->jm()->allJobs().size() == jobsBeforePreview + 1 &&
+                !game->jm()->getJobAtPos(mineTile).isNull(),
+                "mining designation did not queue exactly one job");
+        Global::sel->clear();
+        // Exercise the normal population cleanup path for an assigned settler.
+        // The two saved slots remain intact and all data stays in the test root.
+        auto* settlerToRemove = game->gm()->gnomes().first();
+        require(settlerToRemove->id() == settlerId && settlerToRemove->kill(false),
+                "could not transition the assigned settler to the dead state");
+        game->gm()->onTick(GameState::tick, false, false, false, false);
+        require(game->gm()->gnomes().isEmpty() && game->gm()->deadGnomes().size() == 1 &&
+                game->gm()->deadGnomes().first()->id() == settlerId &&
+                !game->mil()->getSquadForGnome(settlerId),
+                "dead settler remained in the active population or squad");
+        game->gm()->onTick(GameState::tick, false, false, false, false);
+        require(!game->mil()->getSquadForGnome(settlerId) && saveHashes(slot) == hashes,
+                "repeated cleanup changed squad membership or the original save");
         oldGame = game;
         oldSelection = Global::sel;
         connector->onEndGame();

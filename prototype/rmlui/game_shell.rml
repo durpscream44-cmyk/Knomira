@@ -129,10 +129,12 @@
     #world_hud { display: none; position: absolute; top: 16px; left: 16px;
                  width: 410px; max-height: 90vh; overflow-y: auto; padding: 18px; border: 2px solid #bc9760;
                  background-color: #17262ce6; }
+    #world_hud p { display: block; width: 370px; }
+    #world_hud div { display: block; width: 370px; }
     #camera_status, #cursor_status, #selection_status, #action_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
     #tile_info { display: block; max-width: 330px; max-height: 190px; overflow-y: auto; margin: 8px 0px 0px 0px; color: #e3e9e6; font-size: 12px; }
     #world_hud button { width: 215px; min-height: 42px; margin-top: 12px; }
-    #world_hud .sim_control { width: 165px; min-height: 32px; margin-top: 4px; }
+    #world_hud .sim_control { display: inline-block; width: 165px; min-height: 32px; margin: 4px 4px 0px 0px; }
     #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
 </head>
@@ -210,7 +212,7 @@
   </div>
   <div id="world_hud">
     <p class="eyebrow">ORIGINAL WORLD RENDERER · TEST ONLY</p>
-    <p>Camera test: drag or WASD / arrows pan, Q / E rotate, +/- zoom, PageUp / PageDown change floors. Test controls use disposable saves. Escape or Xbox B / Back exits.</p>
+    <button id="exit_world_probe">Exit Test</button>
     <p id="camera_status">Floor 100 | Zoom 1.00 | Rotation 0</p>
     <p id="cursor_status">Hover: —</p>
     <p id="selection_status">Selected: —</p>
@@ -226,6 +228,7 @@
       <button class="sim_control" id="world_fast">Fast speed</button>
     </div>
     <button id="toggle_mine_preview">Preview mining</button>
+    <button id="toggle_mine_designation">Designate mining</button>
     <div>
       <button class="sim_control" id="world_save_test">Save test</button>
       <button class="sim_control" id="world_reload_test">Reload test</button>
@@ -242,7 +245,7 @@
       <button class="sim_control" id="squad_remove">Unassign</button>
     </div>
     <p id="squad_result">Select a settler to change assignments.</p>
-    <button id="exit_world_probe">Exit Test</button>
+    <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Escape exits.</p>
   </div>
 </body>
 </rml>
