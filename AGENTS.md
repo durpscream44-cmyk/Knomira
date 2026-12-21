@@ -1,5 +1,9 @@
 # Ingnomia Functional-Completion Codex Instructions
 
+## Current development policy
+
+At the owner's direction, independent approval and outside-agent review are temporarily waived. Continue development and merge authorized changes using source inspection and available automated checks. Record tests actually run and outstanding hardware or desktop acceptance honestly. This waiver does not change GitHub branch protections or authorize production-save access. Restore the independent-review gate only when the owner requests it.
+
 ## Current handoff / next-ticket checkpoint
 
 **Read [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) FIRST.** It is the short, verified current branch/CI map and the next single playable-first task. The longer [CODEX_HANDOFF.md](CODEX_HANDOFF.md) retains prior technical findings and historical troubleshooting; some older headings there describe superseded branches. At each cross-environment pickup, check the named GitHub branch's latest source commit against the checkpoint; re-review prior CI only when the source SHA, PR or result changed. After a ticket, update the current checkpoint with the exact commit, CI result and next blocker.
