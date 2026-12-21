@@ -217,3 +217,60 @@ int KnomiraShellEngineProbe::jobCount() const {
         return -1;
     return int(manager_->game()->jm()->allJobs().size());
 }
+
+namespace {
+bool validProbeSlot(const QTemporaryDir* root, const QString& slot) {
+    if (!root || !root->isValid() || slot.isEmpty()) return false;
+    const QString rootPath = Knomira::DataPaths::validateIsolatedTestRoot(root->path());
+    const QString canonicalSlot = QDir(slot).canonicalPath();
+    const QString savePath = QDir(rootPath + QStringLiteral("/save")).canonicalPath();
+    if (rootPath.isEmpty() || savePath.isEmpty() || canonicalSlot.isEmpty() ||
+        !savePath.startsWith(rootPath + QLatin1Char('/')) ||
+        !canonicalSlot.startsWith(savePath + QLatin1Char('/')))
+        return false;
+    for (const char* name : {"game.json", "world.dat"}) {
+        const QFileInfo file(canonicalSlot + QLatin1Char('/') + QString::fromLatin1(name));
+        if (!file.isFile() || file.size() <= 0 ||
+            !file.canonicalFilePath().startsWith(canonicalSlot + QLatin1Char('/')))
+            return false;
+    }
+    return true;
+}
+}
+
+bool KnomiraShellEngineProbe::saveTestColony(QString* error) {
+    if (!manager_ || manager_->thread() != QThread::currentThread() || !manager_->game())
+        return fail(error, QStringLiteral("No isolated colony is active."));
+    const bool wasPaused = manager_->paused();
+    manager_->setPaused(true);
+    // The engine's IO returns the actual numbered slot. All writes use the
+    // already validated temporary data root, including internal autosaves.
+    IO io(manager_->game(), nullptr);
+    const QString slot = io.save();
+    manager_->setPaused(wasPaused);
+    if (!validProbeSlot(root_.get(), slot))
+        return fail(error, QStringLiteral("The disposable save could not be verified."));
+    lastTestSave_ = QDir(slot).canonicalPath();
+    return true;
+}
+
+bool KnomiraShellEngineProbe::hasTestSave() const {
+    return validProbeSlot(root_.get(), lastTestSave_);
+}
+
+bool KnomiraShellEngineProbe::loadTestColony(QString* error) {
+    if (!manager_ || manager_->thread() != QThread::currentThread() || !hasTestSave())
+        return fail(error, QStringLiteral("No verified disposable save is available."));
+    const QString slot = lastTestSave_;
+    bool loaded = false;
+    const auto result = QObject::connect(manager_->eventConnector(), &EventConnector::signalLoadGameDone,
+                                         manager_.get(), [&](bool success) { loaded = success; });
+    manager_->eventConnector()->onLoadGame(slot);
+    QObject::disconnect(result);
+    if (!loaded || !manager_->game()) {
+        manager_->endCurrentGame();
+        return fail(error, QStringLiteral("Disposable load failed. Exit and restart the probe."));
+    }
+    manager_->setPaused(true);
+    return true;
+}

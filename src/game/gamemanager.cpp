@@ -242,7 +242,8 @@ void GameManager::loadGame( QString folder )
 	}
 	else
 	{
-		qDebug() << "failed to load";
+		qWarning() << "Failed to load game; releasing incomplete session";
+		endCurrentGame();
 		m_eventConnector->sendLoadGameDone( false );
 	}
 }

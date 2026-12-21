@@ -374,6 +374,21 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_dependencies(knomira_shell_engine_preflight_test
         knomira_game_shell_engine_probe)
 
+    add_executable(knomira_world_file_layout_test world_file_layout_test.cpp)
+    set_target_properties(knomira_world_file_layout_test PROPERTIES
+        CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+
+    add_executable(knomira_probe_save_roundtrip_test
+        probe_save_roundtrip_test.cpp shell_engine_probe.cpp shell_engine_probe.h)
+    target_compile_definitions(knomira_probe_save_roundtrip_test PRIVATE
+        KNOMIRA_SHELL_ENGINE_PROBE=1)
+    target_link_libraries(knomira_probe_save_roundtrip_test PRIVATE
+        knomira_lifecycle_engine Qt6::Widgets)
+    set_target_properties(knomira_probe_save_roundtrip_test PROPERTIES
+        CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+    # The engine probe stages the read-only DB, AI and JSON beside the test.
+    add_dependencies(knomira_probe_save_roundtrip_test knomira_game_shell_engine_probe)
+
     # PLAY-01H-00: force a real executable link of the original renderer,
     # its AUTOMOC objects and checked-in C GLAD implementation against the
     # original isolated engine. Constructor/signal smoke only: NO GL context,
@@ -445,6 +460,10 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         "${CMAKE_CURRENT_SOURCE_DIR}/game_shell.rml")
     add_test(NAME knomira_shell_engine_preflight_test COMMAND knomira_shell_engine_preflight_test)
     set_tests_properties(knomira_shell_engine_preflight_test PROPERTIES TIMEOUT 60)
+    add_test(NAME knomira_world_file_layout_test COMMAND knomira_world_file_layout_test)
+    add_test(NAME knomira_probe_save_roundtrip_test COMMAND knomira_probe_save_roundtrip_test)
+    set_tests_properties(knomira_probe_save_roundtrip_test PROPERTIES
+        TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     add_test(NAME knomira_colony_lifecycle_test COMMAND knomira_colony_lifecycle_test)
     set_tests_properties(knomira_colony_lifecycle_test PROPERTIES
         TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")

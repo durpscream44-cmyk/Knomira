@@ -210,7 +210,7 @@
   </div>
   <div id="world_hud">
     <p class="eyebrow">ORIGINAL WORLD RENDERER · TEST ONLY</p>
-    <p>Camera test: drag or WASD / arrows pan, Q / E rotate, +/- zoom, PageUp / PageDown change floors. Test simulation controls only; no job submission or saving. Escape or Xbox B / Back exits.</p>
+    <p>Camera test: drag or WASD / arrows pan, Q / E rotate, +/- zoom, PageUp / PageDown change floors. Test controls use disposable saves. Escape or Xbox B / Back exits.</p>
     <p id="camera_status">Floor 100 | Zoom 1.00 | Rotation 0</p>
     <p id="cursor_status">Hover: —</p>
     <p id="selection_status">Selected: —</p>
@@ -226,6 +226,11 @@
       <button class="sim_control" id="world_fast">Fast speed</button>
     </div>
     <button id="toggle_mine_preview">Preview mining</button>
+    <div>
+      <button class="sim_control" id="world_save_test">Save test</button>
+      <button class="sim_control" id="world_reload_test">Reload test</button>
+    </div>
+    <p id="world_io_status">No disposable save loaded.</p>
     <button id="exit_world_probe">Exit Test</button>
   </div>
 </body>

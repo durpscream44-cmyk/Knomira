@@ -67,7 +67,7 @@ public:
 
 	bool saveWorld( QString folder );
 	bool loadWorld( QString folder );
-	void loadWorld( QDataStream& in );
+	bool loadWorld( QDataStream& in );
 
 	QJsonArray jsonArraySprites();
 	QJsonArray jsonArrayGame();

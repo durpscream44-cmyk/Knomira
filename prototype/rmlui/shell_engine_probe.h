@@ -32,8 +32,13 @@ public:
     QString saveRoot() const;
     // UI-thread snapshot of the original job manager, or -1 if unavailable.
     int jobCount() const;
+    // Only slots written by this probe in its marked temporary root may load.
+    bool saveTestColony(QString* error);
+    bool loadTestColony(QString* error);
+    bool hasTestSave() const;
 
 private:
+    QString lastTestSave_;
     std::unique_ptr<QTemporaryDir> root_;
     std::unique_ptr<Config> config_;
     std::unique_ptr<GameManager> manager_;
