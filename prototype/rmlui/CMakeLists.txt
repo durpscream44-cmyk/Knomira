@@ -382,6 +382,8 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         knomira_lifecycle_engine Qt6::Widgets)
     set_target_properties(knomira_probe_save_roundtrip_test PROPERTIES
         CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+    # The engine probe stages the read-only DB, AI and JSON beside the test.
+    add_dependencies(knomira_probe_save_roundtrip_test knomira_game_shell_engine_probe)
 
     # PLAY-01H-00: force a real executable link of the original renderer,
     # its AUTOMOC objects and checked-in C GLAD implementation against the
