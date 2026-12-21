@@ -1,3 +1,19 @@
+# Knomira — current integration status
+
+**CP-2026-12-21-01 · PRs #68–72 merged into `feature/play02b-probe-simulation-controls-20261129`.**
+
+- Merge commit `ecc12382268fb34e952a2cca49078cf763d71445` integrates the stacked work. The integration branch is not necessarily the default branch.
+- Owner temporarily waived independent approval and outside-agent review. Continue with source inspection and available automated checks. GitHub protection settings remain unchanged.
+- Asset-backed disposable save/load, colony lifecycle and world-file validation passed on Linux. The lifecycle test verified restored job completion, produced wood, preserved two slots and rejected a truncated world.
+- The optional EGL smoke test compiled and linked all five programs, rejected an invalid vertex shader and compiled replacements on Mesa llvmpipe OpenGL 4.5. This is not physical GPU or Qt compositing acceptance.
+- Windows checks passed on the original PR heads. The merged integration commit requires its own CI verification.
+- Physical GPU recovery, live desktop acceptance, direct mining UI job-count evidence and squad/combat interaction remain open. No production saves were used.
+- Next: verify integration CI, then connect and test the next playable-first interaction in a disposable runtime. Preserve save compatibility and keep the remaining hardware acceptance visible.
+
+---
+
+## Historical checkpoints
+
 # Knomira — PLAY-02R4 current status
 
 **CP-2026-12-20-02 · PARTIAL / disposable save and reload candidate.**
