@@ -127,7 +127,7 @@
     /* Only the opt-in world-renderer probe shows this transparent HUD.
        Ordinary menus keep their original opaque screen background. */
     #world_hud { display: none; position: absolute; top: 16px; left: 16px;
-                 width: 410px; padding: 18px; border: 2px solid #bc9760;
+                 width: 410px; max-height: 90vh; overflow-y: auto; padding: 18px; border: 2px solid #bc9760;
                  background-color: #17262ce6; }
     #camera_status, #cursor_status, #selection_status, #action_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
     #tile_info { display: block; max-width: 330px; max-height: 190px; overflow-y: auto; margin: 8px 0px 0px 0px; color: #e3e9e6; font-size: 12px; }
@@ -231,6 +231,17 @@
       <button class="sim_control" id="world_reload_test">Reload test</button>
     </div>
     <p id="world_io_status">No disposable save loaded.</p>
+    <p id="squad_status">Select a settler.</p>
+    <div>
+      <button class="sim_control" id="squad_select">Next settler</button>
+      <button class="sim_control" id="squad_add">Add squad</button>
+    </div>
+    <div>
+      <button class="sim_control" id="squad_previous">Previous squad</button>
+      <button class="sim_control" id="squad_next">Next squad</button>
+      <button class="sim_control" id="squad_remove">Unassign</button>
+    </div>
+    <p id="squad_result">Select a settler to change assignments.</p>
     <button id="exit_world_probe">Exit Test</button>
   </div>
 </body>
