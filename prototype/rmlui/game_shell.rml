@@ -255,6 +255,7 @@
     <button id="bake_bread">Bake one bread at selected kitchen</button>
     <button id="repeat_baking">Repeat baking at selected kitchen</button>
     <button id="repeat_milling">Repeat milling at selected kitchen</button>
+    <button id="cancel_kitchen_repeats">Cancel kitchen repeats</button>
     <p>Queue repeat baking before milling to prioritize bread.</p>
     <p id="kitchen_status">Inspect a kitchen to queue food.</p>
     <button id="cycle_pasture_animal">Change selected pasture animal</button>
