@@ -1,3 +1,15 @@
+# Knomira — Noesis-free playable follow-up
+
+**CP-2026-12-21-05 · Mining feedback and desktop squad verification**
+
+- Draft PR #75, branch `completion/playable-runtime-followup`, base `feature/play02b-probe-simulation-controls-20261129`. Source `7e9c19904f73337d1f57c2b918f44184422598fc`. The following commit records this checkpoint.
+- Mining now rejects invalid first corners with an explanation, reports the first corner and jobs added, and supports right-click cancellation. The engine selection accessor exposes its existing first-corner state.
+- Windows Debug Noesis-free world probe built. The asset-backed lifecycle regression passed, including first-corner cancellation, job creation, cleanup and save preservation.
+- Desktop showed the invalid-tile message. Settler selection, squad creation, assignment and unassignment were visible. Escape exited with code 0. Valid-wall designation through the HUD remains unconfirmed.
+- The previous PR head passed all three Noesis-free Windows workflows. CI for this source is pending. Legacy Noesis builds are outside the playable target.
+- No production saves were accessed. Next verify a visible valid mining wall and advance the Noesis-free player route with safe save boundaries. Local source changes are committed when this checkpoint is published.
+
+---
 # Knomira — playable runtime follow-up
 
 **CP-2026-12-21-04 · Disposable mining and lifecycle candidate**
