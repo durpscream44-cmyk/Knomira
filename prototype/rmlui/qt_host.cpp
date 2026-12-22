@@ -49,6 +49,7 @@
 #include "../../src/game/game.h"
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/game/farmingmanager.h"
+#include "../../src/game/farm.h"
 #include "../../src/game/roommanager.h"
 #include <QImage>
 #endif
@@ -228,11 +229,11 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 21> WorldButtonIds{
+constexpr std::array<const char*, 22> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
-    "toggle_floor_designation", "toggle_pasture_designation",
+    "toggle_floor_designation", "toggle_pasture_designation", "cycle_farm_crop",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
@@ -328,6 +329,7 @@ public:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void ReleaseWorldRenderer() {
         designationActive_ = false;
+        selectedFarmTile_ = 0;
         frameChecked_ = false;
         frameCountdown_ = 30;
         if (!worldRenderer_) return;
@@ -517,6 +519,30 @@ public:
         if (turnOff) Global::sel->clear();
         else Global::sel->setAction("CreatePasture");
         RefreshDesignationMode();
+    }
+
+    void RefreshFarmCropStatus() {
+        if (!document_) return;
+        auto* status = document_->GetElementById("farm_crop_status");
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
+        if (status) status->SetInnerRML(farm ? "Farm crop: " + (farm->plantType().isEmpty()
+            ? std::string("none") : farm->plantType().toHtmlEscaped().toStdString()) : "Inspect a farm tile to change its crop.");
+    }
+
+    void CycleFarmCrop() {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
+        if (farm) {
+            constexpr std::array<const char*, 4> crops{"Wheat", "Carrot", "Potato", "Barley"};
+            const auto current = std::find_if(crops.begin(), crops.end(), [farm](const char* crop) {
+                return farm->plantType() == QLatin1String(crop);
+            });
+            const auto next = current == crops.end() || current + 1 == crops.end() ? crops.begin() : current + 1;
+            farm->setPlantType(QLatin1String(*next));
+        }
+        RefreshFarmCropStatus();
     }
 
     void ToggleFloorDesignation() {
@@ -753,7 +779,9 @@ public:
                 QObject::connect(Global::eventConnector->aggregatorSelection(),
                                  &AggregatorSelection::signalSelectTile, this,
                                  [this](unsigned int tileId) {
-                    if (!document_) return;
+                    if (!document_ || !worldViewActive_) return;
+                    selectedFarmTile_ = tileId;
+                    RefreshFarmCropStatus();
                     if (auto* selection = document_->GetElementById("selection_status"))
                         selection->SetInnerRML("Selected: " + Position(tileId).toString().toStdString());
                 }, Qt::QueuedConnection);
@@ -1442,6 +1470,8 @@ protected:
                 }
                 if (event->button() == Qt::RightButton && Global::sel && !Global::sel->hasAction() &&
                     Global::eventConnector) {
+                    selectedFarmTile_ = 0;
+                    RefreshFarmCropStatus();
                     UpdateProbeMouse(event->position(), event->modifiers());
                     QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onRightClick",
                                               Qt::QueuedConnection);
@@ -2196,7 +2226,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_pasture_designation",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_pasture_designation", "cycle_farm_crop",
                                "world_save_test", "world_reload_test", "world_save_menu",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
@@ -2346,6 +2376,7 @@ private:
     bool frameChecked_ = false;
     int frameCountdown_ = 30;
     bool worldViewActive_ = false;
+    unsigned int selectedFarmTile_ = 0;
     bool startPending_ = false;
     bool worldHudConnected_ = false;
     bool worldIoPending_ = false;
@@ -2428,6 +2459,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleFloorDesignation();
     } else if (id == "toggle_pasture_designation") {
         window_->TogglePastureDesignation();
+    } else if (id == "cycle_farm_crop") {
+        window_->CycleFarmCrop();
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER

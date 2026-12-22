@@ -1,3 +1,13 @@
+# Knomira — farm crop controls
+
+**CP-2026-12-22-10 · Select a farm crop**
+
+- Source a31bd73883fedb9595f03e924c4ddf436f2ed96f adds crop cycling for the inspected farm: wheat, carrot, potato and barley.
+- Windows Debug build and isolated colony lifecycle passed. Wheat selection survived save/reload. Desktop activation and actual crop production remain unverified.
+- PR #81 merged. PRs #82–#84 await Windows CI. No production saves accessed.
+
+---
+
 # Knomira — pasture designation
 
 **CP-2026-12-22-09 · Pastures**
