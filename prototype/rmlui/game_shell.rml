@@ -249,7 +249,7 @@
       <button class="sim_control" id="squad_remove">Unassign</button>
     </div>
     <p id="squad_result">Select a settler to change assignments.</p>
-    <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Escape exits.</p>
+    <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
   </div>
 </body>
 </rml>

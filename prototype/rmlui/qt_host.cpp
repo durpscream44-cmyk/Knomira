@@ -226,6 +226,14 @@ bool LoadFont() {
 }
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+constexpr std::array<const char*, 18> WorldButtonIds{
+    "world_pause", "world_resume", "world_normal", "world_fast",
+    "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+    "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
+    "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
+    "squad_next", "squad_remove", "exit_world_probe"};
+#endif
 
 // Load the Windows XInput system DLL at runtime instead of requiring an SDK
 // import library on CI machines. Windows 10/11 provide xinput1_4.dll; older
@@ -542,6 +550,26 @@ public:
         selectedButton_ = (selectedButton_ + direction + buttonCount) % buttonCount;
         FocusSelected();
     }
+
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    void NavigateWorldHud(int direction) {
+        if (!document_ || !direction) return;
+        const int count = int(WorldButtonIds.size());
+        worldHudIndex_ = worldHudIndex_ < 0 ? (direction > 0 ? 0 : count - 1)
+            : (worldHudIndex_ + direction + count) % count;
+        if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
+            button->Focus(true);
+        pendingWorldScroll_ = true;
+        requestUpdate();
+    }
+
+    void ActivateWorldHud() {
+        if (!document_ || worldHudIndex_ < 0) return;
+        if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
+            button->Click();
+        requestUpdate();
+    }
+#endif
 
     void ActivateSelected() {
         if (!document_) return;
@@ -1246,6 +1274,10 @@ protected:
         pendingScrollToFocus_ = false; // Never auto-scroll under a mouse click.
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (worldViewActive_ && event->button() == Qt::LeftButton) {
+            worldHudIndex_ = -1;
+            pendingWorldScroll_ = false;
+        }
         if (worldViewActive_ && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton) && context_) {
             const double scale = devicePixelRatio();
             const Rml::Vector2f pointer{
@@ -1495,6 +1527,18 @@ protected:
         // controls belonging to the now-hidden main menu.
         if (worldViewActive_) {
             if (!event->isAutoRepeat()) {
+                if (event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab) {
+                    NavigateWorldHud(event->key() == Qt::Key_Backtab ||
+                        (event->modifiers() & Qt::ShiftModifier) ? -1 : 1);
+                    event->accept();
+                    return;
+                }
+                if (worldHudIndex_ >= 0 && (event->key() == Qt::Key_Return ||
+                    event->key() == Qt::Key_Enter || event->key() == Qt::Key_Space)) {
+                    ActivateWorldHud();
+                    event->accept();
+                    return;
+                }
                 switch (event->key()) {
                 case Qt::Key_Escape:
                     close();
@@ -1769,7 +1813,7 @@ private:
         if (result != ERROR_SUCCESS) return;
 
         const WORD buttons = state.Gamepad.wButtons;
-        const WORD pressed = static_cast<WORD>(buttons & ~previousButtons_);
+        [[maybe_unused]] const WORD pressed = static_cast<WORD>(buttons & ~previousButtons_);
         previousButtons_ = buttons;
 
 #ifdef KNOMIRA_GAME_SHELL
@@ -1828,10 +1872,28 @@ private:
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         if (worldViewActive_) {
-            // B / Back exits this disposable world probe; the hidden menu
-            // must never receive gameplay-button clicks or navigation.
-            if (justPressed.contains("B") || justPressed.contains("Back"))
-                close();
+            int direction = 0;
+            if (controls_.padMatches("menu_prev", held)) direction = -1;
+            else if (controls_.padMatches("menu_next", held)) direction = 1;
+            if (!direction) heldDirection_ = 0;
+            else if (direction != heldDirection_) {
+                heldDirection_ = direction;
+                nextRepeatMs_ = now + 360;
+                NavigateWorldHud(direction);
+            } else if (now >= nextRepeatMs_) {
+                nextRepeatMs_ = now + 140;
+                NavigateWorldHud(direction);
+            }
+            if (controls_.padMatches("menu_accept", justPressed)) ActivateWorldHud();
+            else if (controls_.padMatches("menu_back", justPressed)) {
+                if (Global::sel && Global::sel->hasAction()) {
+                    Global::sel->clear();
+                    designationActive_ = false;
+                    RefreshDesignationMode();
+                } else {
+                    worldHudIndex_ = -1;
+                }
+            }
             return;
         }
 #endif
@@ -2012,6 +2074,14 @@ private:
                 button->ScrollIntoView();
             pendingScrollToFocus_ = false;
         }
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (pendingWorldScroll_ && document_) {
+            if (worldHudIndex_ >= 0)
+                if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
+                    button->ScrollIntoView();
+            pendingWorldScroll_ = false;
+        }
+#endif
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         if (worldViewActive_ && worldRenderer_) {
@@ -2084,6 +2154,10 @@ private:
     int captureSlot_ = -1;
     bool captureController_ = false;
     bool pendingScrollToFocus_ = false;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    int worldHudIndex_ = -1;
+    bool pendingWorldScroll_ = false;
+#endif
     bool swallowBindingMouseRelease_ = false;
     QSet<QString> lastPadTokens_;
 #endif
