@@ -1,3 +1,14 @@
+# Knomira — selected tile highlight
+
+**CP-2026-12-21-06 · Yellow tile selection**
+
+- Draft PR #75, branch `completion/playable-runtime-followup`. Source `23508300e89bb9d0278f5f1b34720f4593ca03ae`.
+- Clicking a world tile now retains a translucent yellow marker. Clicking another tile moves it, and right-click clears it. Valid placement previews use yellow and invalid previews use red.
+- Windows Debug Noesis-free probe built. The asset-backed lifecycle test passed.
+- Desktop selection and a framebuffer capture showed the yellow marker on the selected tile. Right-click removed the marker. Escape exited with code 0.
+- Updated CI is pending. The local visual test used an isolated copy of the authorized content with the updated shader. No production saves were accessed.
+
+---
 # Knomira — Noesis-free playable follow-up
 
 **CP-2026-12-21-05 · Mining feedback and desktop squad verification**
