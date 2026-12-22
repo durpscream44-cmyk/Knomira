@@ -219,9 +219,21 @@ int main(int argc, char** argv)
         });
         require(!trees.isEmpty(), "fixed-seed world has no tree for order regression");
         const unsigned int tree = trees.first();
-        connector->onTerrainCommand(tree, "Fell");
+        Position treePos(tree);
+        Global::sel->setAction("FellTree");
+        const auto jobsBeforeTree = game->jm()->allJobs().size();
+        Global::sel->updateSelection(treePos, false, false);
+        require(!Global::sel->getSelection().isEmpty() && Global::sel->getSelection().first().second &&
+                game->jm()->allJobs().size() == jobsBeforeTree, "tree preview was invalid or created a job");
+        require(!Global::sel->leftClick(treePos, false, false) && Global::sel->hasFirstClick(),
+                "tree designation did not retain its first corner");
+        Global::sel->updateSelection(treePos, false, false);
+        require(Global::sel->leftClick(treePos, false, false) &&
+                game->jm()->allJobs().size() == jobsBeforeTree + 1,
+                "tree designation did not create exactly one job");
+        Global::sel->clear();
         auto order = game->jm()->getJobAtPos(Position(tree));
-        require(!order.isNull(), "real terrain command failed to create a job");
+        require(!order.isNull(), "tree designation failed to create a job at the selected tree");
         const auto orderID = order->id();
         order.clear();
         const auto tiles = game->w()->world().size();

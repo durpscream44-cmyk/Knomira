@@ -309,7 +309,7 @@ public:
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void ReleaseWorldRenderer() {
-        miningDesignation_ = false;
+        designationActive_ = false;
         frameChecked_ = false;
         frameCountdown_ = 30;
         if (!worldRenderer_) return;
@@ -438,33 +438,45 @@ public:
 
     void ToggleMinePreview() {
         if (!worldViewActive_ || !Global::sel || !document_) return;
-        const bool turnOff = Global::sel->action() == "Mine" && !miningDesignation_;
-        miningDesignation_ = false;
+        const bool turnOff = Global::sel->action() == "Mine" && !designationActive_;
+        designationActive_ = false;
         if (turnOff)
             Global::sel->clear();
         else
             Global::sel->setAction("Mine");
-        RefreshMineMode();
+        RefreshDesignationMode();
     }
 
     void ToggleMineDesignation() {
         if (!worldViewActive_ || !Global::sel || !document_) return;
-        const bool turnOff = Global::sel->action() == "Mine" && miningDesignation_;
-        miningDesignation_ = !turnOff;
+        const bool turnOff = Global::sel->action() == "Mine" && designationActive_;
+        designationActive_ = !turnOff;
         if (turnOff) Global::sel->clear();
         else Global::sel->setAction("Mine");
-        RefreshMineMode();
+        RefreshDesignationMode();
     }
 
-    void RefreshMineMode() {
-        const bool active = Global::sel && Global::sel->action() == "Mine";
+    void ToggleTreeDesignation() {
+        if (!worldViewActive_ || !Global::sel || !document_) return;
+        const bool turnOff = Global::sel->action() == "FellTree" && designationActive_;
+        designationActive_ = !turnOff;
+        if (turnOff) Global::sel->clear();
+        else Global::sel->setAction("FellTree");
+        RefreshDesignationMode();
+    }
+
+    void RefreshDesignationMode() {
+        const bool mining = Global::sel && Global::sel->action() == "Mine";
+        const bool trees = Global::sel && Global::sel->action() == "FellTree";
         if (auto* button = document_->GetElementById("toggle_mine_preview"))
-            button->SetInnerRML(active && !miningDesignation_ ? "Cancel mining preview" : "Preview mining");
+            button->SetInnerRML(mining && !designationActive_ ? "Cancel mining preview" : "Preview mining");
         if (auto* button = document_->GetElementById("toggle_mine_designation"))
-            button->SetInnerRML(active && miningDesignation_ ? "Cancel mining designation" : "Designate mining");
+            button->SetInnerRML(mining && designationActive_ ? "Cancel mining designation" : "Designate mining");
+        if (auto* button = document_->GetElementById("toggle_tree_designation"))
+            button->SetInnerRML(trees && designationActive_ ? "Cancel tree felling" : "Designate tree felling");
         if (auto* status = document_->GetElementById("action_status"))
-            status->SetInnerRML(active
-                ? (miningDesignation_ ? "Mining designation: click two corners to queue jobs."
+            status->SetInnerRML(trees ? "Tree felling: click two corners to queue jobs." : mining
+                ? (designationActive_ ? "Mining designation: click two corners to queue jobs."
                                       : "Mode: mining preview (map clicks never queue jobs)")
                 : "Mode: tile inspection");
         if (hasWorldPointerPosition_)
@@ -1197,13 +1209,13 @@ protected:
                 float(std::lround(event->position().x() * scale)),
                 float(std::lround(event->position().y() * scale))};
             if (!IsWorldHudPointer(pointer)) {
-                if (event->button() == Qt::RightButton && miningDesignation_ && Global::sel) {
+                if (event->button() == Qt::RightButton && designationActive_ && Global::sel) {
                     UpdateProbeMouse(event->position(), event->modifiers());
                     QMetaObject::invokeMethod(this, [this] {
                         if (!worldViewActive_ || !Global::sel || !Global::eventConnector) return;
                         Global::eventConnector->aggregatorSelection()->onRightClick();
-                        if (!Global::sel->hasAction()) miningDesignation_ = false;
-                        RefreshMineMode();
+                        if (!Global::sel->hasAction()) designationActive_ = false;
+                        RefreshDesignationMode();
                     }, Qt::QueuedConnection);
                     event->accept();
                     requestUpdate();
@@ -1289,8 +1301,10 @@ protected:
         if (worldViewActive_ && worldPointerPressed_ && event->button() == Qt::LeftButton) {
             worldPointerPressed_ = false;
             if (!worldPanning_) {
-                const bool miningPreview = Global::sel && Global::sel->action() == "Mine" && !miningDesignation_;
-                const bool miningOrder = Global::sel && Global::sel->action() == "Mine" && miningDesignation_;
+                const bool miningPreview = Global::sel && Global::sel->action() == "Mine" && !designationActive_;
+                const bool order = Global::sel && designationActive_ &&
+                    (Global::sel->action() == "Mine" || Global::sel->action() == "FellTree");
+                const QString orderAction = order ? Global::sel->action() : QString();
                 if (Global::sel && !Global::sel->hasAction() &&
                     qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1") {
                     frameChecked_ = false;
@@ -1307,23 +1321,25 @@ protected:
                                 std::to_string(jobsBefore) + " -> " + std::to_string(jobsAfter));
                     }
                 }
-                if (!miningOrder && (Global::sel && !Global::sel->hasAction()))
+                if (!order && (Global::sel && !Global::sel->hasAction()))
                     QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onLeftClick",
                         Qt::QueuedConnection,
                         Q_ARG(bool, bool(event->modifiers() & Qt::ShiftModifier)),
                         Q_ARG(bool, bool(event->modifiers() & Qt::ControlModifier)));
-                if (miningOrder) {
+                if (order) {
                     // Process the queued mouse position before validating the anchor.
                     const bool shift = bool(event->modifiers() & Qt::ShiftModifier);
                     const bool ctrl = bool(event->modifiers() & Qt::ControlModifier);
-                    QMetaObject::invokeMethod(this, [this, shift, ctrl] {
+                    QMetaObject::invokeMethod(this, [this, shift, ctrl, orderAction] {
                         if (!worldViewActive_ || !engineProbe_ || !document_ || !Global::sel ||
-                            !Global::eventConnector || !miningDesignation_ || Global::sel->action() != "Mine") return;
+                            !Global::eventConnector || !designationActive_ || Global::sel->action() != orderAction) return;
                         auto* status = document_->GetElementById("action_status");
                         const auto& selection = Global::sel->getSelection();
                         if (!Global::sel->hasFirstClick() &&
                             (selection.isEmpty() || !selection.first().second)) {
-                            if (status) status->SetInnerRML("Cannot mine this tile. Select a mineable wall.");
+                            if (status) status->SetInnerRML(orderAction == "Mine"
+                                ? "Cannot mine this tile. Select a mineable wall."
+                                : "Cannot fell this tile. Select a tree.");
                             return;
                         }
                         const int before = engineProbe_->jobCount();
@@ -1333,7 +1349,8 @@ protected:
                             status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
                         } else {
                             const int added = engineProbe_->jobCount() - before;
-                            status->SetInnerRML("Mining designation | Jobs added: " + std::to_string(added) +
+                            status->SetInnerRML(std::string(orderAction == "Mine" ? "Mining" : "Tree felling") +
+                                " designation | Jobs added: " + std::to_string(added) +
                                 " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
                         }
                     }, Qt::QueuedConnection);
@@ -1893,7 +1910,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation",
+                               "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "world_save_test", "world_reload_test",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
@@ -2022,7 +2039,7 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     std::unique_ptr<MainWindowRenderer> worldRenderer_;
     QString squadStatus_;
-    bool miningDesignation_ = false;
+    bool designationActive_ = false;
     bool frameChecked_ = false;
     int frameCountdown_ = 30;
     bool worldViewActive_ = false;
@@ -2094,6 +2111,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleMinePreview();
     } else if (id == "toggle_mine_designation") {
         window_->ToggleMineDesignation();
+    } else if (id == "toggle_tree_designation") {
+        window_->ToggleTreeDesignation();
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
