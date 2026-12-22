@@ -21,6 +21,8 @@
 #include "../../src/game/militarymanager.h"
 #include "../../src/game/newgamesettings.h"
 #include "../../src/game/plant.h"
+#include "../../src/game/pasture.h"
+#include "pasture_choices.h"
 #include "../../src/game/world.h"
 #include "../../src/gui/eventconnector.h"
 #include "../../src/gui/strings.h"
@@ -291,6 +293,11 @@ int main(int argc, char** argv)
                 game->fm()->countPastures() == pasturesBefore + 1 &&
                 game->fm()->getPastureAtPos(pastureTile), "pasture creation failed");
         Global::sel->clear();
+        const auto pastureAnimal = nextPastureAnimal({});
+        require(!pastureAnimal.isEmpty(), "no eligible pasture animal in content");
+        game->fm()->getPastureAtPos(pastureTile)->setAnimalType(pastureAnimal);
+        require(game->fm()->getPastureAtPos(pastureTile)->animalType() == pastureAnimal,
+                "pasture animal selection failed");
 
         Global::sel->setAction("CreateRoom");
         Position roomTile;
@@ -439,6 +446,8 @@ int main(int argc, char** argv)
         require(game->fm()->getFarmAtPos(farmTile), "farm tile lost on reload");
         require(game->fm()->getFarmAtPos(farmTile)->plantType() == "Wheat", "farm crop lost on reload");
         require(game->fm()->getPastureAtPos(pastureTile), "pasture tile lost on reload");
+        require(game->fm()->getPastureAtPos(pastureTile)->animalType() == pastureAnimal,
+                "pasture animal lost on reload");
         require(game->rm()->getRoomAtPos(roomTile), "room tile lost on reload");
         require(game->mil()->squads().size() == 2 && game->mil()->squads()[0].id == secondSquad &&
                 game->mil()->squads()[1].id == firstSquad, "squad identity/order lost on reload");
