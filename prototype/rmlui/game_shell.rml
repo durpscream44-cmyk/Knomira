@@ -247,6 +247,9 @@
     <button id="toggle_floor_designation">Build plank floor (pine)</button>
     <button id="toggle_wall_designation">Build plank wall (pine)</button>
     <button id="toggle_pasture_designation">Create pasture</button>
+    <button id="toggle_sawmill">Build sawmill</button>
+    <button id="queue_planks">Queue one plank at selected sawmill</button>
+    <p id="sawmill_status">Inspect a sawmill to queue planks.</p>
     <button id="cycle_pasture_animal">Change selected pasture animal</button>
     <p id="pasture_animal_status">Inspect a pasture tile to change its animal.</p>
     <p>Changing the animal type releases animals assigned to this pasture.</p>

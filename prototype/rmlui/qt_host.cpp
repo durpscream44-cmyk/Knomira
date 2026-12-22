@@ -55,6 +55,10 @@
 #include "../../src/game/pasture.h"
 #include "pasture_choices.h"
 #include "../../src/game/roommanager.h"
+#include "../../src/game/workshopmanager.h"
+#include "../../src/game/workshop.h"
+#include "../../src/game/inventory.h"
+#include "../../src/base/db.h"
 #include <QImage>
 #endif
 #ifdef KNOMIRA_GAME_SHELL
@@ -233,11 +237,11 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 26> WorldButtonIds{
+constexpr std::array<const char*, 28> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
-    "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest",
+    "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "world_export", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
@@ -578,6 +582,35 @@ public:
         RefreshFarmCropStatus();
     }
 
+    void ToggleSawmill() {
+        if (!worldViewActive_ || !Global::sel || !document_) return;
+        const bool turnOff = Global::sel->action() == "BuildWorkshop" && designationActive_;
+        designationActive_ = !turnOff;
+        if (turnOff) Global::sel->clear();
+        else {
+            Global::sel->setAction("BuildWorkshop");
+            Global::sel->setItemID("Sawmill");
+            QList<QString> materials;
+            for (const auto& component : DB::selectRows("Workshops_Components", "ID", "Sawmill"))
+                if (!component.value("ItemID").toString().isEmpty()) materials.append("any");
+            if (materials.isEmpty()) { Global::sel->clear(); designationActive_ = false; }
+            else Global::sel->setMaterials(materials);
+        }
+        RefreshDesignationMode();
+    }
+
+    void QueuePlanks() {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* workshop = game && selectedFarmTile_ ? game->wsm()->workshopAt(Position(selectedFarmTile_)) : nullptr;
+        auto* status = document_->GetElementById("sawmill_status");
+        if (!workshop || workshop->type() != "Sawmill" || !workshop->crafts().contains("Plank")) return;
+        const auto materials = game->inv()->materialsForItem("RawWood", 1);
+        if (materials.isEmpty()) { if (status) status->SetInnerRML("No raw wood available."); return; }
+        workshop->addJob("Plank", int(CraftMode::CraftNumber), 1, {materials.first()});
+        if (status) status->SetInnerRML("Queued one plank.");
+    }
+
     void ToggleWallDesignation() {
         if (!worldViewActive_ || !Global::sel || !document_) return;
         const bool turnOff = Global::sel->action() == "BuildWall" && designationActive_;
@@ -613,6 +646,7 @@ public:
         const bool floor = Global::sel && Global::sel->action() == "BuildFloor";
         const bool wall = Global::sel && Global::sel->action() == "BuildWall";
         const bool pasture = Global::sel && Global::sel->action() == "CreatePasture";
+        const bool sawmill = Global::sel && Global::sel->action() == "BuildWorkshop";
         if (auto* button = document_->GetElementById("toggle_mine_preview"))
             button->SetInnerRML(mining && !designationActive_ ? "Cancel mining preview" : "Preview mining");
         if (auto* button = document_->GetElementById("toggle_mine_designation"))
@@ -631,8 +665,11 @@ public:
             button->SetInnerRML(wall && designationActive_ ? "Cancel wall placement" : "Build plank wall (pine)");
         if (auto* button = document_->GetElementById("toggle_pasture_designation"))
             button->SetInnerRML(pasture && designationActive_ ? "Cancel pasture" : "Create pasture");
+        if (auto* button = document_->GetElementById("toggle_sawmill"))
+            button->SetInnerRML(sawmill && designationActive_ ? "Cancel sawmill placement" : "Build sawmill");
         if (auto* status = document_->GetElementById("action_status"))
-            status->SetInnerRML(wall ? "Plank wall: click two corners on clear floor." :
+            status->SetInnerRML(sawmill ? "Sawmill: click a clear area to place the construction job." :
+                wall ? "Plank wall: click two corners on clear floor." :
                 pasture ? "Pasture: click two corners on walkable soil." :
                 floor ? "Plank floor: PageUp to the empty level above ground, then click two corners." :
                 room ? "Room: click two corners on clear walkable floor." :
@@ -844,6 +881,11 @@ public:
                     selectedFarmTile_ = tileId;
                     RefreshFarmCropStatus();
                     RefreshPastureStatus();
+                    if (auto* status = document_->GetElementById("sawmill_status")) {
+                        auto* game = Global::eventConnector->game();
+                        auto* workshop = game ? game->wsm()->workshopAt(Position(tileId)) : nullptr;
+                        status->SetInnerRML(workshop && workshop->type() == "Sawmill" ? "Sawmill selected." : "Inspect a sawmill to queue planks.");
+                    }
                     if (auto* selection = document_->GetElementById("selection_status"))
                         selection->SetInnerRML("Selected: " + Position(tileId).toString().toStdString());
                 }, Qt::QueuedConnection);
@@ -2354,7 +2396,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
@@ -2597,6 +2639,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->CycleFarmCrop();
     } else if (id == "toggle_farm_harvest") {
         window_->ToggleFarmHarvest();
+    } else if (id == "toggle_sawmill") {
+        window_->ToggleSawmill();
+    } else if (id == "queue_planks") {
+        window_->QueuePlanks();
     } else if (id == "cycle_pasture_animal") {
         window_->CyclePastureAnimal();
 #endif

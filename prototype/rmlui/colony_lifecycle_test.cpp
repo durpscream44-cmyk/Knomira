@@ -22,6 +22,8 @@
 #include "../../src/game/newgamesettings.h"
 #include "../../src/game/plant.h"
 #include "../../src/game/pasture.h"
+#include "../../src/game/workshop.h"
+#include "../../src/game/workshopmanager.h"
 #include "pasture_choices.h"
 #include "../../src/game/world.h"
 #include "../../src/gui/eventconnector.h"
@@ -477,6 +479,62 @@ int main(int argc, char** argv)
         completeTreeOrder(manager, orderID, tree);
         require(game->inv()->itemCount("RawWood", "any") > woodBefore,
                 "completed tree order produced no usable wood");
+        Global::sel->setAction("BuildWorkshop");
+        Global::sel->setItemID("Sawmill");
+        QList<QString> workshopMaterials;
+        for (const auto& component : DB::selectRows("Workshops_Components", "ID", "Sawmill"))
+            if (!component.value("ItemID").toString().isEmpty()) workshopMaterials.append("any");
+        require(!workshopMaterials.isEmpty(), "sawmill has no construction components");
+        Global::sel->setMaterials(workshopMaterials);
+        Position sawmillTile;
+        bool foundSawmillTile = false;
+        for (int y = 2; y < 62 && !foundSawmillTile; ++y) {
+            for (int x = 2; x < 62 && !foundSawmillTile; ++x) {
+                Position candidate(x, y, home.z);
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second && game->jm()->getJobAtPos(candidate).isNull()) {
+                    sawmillTile = candidate;
+                    foundSawmillTile = true;
+                }
+            }
+        }
+        require(foundSawmillTile, "no valid sawmill location");
+        require(Global::sel->leftClick(sawmillTile, false, false) &&
+                !game->jm()->getJobAtPos(sawmillTile).isNull(), "sawmill construction job not queued");
+        Global::sel->clear();
+        game->jm()->deleteJobAt(sawmillTile);
+        // Exercise the existing workshop queue independently of construction materials.
+        auto* sawmill = game->wsm()->addWorkshop("Sawmill", sawmillTile, 0);
+        const auto woodMaterials = game->inv()->materialsForItem("RawWood", 1);
+        require(sawmill && !woodMaterials.isEmpty(), "sawmill or raw wood unavailable");
+        sawmill->addJob("Plank", int(CraftMode::CraftNumber), 1, {woodMaterials.first()});
+        require(sawmill->jobList().size() == 1, "plank order not queued");
+        game->inv()->createItem(sawmill->inputPos(), "RawWood", woodMaterials.first());
+        sawmill->onTick(GameState::tick);
+        require(!game->jm()->getJobAtPos(sawmillTile).isNull(), "sawmill did not create a craft job");
+        const auto plankOrder = game->jm()->getJobAtPos(sawmillTile)->id();
+        const auto planksBefore = game->inv()->itemCount("Plank", "any");
+        {
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop,
+                             [] { require(false, "settler did not finish the plank order in 60 seconds"); });
+            const auto start = GameState::tick;
+            QObject::connect(connector, &EventConnector::signalHeartbeat, &loop, [&](int) {
+                require(GameState::tick - start < 2000, "plank order exceeded 2000 ticks");
+                if (!game->jm()->allJobs().contains(plankOrder)) {
+                    connector->onSetPause(true);
+                    loop.quit();
+                }
+            });
+            connector->onSetGameSpeed(GameSpeed::Fast);
+            connector->onSetPause(false);
+            timeout.start(60000);
+            loop.exec();
+        }
+        require(game->inv()->itemCount("Plank", "any") > planksBefore, "completed plank order produced no plank");
         connector->onSaveGame();
         require(QFileInfo::exists(root + "/save/LifecycleColony/2/world.dat") &&
                 saveHashes(slot) == hashes, "second save overwrote the original slot");
