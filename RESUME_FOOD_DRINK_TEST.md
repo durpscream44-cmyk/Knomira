@@ -13,3 +13,6 @@ Next determine whether farm capacity resolves the food deficit. If not, inspect 
 Completed result — sixteen plots
 The two-year experiment passed with exit 0. It produced 88 beers, consumed 69, and retained 19. It produced 124 bread and retained 19, down from 32 at embark. Final grain was 79 and seeds 86. Hunger was 66 and thirst 79. The settler survived to year 3. Missing audio and 18 undeleted OpenAL buffers remained.
 This proves two-year survival with self-produced drinks and starting food. It does not prove indefinite sustainability. Next add per-year food, flour, grain and drink totals to distinguish startup cost from continuing deficit. Investigate processing allocation if grain accumulates while bread declines. Keep the eight-plot failure as evidence and avoid claiming a game balance repair.
+
+Three-year follow-up completed
+Annual inventories entering years 2, 3 and 4 were bread 19/18/16, beer 19/20/20 and grain 55/82/111. Final assertions passed with 193 bread crafted, 123 beers brewed, 20 beers remaining and 18 final bread. Final seeds were 118. The end-of-run sample occurs a few ticks after the year boundary. A small bread decline remains and indefinite sustainability is unproven. Next investigate productive worker time and stock targets. No game balance change is justified yet.
