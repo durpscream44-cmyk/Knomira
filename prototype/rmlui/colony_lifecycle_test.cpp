@@ -349,6 +349,35 @@ int main(int argc, char** argv)
         floorJob.clear();
         Global::sel->clear();
 
+        Global::sel->setAction("BuildWall");
+        Global::sel->setItemID("PlankWall");
+        Global::sel->setMaterials({"Pine"});
+        Position wallTile;
+        bool foundWallTile = false;
+        const auto jobsBeforeWall = game->jm()->allJobs().size();
+        for (int y = 1; y < 63 && !foundWallTile; ++y) {
+            for (int x = 1; x < 63 && !foundWallTile; ++x) {
+                Position candidate(x, y, home.z);
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second && game->jm()->getJobAtPos(candidate).isNull()) {
+                    wallTile = candidate;
+                    foundWallTile = true;
+                }
+            }
+        }
+        require(foundWallTile && game->jm()->allJobs().size() == jobsBeforeWall,
+                "wall preview changed jobs or no valid floor was found");
+        require(!Global::sel->leftClick(wallTile, false, false), "wall did not wait for second corner");
+        Global::sel->updateSelection(wallTile, false, false);
+        require(Global::sel->leftClick(wallTile, false, false) &&
+                game->jm()->allJobs().size() == jobsBeforeWall + 1 &&
+                !game->jm()->getJobAtPos(wallTile).isNull(), "wall construction job was not queued");
+        auto wallJob = game->jm()->getJobAtPos(wallTile);
+        const auto wallJobID = wallJob->id();
+        wallJob.clear();
+        Global::sel->clear();
+
         QList<unsigned int> trees;
         const Position settler = game->gm()->gnomes().first()->getPos();
         for (auto it = game->w()->plants().begin(); it != game->w()->plants().end(); ++it)
@@ -405,6 +434,7 @@ int main(int argc, char** argv)
                 "squad assignment lost on reload");
         require(!game->jm()->getJob(orderID).isNull(), "pending terrain job lost on reload");
         require(!game->jm()->getJob(floorJobID).isNull(), "pending floor construction lost on reload");
+        require(!game->jm()->getJob(wallJobID).isNull(), "pending wall construction lost on reload");
         require(game->spm()->getStockpileAtPos(stockpileTile), "stockpile tile lost on reload");
         require(game->fm()->getFarmAtPos(farmTile), "farm tile lost on reload");
         require(game->fm()->getFarmAtPos(farmTile)->plantType() == "Wheat", "farm crop lost on reload");

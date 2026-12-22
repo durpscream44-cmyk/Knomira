@@ -245,6 +245,7 @@
     <button id="toggle_farm_designation">Create farm</button>
     <button id="toggle_room_designation">Create personal room</button>
     <button id="toggle_floor_designation">Build plank floor (pine)</button>
+    <button id="toggle_wall_designation">Build plank wall (pine)</button>
     <button id="toggle_pasture_designation">Create pasture</button>
     <button id="cycle_farm_crop">Change selected farm crop</button>
     <p id="farm_crop_status">Inspect a farm tile to change its crop.</p>
