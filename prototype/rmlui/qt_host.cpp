@@ -228,11 +228,11 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 20> WorldButtonIds{
+constexpr std::array<const char*, 21> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
-    "toggle_floor_designation",
+    "toggle_floor_designation", "toggle_pasture_designation",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
@@ -510,6 +510,15 @@ public:
         RefreshDesignationMode();
     }
 
+    void TogglePastureDesignation() {
+        if (!worldViewActive_ || !Global::sel || !document_) return;
+        const bool turnOff = Global::sel->action() == "CreatePasture" && designationActive_;
+        designationActive_ = !turnOff;
+        if (turnOff) Global::sel->clear();
+        else Global::sel->setAction("CreatePasture");
+        RefreshDesignationMode();
+    }
+
     void ToggleFloorDesignation() {
         if (!worldViewActive_ || !Global::sel || !document_) return;
         const bool turnOff = Global::sel->action() == "BuildFloor" && designationActive_;
@@ -530,6 +539,7 @@ public:
         const bool farm = Global::sel && Global::sel->action() == "CreateFarm";
         const bool room = Global::sel && Global::sel->action() == "CreateRoom";
         const bool floor = Global::sel && Global::sel->action() == "BuildFloor";
+        const bool pasture = Global::sel && Global::sel->action() == "CreatePasture";
         if (auto* button = document_->GetElementById("toggle_mine_preview"))
             button->SetInnerRML(mining && !designationActive_ ? "Cancel mining preview" : "Preview mining");
         if (auto* button = document_->GetElementById("toggle_mine_designation"))
@@ -544,8 +554,11 @@ public:
             button->SetInnerRML(room && designationActive_ ? "Cancel room" : "Create personal room");
         if (auto* button = document_->GetElementById("toggle_floor_designation"))
             button->SetInnerRML(floor && designationActive_ ? "Cancel floor placement" : "Build plank floor (pine)");
+        if (auto* button = document_->GetElementById("toggle_pasture_designation"))
+            button->SetInnerRML(pasture && designationActive_ ? "Cancel pasture" : "Create pasture");
         if (auto* status = document_->GetElementById("action_status"))
-            status->SetInnerRML(floor ? "Plank floor: PageUp to the empty level above ground, then click two corners." :
+            status->SetInnerRML(pasture ? "Pasture: click two corners on walkable soil." :
+                floor ? "Plank floor: PageUp to the empty level above ground, then click two corners." :
                 room ? "Room: click two corners on clear walkable floor." :
                 farm ? "Farm: click two corners on walkable soil." :
                 stockpile ? "Stockpile: click two corners on walkable floor." :
@@ -1511,7 +1524,8 @@ protected:
                 const bool order = Global::sel && designationActive_ &&
                     (Global::sel->action() == "Mine" || Global::sel->action() == "FellTree" ||
                      Global::sel->action() == "CreateStockpile" || Global::sel->action() == "CreateFarm" ||
-                     Global::sel->action() == "CreateRoom" || Global::sel->action() == "BuildFloor");
+                     Global::sel->action() == "CreateRoom" || Global::sel->action() == "BuildFloor" ||
+                     Global::sel->action() == "CreatePasture");
                 const QString orderAction = order ? Global::sel->action() : QString();
                 if (Global::sel && !Global::sel->hasAction() &&
                     qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1") {
@@ -1551,6 +1565,7 @@ protected:
                                 : orderAction == "CreateFarm" ? "Cannot create a farm here. Select walkable soil."
                                 : orderAction == "CreateRoom" ? "Cannot create a room here. Select clear floor."
                                 : orderAction == "BuildFloor" ? "Cannot build here. Select a clear floor location."
+                                : orderAction == "CreatePasture" ? "Cannot create a pasture here. Select walkable soil."
                                 : "Cannot create a stockpile here. Select walkable floor.");
                             return;
                         }
@@ -1563,6 +1578,10 @@ protected:
                             auto* game = Global::eventConnector->game();
                             const int count = game ? game->rm()->allRooms().size() : 0;
                             status->SetInnerRML("Room designation completed | Total rooms: " + std::to_string(count));
+                        } else if (orderAction == "CreatePasture") {
+                            auto* game = Global::eventConnector->game();
+                            const int count = game ? game->fm()->countPastures() : 0;
+                            status->SetInnerRML("Pasture designation completed | Total pastures: " + std::to_string(count));
                         } else if (orderAction == "CreateFarm") {
                             auto* game = Global::eventConnector->game();
                             const int count = game ? game->fm()->countFarms() : 0;
@@ -2177,7 +2196,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_pasture_designation",
                                "world_save_test", "world_reload_test", "world_save_menu",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
@@ -2407,6 +2426,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleRoomDesignation();
     } else if (id == "toggle_floor_designation") {
         window_->ToggleFloorDesignation();
+    } else if (id == "toggle_pasture_designation") {
+        window_->TogglePastureDesignation();
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
