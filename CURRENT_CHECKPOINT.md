@@ -1,3 +1,13 @@
+# Knomira — sawmill and plank orders
+
+**CP-2026-12-22-18 · Woodworking**
+
+- Source d5f0b0d5231aeb499a9512364e008367ea17d9af exposes sawmill construction and a one-plank order for the inspected sawmill. Orders use an available raw-wood material.
+- Windows Debug and isolated lifecycle passed. The test queues a construction job, then separately creates a test workshop and verifies its plank order creates a craft job. Completed construction and finished plank output remain unverified.
+- No production saves accessed. Noesis-free Windows checks pending. PR #91 merged the preceding checkpoint into integration head c8aaf150d49ea7134d29c25ca593181b679d300d.
+
+---
+
 # Knomira — integrated colony controls
 
 **CP-2026-12-22-17 · Integration verified**
