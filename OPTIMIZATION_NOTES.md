@@ -1,0 +1,20 @@
+# Performance investigation notes
+
+## Baseline and limits
+
+Current source includes PR #105 at c92e61f6d1630e977fd45f677773d3f0d81bf4cf. Windows Debug tests use authorized local tilesheets and disposable save roots. Debug elapsed times include world generation and shutdown and do not establish Release frame rates.
+
+The food-year regression uses one settler, eight wheat plots, recurring kitchen orders, supplied construction materials, starting seeds and 120 drinks. Its calendar runs at one tick per in-game minute. Passing this test does not establish a self-sufficient colony or normal-speed desktop performance.
+
+## Candidates to measure
+
+The December 22 Windows Debug food-year run passed with exit 0 in 260.4 seconds, including world generation and shutdown. Peak sampled working set was 732,049,408 bytes, about 698 MiB, sampled once per second. The colony reached year 2 with 72 flour and 71 bread crafted. Bread inventory changed from 32 to 36, establishing consumption alongside production. The test logged missing audio and 18 undeleted OpenAL buffers. These measurements are a single baseline, with no optimization speedup claimed.
+
+- Audio resource cleanup. `src/gui/openalwrapper.cpp` allocates a buffer at line 446 before loading the WAV file at line 451. Loading can throw, and a failed constructor does not run `Buffer::~Buffer`. Previous isolated tests logged 18 undeleted buffers per startup and 54 after repeated reloads. Verify missing and malformed audio cases, then make allocation exception-safe. This is a resource correctness issue before a performance optimization.
+- Crop definition queries. `Plant::setGrowTime`, `updateState` and `harvest` repeatedly read definition tables. `DB::selectRows` takes a shared mutex and constructs query result maps. Measure query counts and CPU time with larger farms before considering cached immutable definitions. Preserve database reload behavior.
+- Farm seed searches. `Farm::onTick` scans idle fields and can call `Inventory::getClosestItem` for each empty tilled field. Measure farms with missing seeds and large inventories. Any retry throttling must preserve prompt recovery when seeds arrive and correct item reservations.
+- Save/load cost. The earlier active-production test reported a roughly 6.3-second save in a Debug run. Measure save and load separately in Release, including item counts and file sizes, before choosing compression or serialization changes.
+
+## Reporting correction
+
+PR #105 did not restore previously missing guaranteed harvest outputs. The original `chance > 0` branch already had an `else` that created the guaranteed item. The change simplifies equivalent behavior for the shipped finite chance values and adds direct harvest coverage. The earlier checkpoint description overstated the change. The measured harvest result of 32 grain, 32 straw and 46 seeds remains valid.

@@ -1,9 +1,20 @@
+# Knomira — seasonal test and optimization notes
+
+**CP-2026-12-22-29 · Measured food-year regression**
+
+- Tested integration source c92e61f6d1630e977fd45f677773d3f0d81bf4cf, included in integration 462b106de4ea8ce8ab57b7ecec7f587e125c1db2. Windows Debug food-year target built and passed with exit 0.
+- One accelerated year completed in 260.4 seconds including generation and shutdown. Peak sampled working set was about 698 MiB. Production reached 72 flour and 71 bread, with bread inventory 32 to 36 and consumption verified.
+- Starting seeds, construction inputs and drinks were supplied. Natural drink replenishment and desktop multi-season acceptance remain open. Missing audio and 18 undeleted OpenAL buffers were logged. No production saves accessed.
+- OPTIMIZATION_NOTES.md records measured limits and profiling candidates. The prior claim that PR #105 repaired guaranteed yields was incorrect and is corrected below. It simplified existing behavior and added coverage.
+
+---
+
 # Knomira — crop harvest yields
 
 **CP-2026-12-22-28 · Guaranteed harvest outputs**
 
 - PR #105 source c92e61f6d1630e977fd45f677773d3f0d81bf4cf merged as 462b106de4ea8ce8ab57b7ecec7f587e125c1db2 into feature/play02b-probe-simulation-controls-20261129.
-- Fixed harvest processing of zero-valued chance rows. These represent guaranteed outputs in the crop database. Positive values retain their chance rolls. No save format changes.
+- Correction after source review. The original harvest code already created guaranteed outputs in its zero-chance branch. PR #105 simplified that logic and added regression coverage. It did not repair lost yields. No save format changes.
 - Windows Debug harvest regression passed with 32 grain, 32 straw and 46 seeds from 32 wheat harvest calls. The existing farm-to-bread test also passed after the fix. Both used isolated roots and local test tilesheets, with missing audio and OpenAL buffer warnings.
 - All three Noesis-free Windows checks passed at the source head. The separate legacy build failed. No production saves accessed.
 - The direct harvest test exercises the real yield function. A multi-season colony test with replenished seeds and brewed drinks still remains. Desktop acceptance of the crop loop also remains open.
