@@ -243,6 +243,7 @@
     <button id="toggle_stockpile_designation">Create stockpile</button>
     <button id="toggle_farm_designation">Create farm</button>
     <button id="toggle_room_designation">Create personal room</button>
+    <button id="toggle_floor_designation">Build plank floor (pine)</button>
     <div>
       <button class="sim_control" id="world_save_test">Save test</button>
       <button class="sim_control" id="world_reload_test">Reload test</button>

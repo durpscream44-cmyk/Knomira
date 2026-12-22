@@ -290,6 +290,37 @@ int main(int argc, char** argv)
                 "room creation failed");
         Global::sel->clear();
 
+        // Floor placement uses the same action, item and material as the HUD.
+        Global::sel->setAction("BuildFloor");
+        Global::sel->setItemID("PlankFloor");
+        Global::sel->setMaterials({"Pine"});
+        Position floorTile;
+        bool foundFloorTile = false;
+        const auto jobsBeforeFloor = game->jm()->allJobs().size();
+        for (int y = 1; y < 63 && !foundFloorTile; ++y) {
+            for (int x = 1; x < 63 && !foundFloorTile; ++x) {
+                Position candidate(x, y, home.z + 1);
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second &&
+                    game->jm()->getJobAtPos(candidate).isNull()) {
+                    floorTile = candidate;
+                    foundFloorTile = true;
+                }
+            }
+        }
+        require(foundFloorTile && game->jm()->allJobs().size() == jobsBeforeFloor,
+                "floor preview changed jobs or no valid location was found");
+        require(!Global::sel->leftClick(floorTile, false, false), "floor did not wait for second corner");
+        Global::sel->updateSelection(floorTile, false, false);
+        require(Global::sel->leftClick(floorTile, false, false) &&
+                game->jm()->allJobs().size() == jobsBeforeFloor + 1 &&
+                !game->jm()->getJobAtPos(floorTile).isNull(), "floor construction job was not queued");
+        auto floorJob = game->jm()->getJobAtPos(floorTile);
+        const auto floorJobID = floorJob->id();
+        floorJob.clear();
+        Global::sel->clear();
+
         QList<unsigned int> trees;
         const Position settler = game->gm()->gnomes().first()->getPos();
         for (auto it = game->w()->plants().begin(); it != game->w()->plants().end(); ++it)
@@ -345,6 +376,7 @@ int main(int argc, char** argv)
                 game->mil()->getSquadForGnome(settlerId)->id == firstSquad,
                 "squad assignment lost on reload");
         require(!game->jm()->getJob(orderID).isNull(), "pending terrain job lost on reload");
+        require(!game->jm()->getJob(floorJobID).isNull(), "pending floor construction lost on reload");
         require(game->spm()->getStockpileAtPos(stockpileTile), "stockpile tile lost on reload");
         require(game->fm()->getFarmAtPos(farmTile), "farm tile lost on reload");
         require(game->rm()->getRoomAtPos(roomTile), "room tile lost on reload");
