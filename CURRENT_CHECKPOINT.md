@@ -1,3 +1,14 @@
+# Knomira — personal room designation
+
+**CP-2026-12-22-04 · Rooms**
+
+- PR #77 merged at 0b85fcd. PR #78 farm designation is awaiting Windows checks.
+- Source c5d3ca45b3e84174674356a027284340b23899c2 adds personal room designation to the Noesis-free HUD using CreateRoom.
+- Windows Debug build and isolated asset-backed lifecycle passed, including room, farm and stockpile persistence after reload. Desktop mouse activation of the new controls remains unconfirmed.
+- No production saves accessed. Room branch currently includes the farm candidate pending its integration.
+
+---
+
 # Knomira — farm designation
 
 **CP-2026-12-22-03 · Farms**
