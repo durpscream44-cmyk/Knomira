@@ -217,9 +217,65 @@ int main(int argc, char** argv) {
         farm->setActive(false);
         const auto flourBefore = game->inv()->itemCount("Flour", "Wheat");
         kitchen->addJob("FlourKitchen", int(CraftMode::CraftNumber), 1, {"Wheat"});
+        bool worked = false;
+        for (int i = 0; i < 12000 && !worked; ++i) {
+            advance(manager, 1);
+            auto job = game->jm()->getJobAtPos(tile);
+            worked = !job.isNull() && job->isWorked();
+        }
+        require(worked, "Milling never entered active work");
+        auto active = game->jm()->getJobAtPos(tile);
+        const auto jobId = active->id();
+        // Do not retain jobs across reload or completion. Workshops hold weak references.
+        active.clear();
+        const auto tick = GameState::tick;
+        const auto grainCount = game->inv()->itemCount("Grain", "Wheat");
+        IO io(game, nullptr);
+        const QString slot = io.save();
+        require(!slot.isEmpty() && QDir(slot).canonicalPath().startsWith(canonical + "/save/"),
+                "Save escaped the disposable root");
+        connector->onLoadGame(slot);
+        game = manager.game();
+        require(game && manager.paused() && GameState::tick == tick &&
+                game->inv()->itemCount("Grain", "Wheat") == grainCount, "Active save changed state");
+        kitchen = game->wsm()->workshopAt(tile);
+        auto restored = game->jm()->getJobAtPos(tile);
+        require(kitchen && !restored.isNull() && restored->id() == jobId, "Active milling job did not survive reload");
+        restored.clear();
+        Global::util->ticksPerMinute = 1;
+        Global::util->ticksPerDay = Global::util->minutesPerHour * Global::util->hoursPerDay;
+        config.set("DaysToNextAutoSave", 100000);
         for (int i = 0; i < 100 && game->inv()->itemCount("Flour", "Wheat") <= flourBefore; ++i) advance(manager, 64);
-        require(game->inv()->itemCount("Flour", "Wheat") > flourBefore, "Kitchen did not mill wheat flour");
+        require(game->inv()->itemCount("Flour", "Wheat") > flourBefore, "Kitchen did not finish milling after reload");
         kitchen->addJob("Bread", int(CraftMode::CraftNumber), 1, {"Wheat"});
+        bool baking = false;
+        for (int i = 0; i < 12000 && !baking; ++i) {
+            advance(manager, 1);
+            auto job = game->jm()->getJobAtPos(tile);
+            baking = !job.isNull() && job->isWorked();
+        }
+        require(baking, "Baking never entered active work");
+        unsigned int bakingId;
+        {
+            auto job = game->jm()->getJobAtPos(tile);
+            bakingId = job->id();
+        }
+        const auto secondTick = GameState::tick;
+        IO secondSave(game, nullptr);
+        const QString secondSlot = secondSave.save();
+        require(!secondSlot.isEmpty() && QDir(secondSlot).canonicalPath().startsWith(canonical + "/save/"),
+                "Second save escaped the disposable root");
+        connector->onLoadGame(secondSlot);
+        game = manager.game();
+        require(game && manager.paused() && GameState::tick == secondTick, "Second reload changed the clock");
+        kitchen = game->wsm()->workshopAt(tile);
+        {
+            auto job = game->jm()->getJobAtPos(tile);
+            require(kitchen && !job.isNull() && job->id() == bakingId, "Baking job lost on second reload");
+        }
+        Global::util->ticksPerMinute = 1;
+        Global::util->ticksPerDay = Global::util->minutesPerHour * Global::util->hoursPerDay;
+        config.set("DaysToNextAutoSave", 100000);
         // Observe the actual output before a settler can eat it. Total bread
         // counts can fall during this test as the settler satisfies hunger.
         bool baked = false;
