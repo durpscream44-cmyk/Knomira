@@ -263,6 +263,8 @@
     <p id="world_io_status">No disposable save loaded.</p>
     <button id="world_save_menu">Save and return to menu</button>
     <button id="world_export">Save and export session</button>
+    <button id="auto_snapshots">Enable automatic snapshots</button>
+    <p>Snapshots create a new archive every five minutes while running. Archives are kept until you remove them.</p>
     <p id="squad_status">Select a settler.</p>
     <div>
       <button class="sim_control" id="squad_select">Next settler</button>
