@@ -7,6 +7,7 @@
 #include "../../src/base/io.h"
 #include "../../src/base/io_data_root.h"
 #include "../../src/base/selection.h"
+#include "../../src/base/util.h"
 #include "../../src/game/game.h"
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/game/farmingmanager.h"
@@ -89,6 +90,49 @@ static void advanceTicks(GameManager& manager, quint64 ticks)
     timeout.start(60000);
     loop.exec();
     require(GameState::tick == target && manager.paused(), "unexpected tick/pause state");
+}
+
+// Exercise the real plant tick at its database growth rate. The clock inputs
+// are supplied here so this does not require days of wall-clock simulation.
+static void verifySeasonalWheat(Game* game, Position tile)
+{
+    const auto oldSeason = GameState::seasonString;
+    const bool oldDaylight = GameState::daylight;
+    require(game->w()->hasSunlight(tile), "seasonal wheat tile lacks sunlight");
+    require(!game->w()->plants().contains(tile.toInt()), "seasonal wheat tile is occupied");
+    GameState::seasonString = "Spring";
+    GameState::daylight = false;
+    game->w()->addPlant(Plant(tile, "Wheat", false, game));
+    auto& wheat = game->w()->plants()[tile.toInt()];
+    const auto initial = wheat.serialize().toMap();
+    for (int i = 0; i < 1000; ++i) wheat.onTick(i, false, false);
+    require(wheat.serialize().toMap().value("TTNS") == initial.value("TTNS"),
+            "wheat grew without daylight");
+    const int dayTicks = Global::util->ticksPerDay;
+    for (int i = 0; i < 3 * dayTicks; ++i) {
+        GameState::daylight = i % dayTicks < dayTicks / 2;
+        wheat.onTick(i, i % dayTicks == 0, false);
+    }
+    require(wheat.serialize().toMap().value("State").toInt() > 0, "sunlit wheat did not grow");
+    GameState::seasonString = "Winter";
+    GameState::daylight = true;
+    wheat.onTick(0, false, true);
+    const auto winter = wheat.serialize().toMap();
+    for (int i = 0; i < dayTicks; ++i) wheat.onTick(i, false, false);
+    const auto frozen = wheat.serialize().toMap();
+    require(!wheat.harvestable() && !wheat.growsThisSeason() && winter.value("State").toInt() == 0 &&
+            frozen.value("State") == winter.value("State") && frozen.value("TTNS") == winter.value("TTNS"),
+            "winter did not reset and stop wheat growth");
+    GameState::seasonString = "Spring";
+    wheat.onTick(0, false, true);
+    for (int i = 0; i < 12 * dayTicks && !wheat.harvestable(); ++i) {
+        GameState::daylight = i % dayTicks < dayTicks / 2;
+        wheat.onTick(i, i % dayTicks == 0, false);
+    }
+    require(wheat.growsThisSeason() && wheat.harvestable(), "spring wheat did not reach harvest");
+    game->w()->removePlant(tile);
+    GameState::seasonString = oldSeason;
+    GameState::daylight = oldDaylight;
 }
 
 static void completeTreeOrder(GameManager& manager, unsigned int order, unsigned int tree)
@@ -474,6 +518,7 @@ int main(int argc, char** argv)
         require(!game->jm()->getJobAtPos(farmTile).isNull(), "enabled farm did not queue a harvest");
         game->jm()->deleteJobAt(farmTile);
         game->w()->removePlant(farmTile);
+        verifySeasonalWheat(game, farmTile);
         const auto woodBefore = game->inv()->itemCount("RawWood", "any");
         advanceTicks(manager, 2);
         completeTreeOrder(manager, orderID, tree);
