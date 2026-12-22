@@ -1,3 +1,14 @@
+# Knomira — integrated colony controls
+
+**CP-2026-12-22-17 · Integration verified**
+
+- Integration head 82837f077904e0277878ddcab792b07cb757ed0f includes merged PRs #86–#90. #86 merge 12b87061f41d14644cd6fe1624adde1996b4f53a, #87 merged, #88 merge 6ed21b2161cc73d280bafdf32c1088ede4d7ae14, #89 merge 07645ce5c869b4fd7873938b91967e45f4b47ce3, #90 merge 82837f077904e0277878ddcab792b07cb757ed0f.
+- Noesis-free Windows, Qt host and standalone RmlUi checks passed on the reviewed heads. The separate legacy build still fails its Noesis license assertion. PR #90 Noesis-free run 50971147098.
+- Windows Debug and isolated lifecycle passed for pasture selection and harvest control. Desktop test selected a wheat farm and toggled Harvest on → off → on. Escape closed the probe; its exit code was not captured. Desktop pasture assignment remains unverified.
+- No production saves were accessed. The world probe remains a disposable test interface. Full release acceptance remains open, including workshop production, long-session survival, persistent automatic saves and multi-season save/load verification.
+
+---
+
 # Knomira — farm harvest control
 
 **CP-2026-12-22-16 · Harvest setting**
