@@ -1,3 +1,13 @@
+# Knomira — portable session archives
+
+**CP-2026-12-22-11 · Export and import**
+
+- Source 8061759c78d3f38dad146098c7f5fdca6e03fc42 adds explicit session export and import for the Noesis-free world probe. Export creates a new marked folder and never overwrites existing files. Import copies a marked archive into the disposable root.
+- Windows Debug build and explicitly awaited isolated export/import/save-load regression passed with exit 0. Missing test audio warnings remain. Native folder-dialog interaction has not been desktop verified.
+- Production saves were untouched. This remains a probe with explicit portable archives; automatic persistent saves and full game acceptance remain open. Windows PR checks pending.
+
+---
+
 # Knomira — farm crop controls
 
 **CP-2026-12-22-10 · Select a farm crop**
