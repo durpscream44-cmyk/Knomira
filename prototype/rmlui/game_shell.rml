@@ -247,6 +247,9 @@
     <button id="toggle_floor_designation">Build plank floor (pine)</button>
     <button id="toggle_wall_designation">Build plank wall (pine)</button>
     <button id="toggle_pasture_designation">Create pasture</button>
+    <button id="cycle_pasture_animal">Change selected pasture animal</button>
+    <p id="pasture_animal_status">Inspect a pasture tile to change its animal.</p>
+    <p>Changing the animal type releases animals assigned to this pasture.</p>
     <button id="cycle_farm_crop">Change selected farm crop</button>
     <p id="farm_crop_status">Inspect a farm tile to change its crop.</p>
     <div>

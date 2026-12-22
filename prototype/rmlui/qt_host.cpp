@@ -52,6 +52,8 @@
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/game/farmingmanager.h"
 #include "../../src/game/farm.h"
+#include "../../src/game/pasture.h"
+#include "pasture_choices.h"
 #include "../../src/game/roommanager.h"
 #include <QImage>
 #endif
@@ -231,9 +233,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 24> WorldButtonIds{
+constexpr std::array<const char*, 25> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
-    "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+    "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -521,6 +523,26 @@ public:
         if (turnOff) Global::sel->clear();
         else Global::sel->setAction("CreatePasture");
         RefreshDesignationMode();
+    }
+
+    void RefreshPastureStatus() {
+        if (!document_) return;
+        auto* status = document_->GetElementById("pasture_animal_status");
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* pasture = game && selectedFarmTile_ ? game->fm()->getPastureAtPos(Position(selectedFarmTile_)) : nullptr;
+        if (status) status->SetInnerRML(pasture ? "Pasture animal: " + (pasture->animalType().isEmpty()
+            ? std::string("none") : pasture->animalType().toHtmlEscaped().toStdString()) : "Inspect a pasture tile to change its animal.");
+    }
+
+    void CyclePastureAnimal() {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* pasture = game && selectedFarmTile_ ? game->fm()->getPastureAtPos(Position(selectedFarmTile_)) : nullptr;
+        if (pasture) {
+            const auto next = nextPastureAnimal(pasture->animalType());
+            if (!next.isEmpty()) pasture->setAnimalType(next);
+        }
+        RefreshPastureStatus();
     }
 
     void RefreshFarmCropStatus() {
@@ -812,6 +834,7 @@ public:
                     if (!document_ || !worldViewActive_) return;
                     selectedFarmTile_ = tileId;
                     RefreshFarmCropStatus();
+                    RefreshPastureStatus();
                     if (auto* selection = document_->GetElementById("selection_status"))
                         selection->SetInnerRML("Selected: " + Position(tileId).toString().toStdString());
                 }, Qt::QueuedConnection);
@@ -1542,6 +1565,7 @@ protected:
                     Global::eventConnector) {
                     selectedFarmTile_ = 0;
                     RefreshFarmCropStatus();
+                    RefreshPastureStatus();
                     UpdateProbeMouse(event->position(), event->modifiers());
                     QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onRightClick",
                                               Qt::QueuedConnection);
@@ -2321,7 +2345,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
@@ -2562,6 +2586,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->TogglePastureDesignation();
     } else if (id == "cycle_farm_crop") {
         window_->CycleFarmCrop();
+    } else if (id == "cycle_pasture_animal") {
+        window_->CyclePastureAnimal();
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
