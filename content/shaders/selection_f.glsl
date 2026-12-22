@@ -47,20 +47,11 @@ void main()
 	
 	
 			
-	if( uValid )
-	{
-		texel.r -= 0.6;
-		//sTexel.g += 0.1;
-		texel.b -= 0.6;
-	}
-	else
-	{
-		//sTexel.r += 0.1;
-		texel.g -= 0.6;
-		texel.b -= 0.6;
-	}
-	texel.a = max( 0.0, texel.a - 0.2 );
-	if( length( texel.rgba ) < 0.1 || texel.a < 0.1 ) 
+	// Keep the sprite silhouette while making the selected area easy to see.
+	vec3 highlight = uValid ? vec3( 1.0, 0.78, 0.08 ) : vec3( 1.0, 0.18, 0.12 );
+	texel.rgb = mix( texel.rgb, highlight, 0.78 );
+	texel.a *= 0.65;
+	if( texel.a < 0.05 )
 	{
 		discard;
 	}

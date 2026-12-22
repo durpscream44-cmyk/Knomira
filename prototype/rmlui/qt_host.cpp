@@ -1209,6 +1209,21 @@ protected:
                     requestUpdate();
                     return;
                 }
+                if (event->button() == Qt::RightButton && Global::sel && !Global::sel->hasAction() &&
+                    Global::eventConnector) {
+                    UpdateProbeMouse(event->position(), event->modifiers());
+                    QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onRightClick",
+                                              Qt::QueuedConnection);
+                    if (document_) {
+                        if (auto* selected = document_->GetElementById("selection_status"))
+                            selected->SetInnerRML("Selected: —");
+                        if (auto* details = document_->GetElementById("tile_info"))
+                            details->SetInnerRML("Click a tile to inspect its contents.");
+                    }
+                    event->accept();
+                    requestUpdate();
+                    return;
+                }
                 worldPointerPressed_ = event->button() == Qt::LeftButton;
                 worldPanning_ = false;
                 worldPressPosition_ = event->position();
@@ -1276,6 +1291,11 @@ protected:
             if (!worldPanning_) {
                 const bool miningPreview = Global::sel && Global::sel->action() == "Mine" && !miningDesignation_;
                 const bool miningOrder = Global::sel && Global::sel->action() == "Mine" && miningDesignation_;
+                if (Global::sel && !Global::sel->hasAction() &&
+                    qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1") {
+                    frameChecked_ = false;
+                    frameCountdown_ = 30;
+                }
                 const int jobsBefore = miningPreview && engineProbe_ ? engineProbe_->jobCount() : -1;
                 UpdateProbeMouse(event->position(), event->modifiers());
                 if (miningPreview) {

@@ -41,6 +41,7 @@ public:
 private:
 	Position calcCursor( int mouseX, int mouseY, bool isFloor, bool useViewLevel ) const;
     void updateSelection();
+    void updateInspectionHighlight();
     unsigned int posToInt( Position pos, quint8 rotation );
 
     int m_width = 0;       ///< Viewport width in pixels.
@@ -51,6 +52,8 @@ private:
     int m_rotation = 0;    ///< Camera rotation index (0–3).
 
     Position m_cursorPos;  ///< Current world-space cursor tile.
+    Position m_inspectedPos;
+    bool m_hasInspectedPos = false;
 
     QMap<unsigned int, SelectionData> m_selectionData; ///< Per-tile preview grid keyed by encoded tile+rot ID.
 
