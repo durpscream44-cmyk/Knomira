@@ -230,6 +230,7 @@
     <button id="toggle_mine_preview">Preview mining</button>
     <button id="toggle_mine_designation">Designate mining</button>
     <button id="toggle_tree_designation">Designate tree felling</button>
+    <button id="toggle_stockpile_designation">Create stockpile</button>
     <div>
       <button class="sim_control" id="world_save_test">Save test</button>
       <button class="sim_control" id="world_reload_test">Reload test</button>

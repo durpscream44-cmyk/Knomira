@@ -1,3 +1,14 @@
+# Knomira — stockpile designation
+
+**CP-2026-12-22-02 · Stockpiles**
+
+- PR #76 merged at c596eb3. Source d1631ddc3d1907ab6ad00e4c32d728ec6cfc2056 connects stockpile designation to the Noesis-free HUD.
+- Windows Debug build and asset-backed lifecycle passed, including non-mutating preview and stockpile persistence after reload.
+- Desktop launched and exited cleanly. Activation of the new stockpile button was not confirmed in the desktop session. Windows PR checks pending.
+- Yellow tile selection from #75 remains integrated. No production saves accessed.
+
+---
+
 # Knomira — Noesis-free tree designation
 
 **CP-2026-12-22-01 · Tree designation**
