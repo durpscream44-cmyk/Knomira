@@ -1,11 +1,23 @@
 # Knomira — workshop placement routing
 
-**CP-2026-12-22-25 · Kitchen and sawmill placement**
+**CP-2026-12-22-26 · Kitchen and sawmill placement**
 
+- Reconciled with integration 17ea4f5, including PRs #101 and #102. Windows Debug world probe, routing test and the reconciled food production test passed.
 - Integration advanced to 5a63f0fd4e75771d7c739f7d9f7b2191c62bedcd. PR #99 merged as 89e1f9d4a2bd9853e1617ddd21e5edc3b4738500 with an accelerated calendar survival test using supplied food and drink. PR #100 added kitchen controls and a farm-to-bread regression.
 - Source f6eb70528cbf21294062f7503ead30a7cd2152de routes BuildWorkshop through the world mouse-release handler. Previously the HUD entered placement mode without forwarding clicks. A disposable Windows desktop run showed a kitchen designation with one job added after the fix. The test window closed with Escape.
 - Windows Debug world probe and routing test passed. The #100 food production regression passed three local runs. The fixture logged an empty-expression error and missing audio; the production test exited 0. No production saves accessed.
-- Desktop completion of kitchen construction and actual flour/bread order clicks remain unverified. The automated test supplies seed and construction materials and accelerates the clock. Extended natural survival remains open.
+- Desktop completion of kitchen construction and actual flour/bread order clicks remain unverified. Automated tests supply seed and construction materials and accelerate the clock. Extended natural survival remains open.
+
+---
+
+# Knomira — year of recurring food production
+
+**CP-2026-12-22-24 · Seasonal food loop and active-job reloads**
+
+- Integration merge bcac71c0757e8dfcd558fa406b2ea299e7acffa4 includes PRs #99–#102. All three Noesis-free Windows workflows passed for each PR head. The asset-dependent regressions were run locally on Linux Release, and Windows CI compiled their targets.
+- #99 verifies a full database-length year of needs and consumption with supplied provisions and an autumn reload. #100 adds kitchen placement and milling/baking orders to the world probe, with a real farm-to-bread regression. #101 checks consecutive save/reloads while milling and baking are assigned, then verifies production resumes.
+- #102 adds repeat kitchen orders and cancellation. Three consecutive accelerated year runs passed with eight wheat plots, recurring milling and baking, and one surviving settler. Seeds and beer were supplied. Baking is queued first to prioritize use of flour. The test runs at one tick per in-game minute.
+- This is a disposable simulation test, not a complete self-sufficient colony or a desktop acceptance run. Live UI activation, normal-speed long sessions, broader active-job save/load coverage, population growth, trade and the release playthrough remain open. The separate legacy Noesis build still has its license assertion. No production saves were accessed.
 
 ---
 

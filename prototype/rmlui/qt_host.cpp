@@ -239,11 +239,11 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 32> WorldButtonIds{
+constexpr std::array<const char*, 35> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
-    "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread",
+    "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
@@ -606,7 +606,7 @@ public:
         RefreshDesignationMode();
     }
 
-    void QueueKitchenCraft(const QString& craft, const QString& input) {
+    void QueueKitchenCraft(const QString& craft, const QString& input, bool repeat = false) {
         if (!worldViewActive_ || !document_) return;
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         auto* workshop = game && selectedFarmTile_ ? game->wsm()->workshopAt(Position(selectedFarmTile_)) : nullptr;
@@ -615,10 +615,39 @@ public:
             if (status) status->SetInnerRML("Inspect a kitchen first.");
             return;
         }
-        const auto materials = game->inv()->materialsForItem(input, 1);
+        if (repeat) {
+            for (const auto& job : workshop->jobList())
+                if (job.craftID == craft && job.mode == CraftMode::Repeat) {
+                    if (status) status->SetInnerRML("This repeat order is already queued.");
+                    return;
+                }
+        }
+        auto materials = game->inv()->materialsForItem(input, 1);
+        // A repeat bread order can wait for flour made by the next milling order.
+        if (materials.isEmpty() && repeat && craft == "Bread")
+            materials = game->inv()->materialsForItem("Grain", 1);
         if (materials.isEmpty()) { if (status) status->SetInnerRML("Required input unavailable."); return; }
-        workshop->addJob(craft, int(CraftMode::CraftNumber), 1, {materials.first()});
-        if (status) status->SetInnerRML("Kitchen order queued.");
+        workshop->addJob(craft, int(repeat ? CraftMode::Repeat : CraftMode::CraftNumber), 1, {materials.first()});
+        if (status) status->SetInnerRML(repeat ? "Repeat kitchen order queued." : "Kitchen order queued.");
+    }
+
+    void CancelKitchenRepeats() {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* workshop = game && selectedFarmTile_ ? game->wsm()->workshopAt(Position(selectedFarmTile_)) : nullptr;
+        auto* status = document_->GetElementById("kitchen_status");
+        if (!workshop || workshop->type() != "Kitchen") {
+            if (status) status->SetInnerRML("Inspect a kitchen first.");
+            return;
+        }
+        bool cancelled = false;
+        for (const auto& job : workshop->jobList()) {
+            if (job.mode == CraftMode::Repeat && (job.craftID == "Bread" || job.craftID == "FlourKitchen")) {
+                workshop->cancelJob(job.id);
+                cancelled = true;
+            }
+        }
+        if (status) status->SetInnerRML(cancelled ? "Kitchen repeat orders cancelled." : "No kitchen repeat orders.");
     }
 
     void QueuePlanks() {
@@ -2471,7 +2500,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import",
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
@@ -2724,6 +2753,12 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->QueueKitchenCraft("FlourKitchen", "Grain");
     } else if (id == "bake_bread") {
         window_->QueueKitchenCraft("Bread", "Flour");
+    } else if (id == "repeat_milling") {
+        window_->QueueKitchenCraft("FlourKitchen", "Grain", true);
+    } else if (id == "cancel_kitchen_repeats") {
+        window_->CancelKitchenRepeats();
+    } else if (id == "repeat_baking") {
+        window_->QueueKitchenCraft("Bread", "Flour", true);
     } else if (id == "auto_snapshots") {
         window_->ToggleAutoSnapshots();
     } else if (id == "queue_planks") {
