@@ -1,3 +1,13 @@
+# Knomira — colony setup
+
+**CP-2026-12-22-07 · New colony setup**
+
+- Source 2af8e2a4249879e014e9ef8e3496c05c029a89ab adds Noesis-free colony name, seed and starting population controls.
+- Windows Debug build and asset-backed save/reload test passed, including invalid settings rejection. Desktop keyboard selected Cedar Hollow, seed 174590 and five settlers, entered the rendered world and exited 0.
+- Desktop saves remain disposable. No production saves accessed. Windows PR checks pending. Full game acceptance remains open.
+
+---
+
 # Knomira — session save browser
 
 **CP-2026-12-22-06 · Return to menu and reload**
