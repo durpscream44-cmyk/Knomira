@@ -1653,7 +1653,23 @@ protected:
                             return;
                         }
                         const int before = engineProbe_->jobCount();
+                        Position farmCandidate;
+                        bool haveFarmCandidate = false;
+                        auto* game = Global::eventConnector->game();
+                        const int farmsBefore = game ? game->fm()->countFarms() : 0;
+                        if (orderAction == "CreateFarm" && Global::sel->hasFirstClick()) {
+                            for (const auto& tile : selection) {
+                                if (tile.second) {
+                                    farmCandidate = tile.first;
+                                    haveFarmCandidate = true;
+                                    break;
+                                }
+                            }
+                        }
                         Global::eventConnector->aggregatorSelection()->onLeftClick(shift, ctrl);
+                        if (haveFarmCandidate && game && game->fm()->countFarms() > farmsBefore) {
+                            if (auto* farm = game->fm()->getFarmAtPos(farmCandidate)) farm->setPlantType("Wheat");
+                        }
                         if (!status) return;
                         if (Global::sel->hasFirstClick()) {
                             status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
@@ -1668,7 +1684,7 @@ protected:
                         } else if (orderAction == "CreateFarm") {
                             auto* game = Global::eventConnector->game();
                             const int count = game ? game->fm()->countFarms() : 0;
-                            status->SetInnerRML("Farm designation completed | Total farms: " + std::to_string(count));
+                            status->SetInnerRML("Farm designation completed | Default crop: Wheat | Total farms: " + std::to_string(count));
                         } else if (orderAction == "CreateStockpile") {
                             auto* game = Global::eventConnector->game();
                             const int count = game ? game->spm()->allStockpiles().size() : 0;
