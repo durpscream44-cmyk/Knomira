@@ -1,3 +1,13 @@
+# Knomira — farm designation
+
+**CP-2026-12-22-03 · Farms**
+
+- PR #77 merged at 0b85fcdff1483fa62515bf08fd7554370c5e0062. The Noesis-free Windows, Qt host and RmlUi workflows passed. The separate legacy build failed on its Noesis license assertion.
+- Source aea0287 connects CreateFarm to the Noesis-free HUD. Windows Debug build and isolated asset-backed lifecycle passed, including preview and farm/stockpile persistence after reload.
+- Desktop launched and exited 0. Mouse activation of the new controls remains unconfirmed with the test input tool. No production saves accessed. Farm PR checks pending.
+
+---
+
 # Knomira — stockpile designation
 
 **CP-2026-12-22-02 · Stockpiles**
