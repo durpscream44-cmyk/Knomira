@@ -249,7 +249,8 @@ int main(int argc, char** argv)
                 Global::sel->updateSelection(candidate, false, false);
                 const auto& selection = Global::sel->getSelection();
                 if (!selection.isEmpty() && selection.first().second &&
-                    !game->spm()->getStockpileAtPos(candidate) && !game->fm()->getFarmAtPos(candidate)) {
+                    !game->spm()->getStockpileAtPos(candidate) && !game->fm()->getFarmAtPos(candidate) &&
+                    !game->w()->plants().contains(candidate.toInt()) && game->jm()->getJobAtPos(candidate).isNull()) {
                     farmTile = candidate;
                     foundFarmTile = true;
                 }
@@ -412,6 +413,12 @@ int main(int argc, char** argv)
         require(game->mil()->squads().size() == 2 && game->mil()->squads()[0].id == secondSquad &&
                 game->mil()->squads()[1].id == firstSquad, "squad identity/order lost on reload");
         require(saveHashes(slot) == hashes, "loading modified the saved files");
+        const auto farmJobsBefore = game->jm()->allJobs().size();
+        game->fm()->getFarmAtPos(farmTile)->onTick(GameState::tick);
+        require(game->jm()->allJobs().size() == farmJobsBefore + 1 &&
+                !game->jm()->getJobAtPos(farmTile).isNull(), "farm did not queue its first tilling job");
+        game->fm()->getFarmAtPos(farmTile)->onTick(GameState::tick);
+        require(game->jm()->allJobs().size() == farmJobsBefore + 1, "farm duplicated its tilling job");
         const auto woodBefore = game->inv()->itemCount("RawWood", "any");
         advanceTicks(manager, 2);
         completeTreeOrder(manager, orderID, tree);
