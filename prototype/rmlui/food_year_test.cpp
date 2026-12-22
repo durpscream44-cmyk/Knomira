@@ -1,5 +1,5 @@
 // Disposable accelerated year with recurring farm-to-bread production.
-// Construction inputs, seeds and drink are supplied explicitly. The settler
+// Construction inputs and starting seeds are supplied. The settler
 // grows wheat and makes bread through the real game loop.
 #include <QPointer>
 #include "../../src/base/config.h"
@@ -107,6 +107,9 @@ int main(int argc, char** argv) {
         settings->setPeaceful(true);
         settings->setOceanSize(0);
         settings->setRivers(0);
+        for (const auto& item : settings->startingItems())
+            if (DB::select("DrinkValue", "Items", item.itemSID).toInt() > 0)
+                settings->removeStartingItem(item.itemSID + "_" + item.mat1 + "_" + item.mat2);
         std::srand(120531);
         connector->onStartNewGame();
         auto* game = manager.game();
@@ -153,6 +156,49 @@ int main(int argc, char** argv) {
         require(!game->jm()->allJobs().contains(build), "Kitchen construction timed out");
         auto* kitchen = game->wsm()->workshopAt(tile);
         require(kitchen, "Kitchen was not built");
+        Workshop* distillery = nullptr;
+        {
+        Global::sel->setAction("BuildWorkshop");
+        Global::sel->setItemID("Distillery");
+        QList<QString> materials;
+        for (const auto& component : DB::selectRows("Workshops_Components", "ID", "Distillery"))
+            if (!component.value("ItemID").toString().isEmpty()) materials.append("any");
+        require(!materials.isEmpty(), "Distillery has no construction components");
+        Global::sel->setMaterials(materials);
+        Position tile;
+        bool found = false;
+        int distance = 1000000;
+        for (int y = 2; y < 62; ++y) for (int x = 2; x < 62; ++x) {
+            Position candidate(x, y, worker.z);
+            if (candidate.distSquare(worker) >= distance) continue;
+            Global::sel->updateSelection(candidate, false, false);
+            const auto& selection = Global::sel->getSelection();
+            if (!selection.isEmpty() && selection.first().second &&
+                game->jm()->getJobAtPos(candidate).isNull()) {
+                tile = candidate;
+                distance = candidate.distSquare(worker);
+                found = true;
+            }
+        }
+        require(found, "No valid distillery location");
+        Global::sel->updateSelection(tile, false, false);
+        require(Global::sel->leftClick(tile, false, false) &&
+                !game->jm()->getJobAtPos(tile).isNull(), "Distillery construction not queued");
+        Global::sel->clear();
+        const auto build = game->jm()->getJobAtPos(tile)->id();
+        const auto inputs = game->jm()->getJobAtPos(tile)->requiredItems();
+        require(!inputs.isEmpty(), "Distillery has no construction inputs");
+        for (const auto& input : inputs) {
+            const auto types = DB::select("AllowedMaterialTypes", "Items", input.itemSID).toString().split('|');
+            const QString material = types.contains("Wood") ? "Pine" : "Iron";
+            for (int i = 0; i < input.count; ++i)
+                require(game->inv()->createItem(worker, input.itemSID, material), "Could not supply distillery");
+        }
+        for (int i = 0; i < 100 && game->jm()->allJobs().contains(build); ++i) advance(manager, 64);
+        require(!game->jm()->allJobs().contains(build), "Distillery construction timed out");
+        distillery = game->wsm()->workshopAt(tile);
+        require(distillery, "Distillery was not built");
+        }
         // Provide a real stockpile so finished flour can be hauled away from
         // the kitchen output and made available to the next craft job.
         Global::sel->setAction("CreateStockpile");
@@ -183,7 +229,7 @@ int main(int argc, char** argv) {
 
         Global::util->ticksPerMinute = 1;
         Global::util->ticksPerDay = Global::util->minutesPerHour * Global::util->hoursPerDay;
-        for (int n = 0; n < 8; ++n) {
+        for (int n = 0; n < 16; ++n) {
             Global::sel->setAction("CreateFarm");
             Position farmTile;
             int best = 1000000;
@@ -211,8 +257,7 @@ int main(int argc, char** argv) {
             Global::sel->clear();
             require(game->inv()->createItem(worker, "Seed", "Wheat"), "Seed unavailable");
         }
-        for (int i = 0; i < 120; ++i)
-            require(game->inv()->createItem(worker, "Beer", "Barley"), "Drink unavailable");
+        distillery->addJob("Beer", int(CraftMode::Repeat), 1, {"Wheat"});
         // Prioritize baking when flour is available to avoid filling the output tile.
         kitchen->addJob("Bread", int(CraftMode::Repeat), 1, {"Wheat"});
         kitchen->addJob("FlourKitchen", int(CraftMode::Repeat), 1, {"Wheat"});
@@ -220,11 +265,18 @@ int main(int argc, char** argv) {
         const auto settler = game->gm()->gnomes().first()->id();
         const int year = GameState::year;
         const int yearTicks = 4 * DB::select("NumDays", "Seasons", QString("Spring")).toInt() * Global::util->ticksPerDay;
-        for (int i = 0; i < yearTicks / 64; ++i) {
+        for (int i = 0; i < 2 * yearTicks / 64; ++i) {
             advance(manager, 64);
             require(game->gm()->gnomes().size() == 1 && game->gm()->gnomes().first()->id() == settler,
                     "Settler did not survive");
         }
+        int brewed = 0;
+        for (const auto& job : distillery->jobList())
+            if (job.craftID == "Beer") brewed = job.alreadyCrafted;
+        const auto remainingBeer = game->inv()->itemCount("Beer", "Wheat");
+        qInfo() << "Brewed" << brewed << "remaining" << remainingBeer
+                << "thirst" << game->gm()->gnomes().first()->need("Thirst");
+        require(brewed > 0 && brewed > int(remainingBeer), "Brewed drinks were not consumed");
         int flour = 0, bread = 0;
         for (const auto& job : kitchen->jobList()) {
             if (job.craftID == "FlourKitchen") flour = job.alreadyCrafted;
@@ -233,7 +285,8 @@ int main(int argc, char** argv) {
         qInfo() << "Year production" << GameState::year << "flour" << flour << "bread" << bread
                 << "hunger" << game->gm()->gnomes().first()->need("Hunger");
         const auto finalBread = game->inv()->itemCount("Bread", "Wheat");
-        require(GameState::year == year + 1 && GameState::seasonString == "Spring" &&
+        qInfo() << "Final bread" << finalBread << "grain" << game->inv()->itemCount("Grain", "Wheat") << "seeds" << game->inv()->itemCount("Seed", "Wheat");
+        require(GameState::year == year + 2 && GameState::seasonString == "Spring" &&
                 flour > 1 && bread > int(initialBread) && finalBread > 0 &&
                 initialBread + bread > finalBread, "Yearly production or consumption failed");
         qInfo() << "Bread inventory" << initialBread << "->" << finalBread;
