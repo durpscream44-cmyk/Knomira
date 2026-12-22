@@ -45,6 +45,7 @@
 #include "../../src/base/global.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/base/selection.h"
+#include <QImage>
 #endif
 #ifdef KNOMIRA_GAME_SHELL
 #include "save_catalog.h"
@@ -308,6 +309,9 @@ public:
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void ReleaseWorldRenderer() {
+        miningDesignation_ = false;
+        frameChecked_ = false;
+        frameCountdown_ = 30;
         if (!worldRenderer_) return;
         worldViewActive_ = false;
         // Qt's native surface may already be gone in the destructor.
@@ -434,17 +438,34 @@ public:
 
     void ToggleMinePreview() {
         if (!worldViewActive_ || !Global::sel || !document_) return;
-        if (Global::sel->action() == "Mine")
+        const bool turnOff = Global::sel->action() == "Mine" && !miningDesignation_;
+        miningDesignation_ = false;
+        if (turnOff)
             Global::sel->clear();
         else
             Global::sel->setAction("Mine");
+        RefreshMineMode();
+    }
 
-        const bool active = Global::sel->action() == "Mine";
+    void ToggleMineDesignation() {
+        if (!worldViewActive_ || !Global::sel || !document_) return;
+        const bool turnOff = Global::sel->action() == "Mine" && miningDesignation_;
+        miningDesignation_ = !turnOff;
+        if (turnOff) Global::sel->clear();
+        else Global::sel->setAction("Mine");
+        RefreshMineMode();
+    }
+
+    void RefreshMineMode() {
+        const bool active = Global::sel && Global::sel->action() == "Mine";
         if (auto* button = document_->GetElementById("toggle_mine_preview"))
-            button->SetInnerRML(active ? "Cancel mining preview" : "Preview mining");
+            button->SetInnerRML(active && !miningDesignation_ ? "Cancel mining preview" : "Preview mining");
+        if (auto* button = document_->GetElementById("toggle_mine_designation"))
+            button->SetInnerRML(active && miningDesignation_ ? "Cancel mining designation" : "Designate mining");
         if (auto* status = document_->GetElementById("action_status"))
             status->SetInnerRML(active
-                ? "Mode: mining preview (map clicks never queue jobs)"
+                ? (miningDesignation_ ? "Mining designation: click two corners to queue jobs."
+                                      : "Mode: mining preview (map clicks never queue jobs)")
                 : "Mode: tile inspection");
         if (hasWorldPointerPosition_)
             UpdateProbeMouse(lastWorldPointerPosition_, Qt::NoModifier);
@@ -1176,6 +1197,33 @@ protected:
                 float(std::lround(event->position().x() * scale)),
                 float(std::lround(event->position().y() * scale))};
             if (!IsWorldHudPointer(pointer)) {
+                if (event->button() == Qt::RightButton && miningDesignation_ && Global::sel) {
+                    UpdateProbeMouse(event->position(), event->modifiers());
+                    QMetaObject::invokeMethod(this, [this] {
+                        if (!worldViewActive_ || !Global::sel || !Global::eventConnector) return;
+                        Global::eventConnector->aggregatorSelection()->onRightClick();
+                        if (!Global::sel->hasAction()) miningDesignation_ = false;
+                        RefreshMineMode();
+                    }, Qt::QueuedConnection);
+                    event->accept();
+                    requestUpdate();
+                    return;
+                }
+                if (event->button() == Qt::RightButton && Global::sel && !Global::sel->hasAction() &&
+                    Global::eventConnector) {
+                    UpdateProbeMouse(event->position(), event->modifiers());
+                    QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onRightClick",
+                                              Qt::QueuedConnection);
+                    if (document_) {
+                        if (auto* selected = document_->GetElementById("selection_status"))
+                            selected->SetInnerRML("Selected: —");
+                        if (auto* details = document_->GetElementById("tile_info"))
+                            details->SetInnerRML("Click a tile to inspect its contents.");
+                    }
+                    event->accept();
+                    requestUpdate();
+                    return;
+                }
                 worldPointerPressed_ = event->button() == Qt::LeftButton;
                 worldPanning_ = false;
                 worldPressPosition_ = event->position();
@@ -1241,7 +1289,13 @@ protected:
         if (worldViewActive_ && worldPointerPressed_ && event->button() == Qt::LeftButton) {
             worldPointerPressed_ = false;
             if (!worldPanning_) {
-                const bool miningPreview = Global::sel && Global::sel->action() == "Mine";
+                const bool miningPreview = Global::sel && Global::sel->action() == "Mine" && !miningDesignation_;
+                const bool miningOrder = Global::sel && Global::sel->action() == "Mine" && miningDesignation_;
+                if (Global::sel && !Global::sel->hasAction() &&
+                    qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1") {
+                    frameChecked_ = false;
+                    frameCountdown_ = 30;
+                }
                 const int jobsBefore = miningPreview && engineProbe_ ? engineProbe_->jobCount() : -1;
                 UpdateProbeMouse(event->position(), event->modifiers());
                 if (miningPreview) {
@@ -1253,11 +1307,37 @@ protected:
                                 std::to_string(jobsBefore) + " -> " + std::to_string(jobsAfter));
                     }
                 }
-                if (Global::sel && !Global::sel->hasAction())
+                if (!miningOrder && (Global::sel && !Global::sel->hasAction()))
                     QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onLeftClick",
                         Qt::QueuedConnection,
                         Q_ARG(bool, bool(event->modifiers() & Qt::ShiftModifier)),
                         Q_ARG(bool, bool(event->modifiers() & Qt::ControlModifier)));
+                if (miningOrder) {
+                    // Process the queued mouse position before validating the anchor.
+                    const bool shift = bool(event->modifiers() & Qt::ShiftModifier);
+                    const bool ctrl = bool(event->modifiers() & Qt::ControlModifier);
+                    QMetaObject::invokeMethod(this, [this, shift, ctrl] {
+                        if (!worldViewActive_ || !engineProbe_ || !document_ || !Global::sel ||
+                            !Global::eventConnector || !miningDesignation_ || Global::sel->action() != "Mine") return;
+                        auto* status = document_->GetElementById("action_status");
+                        const auto& selection = Global::sel->getSelection();
+                        if (!Global::sel->hasFirstClick() &&
+                            (selection.isEmpty() || !selection.first().second)) {
+                            if (status) status->SetInnerRML("Cannot mine this tile. Select a mineable wall.");
+                            return;
+                        }
+                        const int before = engineProbe_->jobCount();
+                        Global::eventConnector->aggregatorSelection()->onLeftClick(shift, ctrl);
+                        if (!status) return;
+                        if (Global::sel->hasFirstClick()) {
+                            status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
+                        } else {
+                            const int added = engineProbe_->jobCount() - before;
+                            status->SetInnerRML("Mining designation | Jobs added: " + std::to_string(added) +
+                                " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
+                        }
+                    }, Qt::QueuedConnection);
+                }
             }
             event->accept();
             requestUpdate();
@@ -1813,7 +1893,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "toggle_mine_preview",
+                               "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation",
                                "world_save_test", "world_reload_test",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
@@ -1871,6 +1951,39 @@ private:
         renderer_->BeginFrame();
         context_->Render();
         renderer_->EndFrame();
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        // Optional desktop diagnostic. Read the actual back buffer once before
+        // swapping, so a capture tool's black window can be checked against GL.
+        if (worldViewActive_ && !frameChecked_ && qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1" &&
+            --frameCountdown_ <= 0) {
+            const QSize pixels = size() * devicePixelRatio();
+            if (pixels.width() > 0 && pixels.height() > 0 &&
+                pixels.width() <= 8192 && pixels.height() <= 8192) {
+                frameChecked_ = true;
+                QImage frame(pixels, QImage::Format_RGBA8888);
+                if (frame.isNull()) {
+                    qWarning() << "Probe framebuffer capture allocation failed";
+                    glContext_->doneCurrent();
+                    return;
+                }
+                GLint previousReadBuffer = GL_BACK;
+                glGetIntegerv(GL_READ_BUFFER, &previousReadBuffer);
+                glReadBuffer(GL_BACK);
+                glReadPixels(0, 0, pixels.width(), pixels.height(), GL_RGBA, GL_UNSIGNED_BYTE, frame.bits());
+                glReadBuffer(previousReadBuffer);
+                qsizetype nonBlack = 0;
+                for (int y = 0; y < frame.height(); ++y) {
+                    const auto* row = frame.constScanLine(y);
+                    for (int x = 0; x < frame.width(); ++x)
+                        if (row[4*x] || row[4*x+1] || row[4*x+2]) ++nonBlack;
+                }
+                const QString path = QCoreApplication::applicationDirPath() + "/probe-world-frame.png";
+                const bool saved = frame.mirrored(false, true).save(path);
+                qInfo() << "Probe framebuffer:" << pixels << "nonblack pixels" << nonBlack
+                        << "capture saved" << saved << path;
+            }
+        }
+#endif
         glContext_->swapBuffers(this);
         glContext_->doneCurrent();
     }
@@ -1909,6 +2022,9 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     std::unique_ptr<MainWindowRenderer> worldRenderer_;
     QString squadStatus_;
+    bool miningDesignation_ = false;
+    bool frameChecked_ = false;
+    int frameCountdown_ = 30;
     bool worldViewActive_ = false;
     bool startPending_ = false;
     bool worldHudConnected_ = false;
@@ -1976,6 +2092,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->QueueSquadAction(id);
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();
+    } else if (id == "toggle_mine_designation") {
+        window_->ToggleMineDesignation();
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER

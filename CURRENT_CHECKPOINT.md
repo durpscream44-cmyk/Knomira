@@ -1,3 +1,38 @@
+# Knomira — selected tile highlight
+
+**CP-2026-12-21-06 · Yellow tile selection**
+
+- Draft PR #75, branch `completion/playable-runtime-followup`. Source `23508300e89bb9d0278f5f1b34720f4593ca03ae`.
+- Clicking a world tile now retains a translucent yellow marker. Clicking another tile moves it, and right-click clears it. Valid placement previews use yellow and invalid previews use red.
+- Windows Debug Noesis-free probe built. The asset-backed lifecycle test passed.
+- Desktop selection and a framebuffer capture showed the yellow marker on the selected tile. Right-click removed the marker. Escape exited with code 0.
+- Updated CI is pending. The local visual test used an isolated copy of the authorized content with the updated shader. No production saves were accessed.
+
+---
+# Knomira — Noesis-free playable follow-up
+
+**CP-2026-12-21-05 · Mining feedback and desktop squad verification**
+
+- Draft PR #75, branch `completion/playable-runtime-followup`, base `feature/play02b-probe-simulation-controls-20261129`. Source `7e9c19904f73337d1f57c2b918f44184422598fc`. The following commit records this checkpoint.
+- Mining now rejects invalid first corners with an explanation, reports the first corner and jobs added, and supports right-click cancellation. The engine selection accessor exposes its existing first-corner state.
+- Windows Debug Noesis-free world probe built. The asset-backed lifecycle regression passed, including first-corner cancellation, job creation, cleanup and save preservation.
+- Desktop showed the invalid-tile message. Settler selection, squad creation, assignment and unassignment were visible. Escape exited with code 0. Valid-wall designation through the HUD remains unconfirmed.
+- The previous PR head passed all three Noesis-free Windows workflows. CI for this source is pending. Legacy Noesis builds are outside the playable target.
+- No production saves were accessed. Next verify a visible valid mining wall and advance the Noesis-free player route with safe save boundaries. Local source changes are committed when this checkpoint is published.
+
+---
+# Knomira — playable runtime follow-up
+
+**CP-2026-12-21-04 · Disposable mining and lifecycle candidate**
+
+- Base integration `aa58d38`. Source `b78e561efa81b6eb62bda2079ba10f896bd41bc4` adds a mining designation control alongside the non-mutating preview, improves HUD readability and adds opt-in framebuffer capture.
+- The asset-backed colony lifecycle test passed. It verifies preview leaves jobs unchanged, two clicks create exactly one mining job on a valid tile, and a dead assigned settler is removed from its squad. Repeated cleanup preserves the original save.
+- The asset-backed probe save roundtrip passed, and the Windows Debug world probe built successfully. Desktop testing showed a rendered world on NVIDIA RTX 3070, preview count 0 → 0 and exit code 0. Framebuffer capture recorded 1,308,901 nonblack pixels at 1600 × 1000.
+- An isolated invalid world vertex shader produced a compiler error and returned to the menu. The process exited 0. Missing test audio and initial disposable settings warnings remain.
+- Desktop designation on a valid tile and visible squad assignment were not confirmed. The engine regression covers designation and cleanup. The test shell remains a prototype. No production saves were used.
+- Next: verify the designation and squad controls on a valid visible tile, then connect the playable route with explicit save boundaries. Run Windows CI on the candidate before integration. No merge performed.
+
+---
 # Knomira — current playable-first status
 
 **CP-2026-12-21-03 · PR #74 merged.**

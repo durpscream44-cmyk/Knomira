@@ -50,6 +50,12 @@ AggregatorSelection::~AggregatorSelection()
 /// @param action New action string.
 void AggregatorSelection::onActionChanged( const QString action )
 {
+	if ( !action.isEmpty() && m_hasInspectedPos )
+	{
+		m_hasInspectedPos = false;
+		m_selectionData.clear();
+		emit signalUpdateSelection( m_selectionData, false );
+	}
 	emit signalAction( action );
 }
 
@@ -127,6 +133,10 @@ void AggregatorSelection::onLeftClick( bool shift, bool ctrl )
 		}
 		else
 		{
+			if ( !m_cursorPos.valid() ) return;
+			m_inspectedPos = m_cursorPos;
+			m_hasInspectedPos = true;
+			updateInspectionHighlight();
 			unsigned int tileID = m_cursorPos.toInt();
 			emit signalSelectTile( tileID );
 		}
@@ -138,6 +148,13 @@ void AggregatorSelection::onRightClick()
 {
 	if ( Global::sel )
 	{
+		if ( !Global::sel->hasAction() && m_hasInspectedPos )
+		{
+			m_hasInspectedPos = false;
+			m_selectionData.clear();
+			emit signalUpdateSelection( m_selectionData, false );
+			return;
+		}
 		Global::sel->rightClick( m_cursorPos );
 		updateSelection();
 	}
@@ -381,6 +398,25 @@ Position AggregatorSelection::calcCursor( int mouseX, int mouseY, bool isFloor, 
 ///        kind (construction, workshop, furniture, or generic tile action), applies the
 ///        current rotation to their offsets, and marks each tile as valid/invalid based on
 ///        the Selection's per-tile hit test. Emits signalUpdateSelection to the renderer.
+void AggregatorSelection::updateInspectionHighlight()
+{
+	m_selectionData.clear();
+	if ( m_hasInspectedPos && Global::eventConnector && Global::eventConnector->game() )
+	{
+		auto* sprite = Global::eventConnector->game()->sf()->createSprite( "SolidSelectionFloor", { "None" } );
+		if ( sprite )
+		{
+			SelectionData data;
+			data.pos = m_inspectedPos;
+			data.spriteID = sprite->uID;
+			data.valid = true;
+			data.isFloor = true;
+			m_selectionData.insert( posToInt( data.pos, m_rotation ), data );
+		}
+	}
+	emit signalUpdateSelection( m_selectionData, false );
+}
+
 void AggregatorSelection::updateSelection()
 {
 	if ( Global::sel->changed() )
@@ -388,6 +424,11 @@ void AggregatorSelection::updateSelection()
 		//DebugScope s( "update selection" );
 
 		QString action = Global::sel->action();
+		if ( action.isEmpty() && m_hasInspectedPos )
+		{
+			updateInspectionHighlight();
+			return;
+		}
 		m_selectionData.clear();
 		if ( !action.isEmpty() )
 		{
