@@ -135,6 +135,35 @@ static void verifySeasonalWheat(Game* game, Position tile)
     GameState::daylight = oldDaylight;
 }
 
+static void verifySettlerNeedDecay(Gnome* settler)
+{
+    const auto disabled = Global::disabledNeedDecays;
+    const float multiplier = Global::debugNeedDecayMultiplier;
+    require(Global::needIDs.contains("Hunger") && Global::needIDs.contains("Thirst") &&
+            Global::needDecays.value("Hunger") < 0 && Global::needDecays.value("Thirst") < 0,
+            "settler hunger or thirst decay is missing");
+    Global::disabledNeedDecays.remove("Hunger");
+    Global::disabledNeedDecays.remove("Thirst");
+    Global::debugNeedDecayMultiplier = 1.0f;
+    settler->addNeed("Hunger", 80);
+    settler->addNeed("Thirst", 80);
+    for (int i = 0; i < 100; ++i) settler->evalNeeds(false, false, false, false);
+    require(settler->need("Hunger") == 80 && settler->need("Thirst") == 80,
+            "needs decayed without a minute change");
+    for (int i = 0; i < 100; ++i) settler->evalNeeds(false, false, false, true);
+    require(settler->need("Hunger") >= 76 && settler->need("Hunger") <= 78 &&
+            settler->need("Thirst") >= 76 && settler->need("Thirst") <= 78,
+            "minute changes did not decay hunger and thirst at the database rate");
+    Global::disabledNeedDecays.insert("Hunger");
+    Global::disabledNeedDecays.insert("Thirst");
+    const int hunger = settler->need("Hunger"), thirst = settler->need("Thirst");
+    for (int i = 0; i < 100; ++i) settler->evalNeeds(false, false, false, true);
+    require(settler->need("Hunger") == hunger && settler->need("Thirst") == thirst,
+            "disabled needs continued to decay");
+    Global::disabledNeedDecays = disabled;
+    Global::debugNeedDecayMultiplier = multiplier;
+}
+
 static void completeTreeOrder(GameManager& manager, unsigned int order, unsigned int tree)
 {
     QEventLoop loop;
@@ -688,6 +717,7 @@ int main(int argc, char** argv)
         // Exercise the normal population cleanup path for an assigned settler.
         // The two saved slots remain intact and all data stays in the test root.
         auto* settlerToRemove = game->gm()->gnomes().first();
+        verifySettlerNeedDecay(settlerToRemove);
         require(settlerToRemove->id() == settlerId && settlerToRemove->kill(false),
                 "could not transition the assigned settler to the dead state");
         game->gm()->onTick(GameState::tick, false, false, false, false);
