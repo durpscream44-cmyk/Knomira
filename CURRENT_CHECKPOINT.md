@@ -1,3 +1,13 @@
+# Knomira — plank wall placement
+
+**CP-2026-12-22-14 · Plank walls**
+
+- Source e46e3f69098f49b7addb03c8a51dc7c571e621eb adds pine plank walls to the Noesis-free construction HUD.
+- Windows Debug and isolated lifecycle passed. Preview is inert, one wall job queues and survives reload. Desktop placement and completed construction remain unverified.
+- PRs #86–#87 await Windows CI. No production saves accessed.
+
+---
+
 # Knomira — first farm jobs
 
 **CP-2026-12-22-13 · Farm initialization**
