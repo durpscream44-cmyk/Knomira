@@ -265,8 +265,15 @@ int main(int argc, char** argv) {
         const auto settler = game->gm()->gnomes().first()->id();
         const int year = GameState::year;
         const int yearTicks = 4 * DB::select("NumDays", "Seasons", QString("Spring")).toInt() * Global::util->ticksPerDay;
-        for (int i = 0; i < 2 * yearTicks / 64; ++i) {
+        for (int i = 0; i < 3 * yearTicks / 64; ++i) {
+            const int previousYear = GameState::year;
             advance(manager, 64);
+            if (GameState::year != previousYear)
+                qInfo() << "Annual inventory" << GameState::year
+                        << "bread" << game->inv()->itemCount("Bread", "Wheat")
+                        << "flour" << game->inv()->itemCount("Flour", "Wheat")
+                        << "grain" << game->inv()->itemCount("Grain", "Wheat")
+                        << "beer" << game->inv()->itemCount("Beer", "Wheat");
             require(game->gm()->gnomes().size() == 1 && game->gm()->gnomes().first()->id() == settler,
                     "Settler did not survive");
         }
@@ -286,7 +293,7 @@ int main(int argc, char** argv) {
                 << "hunger" << game->gm()->gnomes().first()->need("Hunger");
         const auto finalBread = game->inv()->itemCount("Bread", "Wheat");
         qInfo() << "Final bread" << finalBread << "grain" << game->inv()->itemCount("Grain", "Wheat") << "seeds" << game->inv()->itemCount("Seed", "Wheat");
-        require(GameState::year == year + 2 && GameState::seasonString == "Spring" &&
+        require(GameState::year == year + 3 && GameState::seasonString == "Spring" &&
                 flour > 1 && bread > int(initialBread) && finalBread > 0 &&
                 initialBread + bread > finalBread, "Yearly production or consumption failed");
         qInfo() << "Bread inventory" << initialBread << "->" << finalBread;
