@@ -19,7 +19,7 @@
     button:focus { background-color: #576f65; border-color: #fff1b0; }
     button:focus-visible { background-color: #576f65; border-color: #fff1b0; }
     button:active { background-color: #6e836d; }
-    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #embark_panel { display: none; }
+    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #embark_panel, #save_import { display: none; }
     #exit_yes { border-color: #c88977; }
     #save_list { height: 265px; overflow-y: auto; margin-bottom: 12px;
                  background-color: #17252a; padding: 12px; }
@@ -163,6 +163,7 @@
       <p class="eyebrow">ORIGINAL INGNOMIA SAVES</p>
       <h2>Saved Kingdoms</h2>
       <div id="save_list"></div>
+      <button id="save_import">Import session archive</button>
       <button id="save_back">Back to Main Menu</button>
     </div>
     <div id="exit_confirm" class="panel">
@@ -253,6 +254,7 @@
     </div>
     <p id="world_io_status">No disposable save loaded.</p>
     <button id="world_save_menu">Save and return to menu</button>
+    <button id="world_export">Save and export session</button>
     <p id="squad_status">Select a settler.</p>
     <div>
       <button class="sim_control" id="squad_select">Next settler</button>

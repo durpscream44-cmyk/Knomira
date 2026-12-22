@@ -46,8 +46,11 @@ public:
     bool loadTestColonyFrom(const QString& slot, QString* error);
     bool endTestColony(QString* error);
     bool hasTestSave() const;
+    QString exportSession(const QString& parent, QString* error);
+    QString importSession(const QString& archive, QString* error);
 
 private:
+    bool prepareContent(QString* error);
     unsigned int selectedSettler_ = 0;
     QString lastTestSave_;
     std::unique_ptr<QTemporaryDir> root_;

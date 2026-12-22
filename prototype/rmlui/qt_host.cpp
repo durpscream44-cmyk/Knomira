@@ -34,6 +34,8 @@
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
 #include "shell_engine_probe.h"
 #include <QApplication>
+#include <QFileDialog>
+#include <QFileInfo>
 #endif
 #include <QCloseEvent>
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
@@ -229,13 +231,13 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 22> WorldButtonIds{
+constexpr std::array<const char*, 23> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
     "toggle_floor_designation", "toggle_pasture_designation", "cycle_farm_crop",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
-    "squad_next", "squad_remove", "world_save_menu", "exit_world_probe"};
+    "squad_next", "squad_remove", "world_save_menu", "world_export", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
     "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
 constexpr std::array<const char*, 4> EmbarkNames{
@@ -606,7 +608,12 @@ public:
 #ifdef KNOMIRA_GAME_SHELL
         if (captureAction_ >= 0) return;
         if (showingSettings_) buttonCount = int(settingsButtonIds_.size());
-        if (showingSaves_) buttonCount = int(saves_.size()) + 1; // Back button
+        if (showingSaves_) {
+            buttonCount = int(saves_.size()) + 1; // Back button
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            ++buttonCount; // Import archive
+#endif
+        }
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         if (showingEmbark_) buttonCount = int(EmbarkButtonIds.size());
 #endif
@@ -699,6 +706,12 @@ public:
             return;
         }
         if (showingSaves_) {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            if (id == "save_import") {
+                selectedButton_ = int(saves_.size()) + 1;
+                return;
+            }
+#endif
             if (id == "save_back") {
                 selectedButton_ = int(saves_.size());
                 FocusSelected();
@@ -902,6 +915,43 @@ public:
             }
             BackToMenu();
             SetStatus("Colony saved in this disposable session. Open Browse disposable test saves to load it.");
+        }, Qt::QueuedConnection);
+    }
+
+    void QueueExportSession() {
+        if (worldIoPending_ || !worldViewActive_ || !engineProbe_) return;
+        worldIoPending_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            worldIoPending_ = false;
+            if (failed_ || !worldViewActive_ || !engineProbe_) return;
+            const bool wasPaused = engineProbe_->paused();
+            engineProbe_->setPaused(true);
+            const QString parent = QFileDialog::getExistingDirectory(nullptr, QStringLiteral("Export Knomira session to folder"));
+            QString error;
+            if (!parent.isEmpty()) {
+                const bool saved = engineProbe_->saveTestColony(&error);
+                const QString archive = saved ? engineProbe_->exportSession(parent, &error) : QString();
+                SetProbeIoStatus(archive.isEmpty() ? error : QStringLiteral("Exported archive: %1").arg(QFileInfo(archive).fileName()));
+            }
+            engineProbe_->setPaused(wasPaused);
+            RefreshSimulationStatus();
+        }, Qt::QueuedConnection);
+    }
+
+    void QueueImportSession() {
+        if (worldIoPending_ || worldViewActive_ || !engineProbe_) return;
+        worldIoPending_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            worldIoPending_ = false;
+            if (failed_ || worldViewActive_ || !engineProbe_ || engineProbe_->hasGame()) return;
+            const QString archive = QFileDialog::getExistingDirectory(nullptr, QStringLiteral("Choose a Knomira session archive"));
+            if (archive.isEmpty()) return;
+            QString error;
+            if (engineProbe_->importSession(archive, &error).isEmpty()) SetStatusText(error);
+            else {
+                ShowSaveBrowser();
+                SetStatus("Session imported. Select its save to load it.");
+            }
         }, Qt::QueuedConnection);
     }
 
@@ -1319,6 +1369,9 @@ public:
             main->SetProperty("display", "none");
         if (auto* browser = document_->GetElementById("save_browser"))
             browser->SetProperty("display", "block");
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (auto* import = document_->GetElementById("save_import")) import->SetProperty("display", "block");
+#endif
         if (auto* list = document_->GetElementById("save_list")) {
             std::string markup;
             if (saves_.isEmpty()) {
@@ -1348,7 +1401,7 @@ public:
         selectedButton_ = 0;
         FocusSelected();
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        SetStatus("Select a disposable save to load it. Saves last until this application closes.");
+        SetStatus("Select a session save or import a previously exported archive.");
 #else
         SetStatus("Read-only save browser. Selecting a save shows its details.");
 #endif
@@ -1944,6 +1997,9 @@ private:
         if (showingSaves_) {
             if (selectedButton_ < saves_.size())
                 return "save_entry_" + std::to_string(selectedButton_);
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            if (selectedButton_ == saves_.size() + 1) return "save_import";
+#endif
             return "save_back";
         }
         if (showingSettings_ && selectedButton_ >= 0 && selectedButton_ < int(settingsButtonIds_.size()))
@@ -2207,12 +2263,16 @@ private:
             button->SetInnerRML("Start isolated test colony");
 #endif
         if (auto* button = document_->GetElementById("load_game"))
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            button->SetInnerRML("Browse session saves / import");
+#else
             button->SetInnerRML("Browse disposable test saves");
+#endif
 #endif
         document_->Show();
         if (Rml::Element* footer = document_->GetElementById("footer"))
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-            footer->SetInnerRML("Noesis-free world probe | Session-only saves");
+            footer->SetInnerRML("Noesis-free world probe | Export archives to keep sessions");
 #elif defined(KNOMIRA_SHELL_ENGINE_PROBE)
             footer->SetInnerRML("Engine test build only | Disposable saves | World rendering and gameplay controls not connected.");
 #elif defined(KNOMIRA_GAME_SHELL)
@@ -2227,7 +2287,7 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_pasture_designation", "cycle_farm_crop",
-                               "world_save_test", "world_reload_test", "world_save_menu",
+                               "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
@@ -2440,6 +2500,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->QueueProbeSaveOperation(id == "world_reload_test");
     } else if (id == "world_save_menu") {
         window_->QueueSaveAndReturnToMenu();
+    } else if (id == "world_export") {
+        window_->QueueExportSession();
+    } else if (id == "save_import") {
+        window_->QueueImportSession();
     } else if (id == "squad_select" || id == "squad_add" || id == "squad_previous" ||
                id == "squad_next" || id == "squad_remove") {
         window_->QueueSquadAction(id);

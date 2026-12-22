@@ -1,3 +1,24 @@
+# Knomira — fresh-process archive load correction
+
+**CP-2026-12-22-12 · Archive desktop retest**
+
+- PRs #83–#85 merged into the integration branch after Windows checks and source review.
+- Desktop export succeeded. Loading the imported archive in a fresh process initially crashed with Windows exception 0xc0000005. The load path had skipped the content preflight and data-path initialization used by new games.
+- Both new games and loads now initialize and validate content before entering the engine. A fresh child-process archive load regression passed. Desktop import and world rendering passed on retest, and Escape exited 0.
+- No production saves accessed. Windows PR checks are pending for this correction. Full game acceptance remains open.
+
+---
+
+# Knomira — portable session archives
+
+**CP-2026-12-22-11 · Export and import**
+
+- Source 8061759c78d3f38dad146098c7f5fdca6e03fc42 adds explicit session export and import for the Noesis-free world probe. Export creates a new marked folder and never overwrites existing files. Import copies a marked archive into the disposable root.
+- Windows Debug build and explicitly awaited isolated export/import/save-load regression passed with exit 0. Missing test audio warnings remain. Native folder-dialog interaction has not been desktop verified.
+- Production saves were untouched. This remains a probe with explicit portable archives; automatic persistent saves and full game acceptance remain open. Windows PR checks pending.
+
+---
+
 # Knomira — farm crop controls
 
 **CP-2026-12-22-10 · Select a farm crop**
