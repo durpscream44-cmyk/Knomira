@@ -1,3 +1,15 @@
+# Knomira — full game completion
+
+**CP-2026-12-22-27 · Noesis-free brewing**
+
+- PR #104 source 08992bec52978da77ba0bf0ea553d3f041bc7947 merged as 13fe8b19d18647178abef1ef265fbb5a853fa710 into feature/play02b-probe-simulation-controls-20261129.
+- Adds distillery placement, single and repeat beer orders, and cancellation to the Noesis-free world interface using the existing workshop simulation.
+- All three Noesis-free Windows checks passed at the source head. The separate legacy build failed. The Windows Debug world target and brewing test compiled locally.
+- The isolated brewing regression passed twice with supplied construction inputs and grain. It verified construction, beer output and repeat cancellation. The fixture logged missing audio and an OpenAL buffer warning. Desktop interaction with the new controls remains unverified. No production saves accessed.
+- The goal is the complete Noesis-free game. Next verify the natural supply loop, including seed replenishment and drinking from brewed output, then continue the remaining completion gates in AGENTS.md. Existing year tests supply seeds and drinks.
+
+---
+
 # Knomira — workshop placement routing
 
 **CP-2026-12-22-26 · Kitchen and sawmill placement**
