@@ -1,3 +1,15 @@
+# Knomira — crop harvest yields
+
+**CP-2026-12-22-28 · Guaranteed harvest outputs**
+
+- PR #105 source c92e61f6d1630e977fd45f677773d3f0d81bf4cf merged as 462b106de4ea8ce8ab57b7ecec7f587e125c1db2 into feature/play02b-probe-simulation-controls-20261129.
+- Fixed harvest processing of zero-valued chance rows. These represent guaranteed outputs in the crop database. Positive values retain their chance rolls. No save format changes.
+- Windows Debug harvest regression passed with 32 grain, 32 straw and 46 seeds from 32 wheat harvest calls. The existing farm-to-bread test also passed after the fix. Both used isolated roots and local test tilesheets, with missing audio and OpenAL buffer warnings.
+- All three Noesis-free Windows checks passed at the source head. The separate legacy build failed. No production saves accessed.
+- The direct harvest test exercises the real yield function. A multi-season colony test with replenished seeds and brewed drinks still remains. Desktop acceptance of the crop loop also remains open.
+
+---
+
 # Knomira — full game completion
 
 **CP-2026-12-22-27 · Noesis-free brewing**
