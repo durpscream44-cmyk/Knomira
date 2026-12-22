@@ -650,6 +650,47 @@ public:
         if (status) status->SetInnerRML(cancelled ? "Kitchen repeat orders cancelled." : "No kitchen repeat orders.");
     }
 
+    void QueueBrewing(bool repeat = false) {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* workshop = game && selectedFarmTile_ ? game->wsm()->workshopAt(Position(selectedFarmTile_)) : nullptr;
+        auto* status = document_->GetElementById("distillery_status");
+        if (!workshop || workshop->type() != "Distillery" || !workshop->crafts().contains("Beer")) {
+            if (status) status->SetInnerRML("Inspect a distillery first.");
+            return;
+        }
+        if (repeat) {
+            for (const auto& job : workshop->jobList())
+                if (job.craftID == "Beer" && job.mode == CraftMode::Repeat) {
+                    if (status) status->SetInnerRML("Brewing already repeats.");
+                    return;
+                }
+        }
+        const auto materials = game->inv()->materialsForItem("Grain", 1);
+        if (materials.isEmpty()) { if (status) status->SetInnerRML("No grain available."); return; }
+        workshop->addJob("Beer", int(repeat ? CraftMode::Repeat : CraftMode::CraftNumber), 1, {materials.first()});
+        if (status) status->SetInnerRML(repeat ? "Repeat brewing queued." : "Beer order queued.");
+    }
+
+    void CancelBrewing() {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* workshop = game && selectedFarmTile_ ? game->wsm()->workshopAt(Position(selectedFarmTile_)) : nullptr;
+        auto* status = document_->GetElementById("distillery_status");
+        if (!workshop || workshop->type() != "Distillery") {
+            if (status) status->SetInnerRML("Inspect a distillery first.");
+            return;
+        }
+        bool cancelled = false;
+        for (const auto& job : workshop->jobList()) {
+            if (job.craftID == "Beer" && job.mode == CraftMode::Repeat) {
+                workshop->cancelJob(job.id);
+                cancelled = true;
+            }
+        }
+        if (status) status->SetInnerRML(cancelled ? "Brewing repeats cancelled." : "No brewing repeats.");
+    }
+
     void QueuePlanks() {
         if (!worldViewActive_ || !document_) return;
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
@@ -700,6 +741,7 @@ public:
         const bool workshop = Global::sel && Global::sel->action() == "BuildWorkshop";
         const bool sawmill = workshop && Global::sel->itemID() == "Sawmill";
         const bool kitchen = workshop && Global::sel->itemID() == "Kitchen";
+        const bool distillery = workshop && Global::sel->itemID() == "Distillery";
         if (auto* button = document_->GetElementById("toggle_mine_preview"))
             button->SetInnerRML(mining && !designationActive_ ? "Cancel mining preview" : "Preview mining");
         if (auto* button = document_->GetElementById("toggle_mine_designation"))
@@ -722,8 +764,11 @@ public:
             button->SetInnerRML(sawmill && designationActive_ ? "Cancel sawmill placement" : "Build sawmill");
         if (auto* button = document_->GetElementById("toggle_kitchen"))
             button->SetInnerRML(kitchen && designationActive_ ? "Cancel kitchen placement" : "Build kitchen");
+        if (auto* button = document_->GetElementById("toggle_distillery"))
+            button->SetInnerRML(distillery && designationActive_ ? "Cancel distillery placement" : "Build distillery");
         if (auto* status = document_->GetElementById("action_status"))
-            status->SetInnerRML(kitchen ? "Kitchen: click a clear area to place the construction job." :
+            status->SetInnerRML(distillery ? "Distillery: click a clear area to place the construction job." :
+                kitchen ? "Kitchen: click a clear area to place the construction job." :
                 sawmill ? "Sawmill: click a clear area to place the construction job." :
                 wall ? "Plank wall: click two corners on clear floor." :
                 pasture ? "Pasture: click two corners on walkable soil." :
@@ -946,6 +991,11 @@ public:
                         auto* game = Global::eventConnector->game();
                         auto* workshop = game ? game->wsm()->workshopAt(Position(tileId)) : nullptr;
                         status->SetInnerRML(workshop && workshop->type() == "Kitchen" ? "Kitchen selected." : "Inspect a kitchen to queue food.");
+                    }
+                    if (auto* status = document_->GetElementById("distillery_status")) {
+                        auto* game = Global::eventConnector->game();
+                        auto* workshop = game ? game->wsm()->workshopAt(Position(tileId)) : nullptr;
+                        status->SetInnerRML(workshop && workshop->type() == "Distillery" ? "Distillery selected." : "Inspect a distillery to queue drinks.");
                     }
                     if (auto* selection = document_->GetElementById("selection_status"))
                         selection->SetInnerRML("Selected: " + Position(tileId).toString().toStdString());
@@ -2749,6 +2799,14 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleWorkshop("Sawmill");
     } else if (id == "toggle_kitchen") {
         window_->ToggleWorkshop("Kitchen");
+    } else if (id == "toggle_distillery") {
+        window_->ToggleWorkshop("Distillery");
+    } else if (id == "brew_beer") {
+        window_->QueueBrewing();
+    } else if (id == "repeat_brewing") {
+        window_->QueueBrewing(true);
+    } else if (id == "cancel_brewing") {
+        window_->CancelBrewing();
     } else if (id == "mill_flour") {
         window_->QueueKitchenCraft("FlourKitchen", "Grain");
     } else if (id == "bake_bread") {

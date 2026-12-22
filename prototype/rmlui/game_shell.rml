@@ -258,6 +258,11 @@
     <button id="cancel_kitchen_repeats">Cancel kitchen repeats</button>
     <p>Queue repeat baking before milling to prioritize bread.</p>
     <p id="kitchen_status">Inspect a kitchen to queue food.</p>
+    <button id="toggle_distillery">Build distillery</button>
+    <button id="brew_beer">Brew one beer at selected distillery</button>
+    <button id="repeat_brewing">Repeat brewing at selected distillery</button>
+    <button id="cancel_brewing">Cancel brewing repeats</button>
+    <p id="distillery_status">Inspect a distillery to queue drinks.</p>
     <button id="cycle_pasture_animal">Change selected pasture animal</button>
     <p id="pasture_animal_status">Inspect a pasture tile to change its animal.</p>
     <p>Changing the animal type releases animals assigned to this pasture.</p>
