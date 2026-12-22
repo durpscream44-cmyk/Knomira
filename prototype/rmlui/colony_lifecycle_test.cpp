@@ -262,6 +262,8 @@ int main(int argc, char** argv)
         require(Global::sel->leftClick(farmTile, false, false) &&
                 game->fm()->countFarms() == farmsBefore + 1 && game->fm()->getFarmAtPos(farmTile),
                 "farm creation failed");
+        game->fm()->getFarmAtPos(farmTile)->setPlantType("Wheat");
+        require(game->fm()->getFarmAtPos(farmTile)->plantType() == "Wheat", "farm crop selection failed");
         Global::sel->clear();
 
         Global::sel->setAction("CreatePasture");
@@ -404,6 +406,7 @@ int main(int argc, char** argv)
         require(!game->jm()->getJob(floorJobID).isNull(), "pending floor construction lost on reload");
         require(game->spm()->getStockpileAtPos(stockpileTile), "stockpile tile lost on reload");
         require(game->fm()->getFarmAtPos(farmTile), "farm tile lost on reload");
+        require(game->fm()->getFarmAtPos(farmTile)->plantType() == "Wheat", "farm crop lost on reload");
         require(game->fm()->getPastureAtPos(pastureTile), "pasture tile lost on reload");
         require(game->rm()->getRoomAtPos(roomTile), "room tile lost on reload");
         require(game->mil()->squads().size() == 2 && game->mil()->squads()[0].id == secondSquad &&
