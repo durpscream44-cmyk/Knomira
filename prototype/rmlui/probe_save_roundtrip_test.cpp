@@ -2,6 +2,8 @@
 #include "shell_engine_probe.h"
 #include "save_catalog.h"
 #include "../../src/base/gamestate.h"
+#include "../../src/base/global.h"
+#include "../../src/game/newgamesettings.h"
 
 #include <QApplication>
 #include <QDir>
@@ -30,7 +32,15 @@ int main(int argc, char** argv) {
             // The probe destructor removes the temporary root on return.
             return 77;
         }
-        if (!probe.startNewGame(&error) || !probe.setPaused(false)) {
+        if (probe.startNewGame(&error, "../invalid", "234567", 1) ||
+            probe.startNewGame(&error, "Cedar Hollow", "invalid", 1) ||
+            probe.startNewGame(&error, "Cedar Hollow", "234567", 0) || probe.hasGame()) {
+            qCritical() << "Invalid colony setup was accepted";
+            return 14;
+        }
+        if (!probe.startNewGame(&error, "Cedar Hollow", "234567", 1) || !probe.setPaused(false) ||
+            !Global::newGameSettings || Global::newGameSettings->kingdomName() != "Cedar Hollow" ||
+            Global::newGameSettings->seed() != "234567" || Global::newGameSettings->numGnomes() != 1) {
             qCritical() << "Could not start disposable colony:" << error;
             return 3;
         }

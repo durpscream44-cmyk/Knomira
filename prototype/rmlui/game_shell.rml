@@ -19,7 +19,7 @@
     button:focus { background-color: #576f65; border-color: #fff1b0; }
     button:focus-visible { background-color: #576f65; border-color: #fff1b0; }
     button:active { background-color: #6e836d; }
-    #save_browser, #exit_confirm, #settings_panel, #binding_capture { display: none; }
+    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #embark_panel { display: none; }
     #exit_yes { border-color: #c88977; }
     #save_list { height: 265px; overflow-y: auto; margin-bottom: 12px;
                  background-color: #17252a; padding: 12px; }
@@ -148,6 +148,16 @@
       <button id="load_game">Browse Existing Saves</button>
       <button id="settings">Settings / Controls</button>
       <button id="quit">Exit</button>
+    </div>
+    <div id="embark_panel" class="panel">
+      <p class="eyebrow">NEW COLONY</p>
+      <h2>Colony setup</h2>
+      <p>Choose a name, world seed and starting population.</p>
+      <button id="embark_name">Colony name</button>
+      <button id="embark_seed">New world seed</button>
+      <button id="embark_settlers">Starting settlers</button>
+      <button id="embark_start">Start colony</button>
+      <button id="embark_back">Back to main menu</button>
     </div>
     <div id="save_browser" class="panel">
       <p class="eyebrow">ORIGINAL INGNOMIA SAVES</p>
