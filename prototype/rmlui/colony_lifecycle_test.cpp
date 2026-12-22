@@ -572,6 +572,36 @@ int main(int argc, char** argv)
             loop.exec();
         }
         require(game->inv()->itemCount("Plank", "any") > planksBefore, "completed plank order produced no plank");
+        farm->setActive(true);
+        require(game->inv()->createItem(supplyPos, "Seed", "Wheat"), "could not supply wheat seed");
+        const auto grainBefore = game->inv()->itemCount("Grain", "Wheat");
+        bool plantedWheat = false;
+        bool ripeWheat = false;
+        {
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop,
+                             [] { require(false, "wheat cycle timed out"); });
+            const auto start = GameState::tick;
+            QObject::connect(connector, &EventConnector::signalHeartbeat, &loop, [&](int) {
+                require(GameState::tick - start < 6000, "wheat cycle exceeded 6000 ticks");
+                auto it = game->w()->plants().find(farmTile.toInt());
+                if (it != game->w()->plants().end()) {
+                    plantedWheat = true;
+                    if (it.value().harvestable()) ripeWheat = true;
+                    else it.value().speedUpGrowth(1000000); // Accelerate growth in this test only.
+                }
+                if (ripeWheat && game->inv()->itemCount("Grain", "Wheat") > grainBefore) {
+                    connector->onSetPause(true);
+                    loop.quit();
+                }
+            });
+            connector->onSetPause(false);
+            timeout.start(90000);
+            loop.exec();
+        }
+        require(plantedWheat && ripeWheat, "wheat did not reach harvest through the farm cycle");
         connector->onSaveGame();
         require(QFileInfo::exists(root + "/save/LifecycleColony/2/world.dat") &&
                 saveHashes(slot) == hashes, "second save overwrote the original slot");
