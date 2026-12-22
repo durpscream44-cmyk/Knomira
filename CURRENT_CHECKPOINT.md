@@ -1,3 +1,15 @@
+# Knomira — world HUD navigation
+
+**CP-2026-12-22-05 · Keyboard and controller**
+
+- PR #78 merged at 3bed0e511a3f2778319a9cd39efa017002f45432. Its Noesis-free, Qt host and RmlUi Windows checks passed.
+- PR #79 adds personal rooms; Windows checks pending. Source c5d3ca45b3e84174674356a027284340b23899c2 passed local build and isolated lifecycle.
+- Source b7d69434762aa694d0e131303e555351077cf0ed adds world HUD Tab/Shift+Tab and configurable controller navigation. B cancels active designation or clears HUD selection.
+- Windows Debug build passed. Desktop keyboard verified resume, mining preview, stockpile, farm and room activation; simulation reached tick 439. Escape exited 0. Physical controller and mouse activation remain unconfirmed.
+- Local XML/source validation passed for 18 HUD IDs. CI for this candidate pending. No production saves accessed.
+
+---
+
 # Knomira — personal room designation
 
 **CP-2026-12-22-04 · Rooms**
