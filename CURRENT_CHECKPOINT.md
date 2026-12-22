@@ -1,3 +1,13 @@
+# Knomira — first farm jobs
+
+**CP-2026-12-22-13 · Farm initialization**
+
+- Source 2c773a3608f3673fb9c5f46cf43f94694868284c initializes newly designated farms to wheat. Inspect a farm to change its crop.
+- Windows Debug build and isolated lifecycle passed. The farm crop survives reload, the first till job is queued, and a second tick does not duplicate it. Full crop growth and harvest remain unverified.
+- PRs #83–#85 merged. PR #86 includes the fresh-process archive crash correction and awaits Windows CI. No production saves accessed.
+
+---
+
 # Knomira — fresh-process archive load correction
 
 **CP-2026-12-22-12 · Archive desktop retest**
