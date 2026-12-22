@@ -1,3 +1,13 @@
+# Knomira — pasture animal selection
+
+**CP-2026-12-22-15 · Pasture configuration**
+
+- Source eaafde3be597daab64a5b3a458e17905820a9d77 adds a Noesis-free HUD control to cycle eligible pasture animals on the inspected tile. The existing setter releases assigned animals when changing type, as the HUD warns.
+- Windows Debug build and isolated colony lifecycle passed with exit 0. The selected type survives save/reload. Desktop activation and live animal assignment remain unverified. Missing test audio warnings remain.
+- PRs #86–#88 are awaiting Noesis-free Windows checks and ordered integration. The legacy Noesis build fails its license assertion and remains outside scope. No production saves accessed.
+
+---
+
 # Knomira — plank wall placement
 
 **CP-2026-12-22-14 · Plank walls**
