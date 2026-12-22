@@ -1,3 +1,14 @@
+# Knomira — Noesis-free tree designation
+
+**CP-2026-12-22-01 · Tree designation**
+
+- PR #75 merged into `feature/play02b-probe-simulation-controls-20261129` at `c2619347e90f14d49c9c2d5bc19ac71f22cf8045`.
+- Source `b70fa4cb2658d8028e15573f0566a164962f9483` on `completion/tree-designation` adds tree felling to the Noesis-free HUD using the original selection and job path.
+- Windows Debug build and asset-backed lifecycle passed. The test verifies preview, two-click job creation, restored job completion and save preservation.
+- Desktop showed the first corner and one job added. Escape exited 0. No production saves used.
+- Windows PR checks pending. Next connect further core colony actions and the safe playable route.
+
+---
 # Knomira — selected tile highlight
 
 **CP-2026-12-21-06 · Yellow tile selection**
