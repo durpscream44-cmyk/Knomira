@@ -264,6 +264,31 @@ int main(int argc, char** argv)
                 "farm creation failed");
         Global::sel->clear();
 
+        Global::sel->setAction("CreatePasture");
+        Position pastureTile;
+        bool foundPastureTile = false;
+        const int pasturesBefore = game->fm()->countPastures();
+        for (int y = 1; y < 63 && !foundPastureTile; ++y) {
+            for (int x = 1; x < 63 && !foundPastureTile; ++x) {
+                Position candidate(x, y, home.z);
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second &&
+                    !game->fm()->getPastureAtPos(candidate)) {
+                    pastureTile = candidate;
+                    foundPastureTile = true;
+                }
+            }
+        }
+        require(foundPastureTile && game->fm()->countPastures() == pasturesBefore,
+                "pasture preview changed the world or no valid soil was found");
+        require(!Global::sel->leftClick(pastureTile, false, false), "pasture did not wait for second corner");
+        Global::sel->updateSelection(pastureTile, false, false);
+        require(Global::sel->leftClick(pastureTile, false, false) &&
+                game->fm()->countPastures() == pasturesBefore + 1 &&
+                game->fm()->getPastureAtPos(pastureTile), "pasture creation failed");
+        Global::sel->clear();
+
         Global::sel->setAction("CreateRoom");
         Position roomTile;
         bool foundRoomTile = false;
@@ -379,6 +404,7 @@ int main(int argc, char** argv)
         require(!game->jm()->getJob(floorJobID).isNull(), "pending floor construction lost on reload");
         require(game->spm()->getStockpileAtPos(stockpileTile), "stockpile tile lost on reload");
         require(game->fm()->getFarmAtPos(farmTile), "farm tile lost on reload");
+        require(game->fm()->getPastureAtPos(pastureTile), "pasture tile lost on reload");
         require(game->rm()->getRoomAtPos(roomTile), "room tile lost on reload");
         require(game->mil()->squads().size() == 2 && game->mil()->squads()[0].id == secondSquad &&
                 game->mil()->squads()[1].id == firstSquad, "squad identity/order lost on reload");

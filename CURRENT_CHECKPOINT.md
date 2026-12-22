@@ -1,3 +1,13 @@
+# Knomira — pasture designation
+
+**CP-2026-12-22-09 · Pastures**
+
+- Source d3ab440d5a257aeb18143a271edcadf944d48921 connects pasture creation to the Noesis-free HUD.
+- Windows Debug build and isolated colony lifecycle passed. Preview leaves the world unchanged, two-corner placement creates a pasture, and it survives save/reload.
+- PR #81 merged. PRs #82 and #83 await Windows CI. Desktop pasture activation and animal-care behavior remain unverified. No production saves accessed.
+
+---
+
 # Knomira — floor construction placement
 
 **CP-2026-12-22-08 · Plank floors**
