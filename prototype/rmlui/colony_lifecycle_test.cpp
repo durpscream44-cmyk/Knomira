@@ -8,6 +8,7 @@
 #include "../../src/base/io_data_root.h"
 #include "../../src/base/selection.h"
 #include "../../src/game/game.h"
+#include "../../src/game/stockpilemanager.h"
 #include "../../src/game/gamemanager.h"
 #include "../../src/game/gnomemanager.h"
 #include "../../src/game/gnome.h"
@@ -208,6 +209,34 @@ int main(int argc, char** argv)
         pausedWait.exec();
         require(GameState::tick == pausedTick, "pause did not stop simulation progression");
 
+        // Create a stockpile through the same selection path as the HUD.
+        Global::sel->setAction("CreateStockpile");
+        Position stockpileTile;
+        bool foundStockpileTile = false;
+        const int stockpilesBefore = game->spm()->allStockpiles().size();
+        const Position home = game->gm()->gnomes().first()->getPos();
+        for (int y = 1; y < 63 && !foundStockpileTile; ++y) {
+            for (int x = 1; x < 63 && !foundStockpileTile; ++x) {
+                Position candidate(x, y, home.z);
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second &&
+                    !game->w()->plants().contains(candidate.toInt()) &&
+                    !game->spm()->getStockpileAtPos(candidate)) {
+                    stockpileTile = candidate;
+                    foundStockpileTile = true;
+                }
+            }
+        }
+        require(foundStockpileTile && game->spm()->allStockpiles().size() == stockpilesBefore,
+                "stockpile preview changed the world or no valid floor was found");
+        require(!Global::sel->leftClick(stockpileTile, false, false), "stockpile did not wait for a second corner");
+        Global::sel->updateSelection(stockpileTile, false, false);
+        require(Global::sel->leftClick(stockpileTile, false, false) &&
+                game->spm()->allStockpiles().size() == stockpilesBefore + 1 &&
+                game->spm()->getStockpileAtPos(stockpileTile), "stockpile creation failed");
+        Global::sel->clear();
+
         QList<unsigned int> trees;
         const Position settler = game->gm()->gnomes().first()->getPos();
         for (auto it = game->w()->plants().begin(); it != game->w()->plants().end(); ++it)
@@ -263,6 +292,7 @@ int main(int argc, char** argv)
                 game->mil()->getSquadForGnome(settlerId)->id == firstSquad,
                 "squad assignment lost on reload");
         require(!game->jm()->getJob(orderID).isNull(), "pending terrain job lost on reload");
+        require(game->spm()->getStockpileAtPos(stockpileTile), "stockpile tile lost on reload");
         require(game->mil()->squads().size() == 2 && game->mil()->squads()[0].id == secondSquad &&
                 game->mil()->squads()[1].id == firstSquad, "squad identity/order lost on reload");
         require(saveHashes(slot) == hashes, "loading modified the saved files");

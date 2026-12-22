@@ -45,6 +45,8 @@
 #include "../../src/base/global.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/base/selection.h"
+#include "../../src/game/game.h"
+#include "../../src/game/stockpilemanager.h"
 #include <QImage>
 #endif
 #ifdef KNOMIRA_GAME_SHELL
@@ -465,17 +467,30 @@ public:
         RefreshDesignationMode();
     }
 
+    void ToggleStockpileDesignation() {
+        if (!worldViewActive_ || !Global::sel || !document_) return;
+        const bool turnOff = Global::sel->action() == "CreateStockpile" && designationActive_;
+        designationActive_ = !turnOff;
+        if (turnOff) Global::sel->clear();
+        else Global::sel->setAction("CreateStockpile");
+        RefreshDesignationMode();
+    }
+
     void RefreshDesignationMode() {
         const bool mining = Global::sel && Global::sel->action() == "Mine";
         const bool trees = Global::sel && Global::sel->action() == "FellTree";
+        const bool stockpile = Global::sel && Global::sel->action() == "CreateStockpile";
         if (auto* button = document_->GetElementById("toggle_mine_preview"))
             button->SetInnerRML(mining && !designationActive_ ? "Cancel mining preview" : "Preview mining");
         if (auto* button = document_->GetElementById("toggle_mine_designation"))
             button->SetInnerRML(mining && designationActive_ ? "Cancel mining designation" : "Designate mining");
         if (auto* button = document_->GetElementById("toggle_tree_designation"))
             button->SetInnerRML(trees && designationActive_ ? "Cancel tree felling" : "Designate tree felling");
+        if (auto* button = document_->GetElementById("toggle_stockpile_designation"))
+            button->SetInnerRML(stockpile && designationActive_ ? "Cancel stockpile" : "Create stockpile");
         if (auto* status = document_->GetElementById("action_status"))
-            status->SetInnerRML(trees ? "Tree felling: click two corners to queue jobs." : mining
+            status->SetInnerRML(stockpile ? "Stockpile: click two corners on walkable floor." :
+                trees ? "Tree felling: click two corners to queue jobs." : mining
                 ? (designationActive_ ? "Mining designation: click two corners to queue jobs."
                                       : "Mode: mining preview (map clicks never queue jobs)")
                 : "Mode: tile inspection");
@@ -1303,7 +1318,8 @@ protected:
             if (!worldPanning_) {
                 const bool miningPreview = Global::sel && Global::sel->action() == "Mine" && !designationActive_;
                 const bool order = Global::sel && designationActive_ &&
-                    (Global::sel->action() == "Mine" || Global::sel->action() == "FellTree");
+                    (Global::sel->action() == "Mine" || Global::sel->action() == "FellTree" ||
+                     Global::sel->action() == "CreateStockpile");
                 const QString orderAction = order ? Global::sel->action() : QString();
                 if (Global::sel && !Global::sel->hasAction() &&
                     qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1") {
@@ -1339,7 +1355,8 @@ protected:
                             (selection.isEmpty() || !selection.first().second)) {
                             if (status) status->SetInnerRML(orderAction == "Mine"
                                 ? "Cannot mine this tile. Select a mineable wall."
-                                : "Cannot fell this tile. Select a tree.");
+                                : orderAction == "FellTree" ? "Cannot fell this tile. Select a tree."
+                                : "Cannot create a stockpile here. Select walkable floor.");
                             return;
                         }
                         const int before = engineProbe_->jobCount();
@@ -1347,6 +1364,10 @@ protected:
                         if (!status) return;
                         if (Global::sel->hasFirstClick()) {
                             status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
+                        } else if (orderAction == "CreateStockpile") {
+                            auto* game = Global::eventConnector->game();
+                            const int count = game ? game->spm()->allStockpiles().size() : 0;
+                            status->SetInnerRML("Stockpile designation completed | Total stockpiles: " + std::to_string(count));
                         } else {
                             const int added = engineProbe_->jobCount() - before;
                             status->SetInnerRML(std::string(orderAction == "Mine" ? "Mining" : "Tree felling") +
@@ -1911,6 +1932,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "toggle_stockpile_designation",
                                "world_save_test", "world_reload_test",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
@@ -2113,6 +2135,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleMineDesignation();
     } else if (id == "toggle_tree_designation") {
         window_->ToggleTreeDesignation();
+    } else if (id == "toggle_stockpile_designation") {
+        window_->ToggleStockpileDesignation();
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
