@@ -1,3 +1,13 @@
+# Knomira — settler needs regression
+
+**CP-2026-12-22-24 · Hunger and thirst**
+
+- Source b846189142edf09e380fd3826202df6dbac6b2d4 verifies real settler need updates with supplied minute changes, including no decay without a minute change and disabled-decay settings.
+- Three isolated Windows Debug colony runs passed. The fixture lacks audio assets and logs the intentional corrupt-save rejection. No production saves accessed.
+- PR #97 merged as 47901c71ea08bb31f0e254ffe422c173fd0d36f0. Actual food/drink acquisition and long-session survival remain unverified.
+
+---
+
 # Knomira — seasonal wheat regression
 
 **CP-2026-12-22-23 · Plant growth and winter reset**
