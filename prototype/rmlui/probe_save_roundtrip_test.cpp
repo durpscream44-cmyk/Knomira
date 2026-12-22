@@ -7,6 +7,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QTemporaryDir>
 #include <QFileInfo>
 #include <QDebug>
 
@@ -86,6 +87,13 @@ int main(int argc, char** argv) {
             qCritical() << "Second disposable save failed:" << error;
             return 6;
         }
+        QTemporaryDir archiveFolder;
+        const QString archive = probe.exportSession(archiveFolder.path(), &error);
+        if (!archiveFolder.isValid() || archive.isEmpty() ||
+            !probe.importSession(archive, &error).isEmpty()) {
+            qCritical() << "Archive export or active-session guard failed:" << error;
+            return 15;
+        }
         const auto saves = findIngnomiaSavesInRoot(probe.saveRoot());
         if (saves.isEmpty() || !probe.endTestColony(&error) || probe.hasGame() ||
             probe.loadTestColonyFrom(QDir::tempPath(), &error) ||
@@ -93,6 +101,16 @@ int main(int argc, char** argv) {
             !probe.hasGame() || !probe.paused() || GameState::tick != tick) {
             qCritical() << "Return to menu and catalog load failed:" << error;
             return 13;
+        }
+        if (!probe.endTestColony(&error) || !probe.importSession(archiveFolder.path(), &error).isEmpty()) {
+            qCritical() << "Archive import validation failed:" << error;
+            return 16;
+        }
+        const QString imported = probe.importSession(archive, &error);
+        if (imported.isEmpty() || !probe.loadTestColonyFrom(imported, &error) || GameState::tick != tick ||
+            !probe.paused() || probe.jobCount() != jobs) {
+            qCritical() << "Exported archive did not restore the colony:" << error;
+            return 17;
         }
         qInfo() << "Disposable probe save/load roundtrip passed";
     }

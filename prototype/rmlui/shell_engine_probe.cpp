@@ -1,6 +1,7 @@
 // PLAY-01F: original engine bridge for an explicitly isolated desktop probe.
 // The target compiling this file MUST carry KNOMIRA_ISOLATED_TEST_DATA_ROOT.
 #include "shell_engine_probe.h"
+#include "session_archive.h"
 
 #include "../../src/base/config.h"
 #include "../../src/base/db.h"
@@ -336,6 +337,43 @@ bool KnomiraShellEngineProbe::saveTestColony(QString* error) {
 
 bool KnomiraShellEngineProbe::hasTestSave() const {
     return validProbeSlot(root_.get(), lastTestSave_);
+}
+
+QString KnomiraShellEngineProbe::exportSession(const QString& parent, QString* error) {
+    if (!hasTestSave() || !root_) {
+        fail(error, QStringLiteral("Save the colony before exporting."));
+        return {};
+    }
+    const QString root = QDir(root_->path()).canonicalPath();
+    const QString dest = QDir(parent).canonicalPath();
+    if (dest.isEmpty() || dest == root || dest.startsWith(root + QLatin1Char('/'))) {
+        fail(error, QStringLiteral("Choose a folder outside the disposable session."));
+        return {};
+    }
+    const QString result = Knomira::SessionArchive::exportSlot(lastTestSave_, dest);
+    if (result.isEmpty()) fail(error, QStringLiteral("Could not export the session archive."));
+    return result;
+}
+
+QString KnomiraShellEngineProbe::importSession(const QString& archive, QString* error) {
+    if (!root_ || !root_->isValid() || !manager_ || manager_->game() ||
+        manager_->thread() != QThread::currentThread() || !Knomira::SessionArchive::isArchive(archive)) {
+        fail(error, QStringLiteral("Choose a Knomira session archive from the main menu."));
+        return {};
+    }
+    const QString saves = saveRoot();
+    if (!QDir().mkpath(saves)) {
+        fail(error, QStringLiteral("Could not create the disposable save folder."));
+        return {};
+    }
+    QTemporaryDir imported(QDir(saves).filePath(QStringLiteral("Imported-XXXXXX")));
+    const QString slot = imported.filePath(QStringLiteral("1"));
+    if (!imported.isValid() || !Knomira::SessionArchive::importSlot(archive, slot) || !validProbeSlot(root_.get(), slot)) {
+        fail(error, QStringLiteral("Could not import the session archive."));
+        return {};
+    }
+    imported.setAutoRemove(false); // The enclosing disposable root owns the copy.
+    return QDir(slot).canonicalPath();
 }
 
 bool KnomiraShellEngineProbe::loadTestColony(QString* error) {
