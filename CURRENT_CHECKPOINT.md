@@ -1,3 +1,14 @@
+# Knomira — integrated playability checkpoint
+
+**CP-2026-12-22-22 · Noesis-free colony loop**
+
+- Integration head 5ee78006654c20321e489828fa1a954a62f3d9a3 includes PRs #92–#95. Physical sawmill construction and plank production passed three isolated Windows runs. The wheat till, plant and harvest regression also passed three runs with supplied seed and accelerated growth. PR #94 merged as d110d45ec556ad7d6263d546e3c95b38eb6add67.
+- PR #95 adds opt-in session snapshots and merged as 5ee78006654c20321e489828fa1a954a62f3d9a3. Windows archive roundtrip passed. A supervised disposable desktop run selected the folder and created two distinct archives five minutes apart while running. Escape closed the test process. Archives remain in the disposable test folder and are retained until manually removed.
+- No production saves were accessed. The Noesis-free, Qt host and RmlUi Windows checks passed on the reviewed heads. The separate legacy Noesis build remains outside the target.
+- The world probe is still experimental. Natural seasonal growth, multi-season survival, extended interactive save/load acceptance and a complete release playthrough remain open.
+
+---
+
 # Knomira — automatic session snapshots
 
 **CP-2026-12-22-21 · Opt-in snapshots**
