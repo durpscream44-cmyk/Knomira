@@ -237,6 +237,9 @@ int main(int argc, char** argv) {
                 flour > 1 && bread > int(initialBread) && finalBread > 0 &&
                 initialBread + bread > finalBread, "Yearly production or consumption failed");
         qInfo() << "Bread inventory" << initialBread << "->" << finalBread;
+        for (const auto& job : kitchen->jobList())
+            if (job.mode == CraftMode::Repeat) kitchen->cancelJob(job.id);
+        require(kitchen->jobList().isEmpty(), "Repeat orders were not cancelled");
         connector->onEndGame();
         Global::cfg = nullptr;
         qunsetenv("KNOMIRA_TEST_DATA_ROOT");
