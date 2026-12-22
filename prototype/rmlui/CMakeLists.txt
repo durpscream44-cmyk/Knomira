@@ -468,4 +468,7 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_test(NAME knomira_colony_lifecycle_test COMMAND knomira_colony_lifecycle_test)
     set_tests_properties(knomira_colony_lifecycle_test PROPERTIES
         TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    add_test(NAME knomira_seasonal_survival_test COMMAND knomira_seasonal_survival_test)
+    set_tests_properties(knomira_seasonal_survival_test PROPERTIES
+        TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS "long;requires-authorized-tilesheets")
 endif()
