@@ -1197,6 +1197,18 @@ protected:
                 float(std::lround(event->position().x() * scale)),
                 float(std::lround(event->position().y() * scale))};
             if (!IsWorldHudPointer(pointer)) {
+                if (event->button() == Qt::RightButton && miningDesignation_ && Global::sel) {
+                    UpdateProbeMouse(event->position(), event->modifiers());
+                    QMetaObject::invokeMethod(this, [this] {
+                        if (!worldViewActive_ || !Global::sel || !Global::eventConnector) return;
+                        Global::eventConnector->aggregatorSelection()->onRightClick();
+                        if (!Global::sel->hasAction()) miningDesignation_ = false;
+                        RefreshMineMode();
+                    }, Qt::QueuedConnection);
+                    event->accept();
+                    requestUpdate();
+                    return;
+                }
                 worldPointerPressed_ = event->button() == Qt::LeftButton;
                 worldPanning_ = false;
                 worldPressPosition_ = event->position();
@@ -1275,18 +1287,35 @@ protected:
                                 std::to_string(jobsBefore) + " -> " + std::to_string(jobsAfter));
                     }
                 }
-                if (miningOrder || (Global::sel && !Global::sel->hasAction()))
+                if (!miningOrder && (Global::sel && !Global::sel->hasAction()))
                     QMetaObject::invokeMethod(Global::eventConnector->aggregatorSelection(), "onLeftClick",
                         Qt::QueuedConnection,
                         Q_ARG(bool, bool(event->modifiers() & Qt::ShiftModifier)),
                         Q_ARG(bool, bool(event->modifiers() & Qt::ControlModifier)));
                 if (miningOrder) {
-                    // The queued mouse position and click must be processed before reporting the result.
-                    QMetaObject::invokeMethod(this, [this] {
-                        if (!worldViewActive_ || !engineProbe_ || !document_) return;
-                        const int jobs = engineProbe_->jobCount();
-                        if (auto* status = document_->GetElementById("action_status"))
-                            status->SetInnerRML("Mining designation | Total jobs: " + std::to_string(jobs));
+                    // Process the queued mouse position before validating the anchor.
+                    const bool shift = bool(event->modifiers() & Qt::ShiftModifier);
+                    const bool ctrl = bool(event->modifiers() & Qt::ControlModifier);
+                    QMetaObject::invokeMethod(this, [this, shift, ctrl] {
+                        if (!worldViewActive_ || !engineProbe_ || !document_ || !Global::sel ||
+                            !Global::eventConnector || !miningDesignation_ || Global::sel->action() != "Mine") return;
+                        auto* status = document_->GetElementById("action_status");
+                        const auto& selection = Global::sel->getSelection();
+                        if (!Global::sel->hasFirstClick() &&
+                            (selection.isEmpty() || !selection.first().second)) {
+                            if (status) status->SetInnerRML("Cannot mine this tile. Select a mineable wall.");
+                            return;
+                        }
+                        const int before = engineProbe_->jobCount();
+                        Global::eventConnector->aggregatorSelection()->onLeftClick(shift, ctrl);
+                        if (!status) return;
+                        if (Global::sel->hasFirstClick()) {
+                            status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
+                        } else {
+                            const int added = engineProbe_->jobCount() - before;
+                            status->SetInnerRML("Mining designation | Jobs added: " + std::to_string(added) +
+                                " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
+                        }
                     }, Qt::QueuedConnection);
                 }
             }

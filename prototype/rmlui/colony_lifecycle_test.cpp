@@ -283,6 +283,12 @@ int main(int argc, char** argv)
         }
         require(foundMineTile && game->jm()->allJobs().size() == jobsBeforePreview,
                 "mining preview changed jobs or no valid tile was found");
+        require(!Global::sel->hasFirstClick() && !Global::sel->leftClick(mineTile, false, false) &&
+                Global::sel->hasFirstClick(), "mining did not retain its first corner");
+        Global::sel->rightClick(mineTile);
+        require(!Global::sel->hasFirstClick() && Global::sel->action() == "Mine" &&
+                game->jm()->allJobs().size() == jobsBeforePreview,
+                "canceling the first corner changed jobs or ended the mining mode");
         require(!Global::sel->leftClick(mineTile, false, false),
                 "mining designation did not wait for the second corner");
         Global::sel->updateSelection(mineTile, false, false);
