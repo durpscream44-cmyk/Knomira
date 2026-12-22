@@ -70,3 +70,8 @@ add_executable(knomira_food_year_test food_year_test.cpp)
 target_link_libraries(knomira_food_year_test PRIVATE knomira_lifecycle_engine)
 set_target_properties(knomira_food_year_test PROPERTIES CXX_STANDARD 23)
 add_dependencies(knomira_food_year_test knomira_engine_lifecycle_test)
+
+add_executable(knomira_brewing_test brewing_test.cpp)
+target_link_libraries(knomira_brewing_test PRIVATE knomira_lifecycle_engine)
+set_target_properties(knomira_brewing_test PROPERTIES CXX_STANDARD 23)
+add_dependencies(knomira_brewing_test knomira_engine_lifecycle_test)
