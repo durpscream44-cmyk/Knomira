@@ -1,3 +1,13 @@
+# Knomira — seasonal wheat regression
+
+**CP-2026-12-22-23 · Plant growth and winter reset**
+
+- Source 75af45af39556acd06b726110d33922f9a221d09 tests the real wheat plant tick at database growth rates with supplied daylight and season inputs. It verifies no growth in darkness, growth in daylight, winter reset and freeze, and spring harvest readiness.
+- Windows Debug colony lifecycle built and passed three disposable runs with exit 0. Test logs include missing audio assets in the test fixture and the deliberately invalid save-load case. No production saves accessed.
+- This plant-level test supplies clock inputs. Full multi-season colony survival and extended interactive save/load remain open. The base integration checkpoint is ffab3400300a0ae2fdd306b1f65db906d8e7f816.
+
+---
+
 # Knomira — integrated playability checkpoint
 
 **CP-2026-12-22-22 · Noesis-free colony loop**
