@@ -143,6 +143,8 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         input_bindings.h
     )
     target_link_libraries(knomira_input_bindings_test PRIVATE Qt6::Core Qt6::Gui)
+    add_executable(knomira_world_probe_actions_test world_probe_actions_test.cpp)
+    target_link_libraries(knomira_world_probe_actions_test PRIVATE Qt6::Core)
 
     # UI geometry regression test: uses the real RmlUi layout engine and
     # a no-op renderer, so it runs in CI without a window or OpenGL context.
@@ -448,7 +450,7 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     set_tests_properties(knomira_world_renderer_link_smoke_test PROPERTIES
         TIMEOUT 60)
     foreach(smoke_target IN ITEMS
-        knomira_save_catalog_test knomira_input_bindings_test
+        knomira_save_catalog_test knomira_input_bindings_test knomira_world_probe_actions_test
         knomira_engine_config_bootstrap_test knomira_engine_services_bootstrap_test
         knomira_newgame_settings_bootstrap_test knomira_io_data_root_test
         knomira_io_data_root_production_test knomira_engine_lifecycle_test)

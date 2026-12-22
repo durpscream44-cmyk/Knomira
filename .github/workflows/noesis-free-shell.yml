@@ -102,7 +102,7 @@ jobs:
       - name: Build Noesis-free shell
         shell: pwsh
         run: |
-          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_input_bindings_test knomira_rmlui_layout_test --parallel 4
+          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_input_bindings_test knomira_rmlui_layout_test knomira_world_probe_actions_test --parallel 4
 
       - name: Test save discovery without Noesis
         shell: pwsh
@@ -115,6 +115,12 @@ jobs:
         run: |
           & "build/rmlui-prototype/Debug/knomira_input_bindings_test.exe"
           if ($LASTEXITCODE -ne 0) { throw "Controls profile test failed." }
+
+      - name: Test world probe designation routing
+        shell: pwsh
+        run: |
+          & "build/rmlui-prototype/Debug/knomira_world_probe_actions_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "World designation routing test failed." }
 
       # This checks the next migration boundary, without blocking working
       # shell artifacts when other engine headers still need refactoring.

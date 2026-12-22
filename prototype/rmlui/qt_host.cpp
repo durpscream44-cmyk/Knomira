@@ -55,6 +55,7 @@
 #include "../../src/game/pasture.h"
 #include "pasture_choices.h"
 #include "auto_snapshot_schedule.h"
+#include "world_probe_actions.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/workshop.h"
@@ -1805,10 +1806,7 @@ protected:
             if (!worldPanning_) {
                 const bool miningPreview = Global::sel && Global::sel->action() == "Mine" && !designationActive_;
                 const bool order = Global::sel && designationActive_ &&
-                    (Global::sel->action() == "Mine" || Global::sel->action() == "FellTree" ||
-                     Global::sel->action() == "CreateStockpile" || Global::sel->action() == "CreateFarm" ||
-                     Global::sel->action() == "CreateRoom" || Global::sel->action() == "BuildFloor" ||
-                     Global::sel->action() == "CreatePasture" || Global::sel->action() == "BuildWall");
+                    isWorldProbeDesignation(Global::sel->action());
                 const QString orderAction = order ? Global::sel->action() : QString();
                 if (Global::sel && !Global::sel->hasAction() &&
                     qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1") {
@@ -1850,6 +1848,7 @@ protected:
                                 : orderAction == "BuildFloor" ? "Cannot build here. Select a clear floor location."
                                 : orderAction == "BuildWall" ? "Cannot build a wall here. Select clear floor."
                                 : orderAction == "CreatePasture" ? "Cannot create a pasture here. Select walkable soil."
+                                : orderAction == "BuildWorkshop" ? "Cannot build a workshop here. Select clear floor."
                                 : "Cannot create a stockpile here. Select walkable floor.");
                             return;
                         }
@@ -1875,26 +1874,23 @@ protected:
                         if (Global::sel->hasFirstClick()) {
                             status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
                         } else if (orderAction == "CreateRoom") {
-                            auto* game = Global::eventConnector->game();
                             const int count = game ? game->rm()->allRooms().size() : 0;
                             status->SetInnerRML("Room designation completed | Total rooms: " + std::to_string(count));
                         } else if (orderAction == "CreatePasture") {
-                            auto* game = Global::eventConnector->game();
                             const int count = game ? game->fm()->countPastures() : 0;
                             status->SetInnerRML("Pasture designation completed | Total pastures: " + std::to_string(count));
                         } else if (orderAction == "CreateFarm") {
-                            auto* game = Global::eventConnector->game();
                             const int count = game ? game->fm()->countFarms() : 0;
                             status->SetInnerRML("Farm designation completed | Default crop: Wheat | Total farms: " + std::to_string(count));
                         } else if (orderAction == "CreateStockpile") {
-                            auto* game = Global::eventConnector->game();
                             const int count = game ? game->spm()->allStockpiles().size() : 0;
                             status->SetInnerRML("Stockpile designation completed | Total stockpiles: " + std::to_string(count));
                         } else {
                             const int added = engineProbe_->jobCount() - before;
                             status->SetInnerRML(std::string(orderAction == "Mine" ? "Mining" :
                                 orderAction == "BuildFloor" ? "Plank floor" :
-                                orderAction == "BuildWall" ? "Plank wall" : "Tree felling") +
+                                orderAction == "BuildWall" ? "Plank wall" :
+                                orderAction == "BuildWorkshop" ? "Workshop" : "Tree felling") +
                                 " designation | Jobs added: " + std::to_string(added) +
                                 " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
                         }

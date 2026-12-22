@@ -1,3 +1,15 @@
+# Knomira — workshop placement routing
+
+**CP-2026-12-22-26 · Kitchen and sawmill placement**
+
+- Reconciled with integration 17ea4f5, including PRs #101 and #102. Windows Debug world probe, routing test and the reconciled food production test passed.
+- Integration advanced to 5a63f0fd4e75771d7c739f7d9f7b2191c62bedcd. PR #99 merged as 89e1f9d4a2bd9853e1617ddd21e5edc3b4738500 with an accelerated calendar survival test using supplied food and drink. PR #100 added kitchen controls and a farm-to-bread regression.
+- Source f6eb70528cbf21294062f7503ead30a7cd2152de routes BuildWorkshop through the world mouse-release handler. Previously the HUD entered placement mode without forwarding clicks. A disposable Windows desktop run showed a kitchen designation with one job added after the fix. The test window closed with Escape.
+- Windows Debug world probe and routing test passed. The #100 food production regression passed three local runs. The fixture logged an empty-expression error and missing audio; the production test exited 0. No production saves accessed.
+- Desktop completion of kitchen construction and actual flour/bread order clicks remain unverified. Automated tests supply seed and construction materials and accelerate the clock. Extended natural survival remains open.
+
+---
+
 # Knomira — year of recurring food production
 
 **CP-2026-12-22-24 · Seasonal food loop and active-job reloads**
