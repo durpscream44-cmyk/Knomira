@@ -10,6 +10,7 @@
 #include "../../src/game/game.h"
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/game/farmingmanager.h"
+#include "../../src/game/roommanager.h"
 #include "../../src/game/gamemanager.h"
 #include "../../src/game/gnomemanager.h"
 #include "../../src/game/gnome.h"
@@ -263,6 +264,32 @@ int main(int argc, char** argv)
                 "farm creation failed");
         Global::sel->clear();
 
+        Global::sel->setAction("CreateRoom");
+        Position roomTile;
+        bool foundRoomTile = false;
+        const int roomsBefore = game->rm()->allRooms().size();
+        for (int y = 1; y < 63 && !foundRoomTile; ++y) {
+            for (int x = 1; x < 63 && !foundRoomTile; ++x) {
+                Position candidate(x, y, home.z);
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second &&
+                    !game->spm()->getStockpileAtPos(candidate) && !game->fm()->getFarmAtPos(candidate) &&
+                    !game->rm()->getRoomAtPos(candidate)) {
+                    roomTile = candidate;
+                    foundRoomTile = true;
+                }
+            }
+        }
+        require(foundRoomTile && game->rm()->allRooms().size() == roomsBefore,
+                "room preview changed the world or no clear floor was found");
+        require(!Global::sel->leftClick(roomTile, false, false), "room did not wait for a second corner");
+        Global::sel->updateSelection(roomTile, false, false);
+        require(Global::sel->leftClick(roomTile, false, false) &&
+                game->rm()->allRooms().size() == roomsBefore + 1 && game->rm()->getRoomAtPos(roomTile),
+                "room creation failed");
+        Global::sel->clear();
+
         QList<unsigned int> trees;
         const Position settler = game->gm()->gnomes().first()->getPos();
         for (auto it = game->w()->plants().begin(); it != game->w()->plants().end(); ++it)
@@ -320,6 +347,7 @@ int main(int argc, char** argv)
         require(!game->jm()->getJob(orderID).isNull(), "pending terrain job lost on reload");
         require(game->spm()->getStockpileAtPos(stockpileTile), "stockpile tile lost on reload");
         require(game->fm()->getFarmAtPos(farmTile), "farm tile lost on reload");
+        require(game->rm()->getRoomAtPos(roomTile), "room tile lost on reload");
         require(game->mil()->squads().size() == 2 && game->mil()->squads()[0].id == secondSquad &&
                 game->mil()->squads()[1].id == firstSquad, "squad identity/order lost on reload");
         require(saveHashes(slot) == hashes, "loading modified the saved files");
