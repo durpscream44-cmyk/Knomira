@@ -1,6 +1,7 @@
 // Test-only roundtrip through the same disposable bridge used by the world HUD.
 #include "shell_engine_probe.h"
 #include "save_catalog.h"
+#include "auto_snapshot_schedule.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/base/global.h"
 #include "../../src/game/newgamesettings.h"
@@ -15,6 +16,15 @@
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
+    AutoSnapshotSchedule schedule;
+    if (schedule.due(0)) return 20;
+    schedule.enable("test-folder", 100);
+    if (!schedule.due(100) || schedule.folder() != "test-folder") return 21;
+    schedule.scheduleNext(100);
+    if (schedule.due(100 + AutoSnapshotSchedule::IntervalMs - 1) ||
+        !schedule.due(100 + AutoSnapshotSchedule::IntervalMs)) return 22;
+    schedule.disable();
+    if (schedule.due(1000000)) return 23;
     if (app.arguments().size() == 5 && app.arguments()[1] == "--load-archive") {
         KnomiraShellEngineProbe fresh;
         QString error;
@@ -107,6 +117,15 @@ int main(int argc, char** argv) {
             qCritical() << "Archive export or active-session guard failed:" << error;
             return 15;
         }
+        schedule.enable(archiveFolder.path(), 0);
+        schedule.scheduleNext(0);
+        if (!schedule.due(AutoSnapshotSchedule::IntervalMs)) return 24;
+        const QString nextArchive = probe.exportSession(schedule.folder(), &error);
+        if (nextArchive.isEmpty() || nextArchive == archive || !QFileInfo::exists(archive + "/world.dat")) {
+            qCritical() << "Repeated snapshot overwrote or failed to create an archive:" << error;
+            return 25;
+        }
+        schedule.disable();
         QProcess freshProcess;
         freshProcess.start(QCoreApplication::applicationFilePath(),
             {"--load-archive", archive, QString::number(tick), QString::number(jobs)});

@@ -1,3 +1,13 @@
+# Knomira — automatic session snapshots
+
+**CP-2026-12-22-21 · Opt-in snapshots**
+
+- Source 4fa9bacbe72037ea93801ed51b9bec2ab1a5cf30 adds an opt-in five-minute archive schedule to the Noesis-free world probe. The player chooses a destination each session. Each snapshot creates a new archive, and failures stop the schedule. Archives are retained until the player removes them.
+- Windows Debug and isolated save/archive roundtrip passed, including schedule boundaries, unique repeated exports and fresh-process import. The desktop timer and folder dialog remain unverified.
+- No production saves accessed. PR #94 contains the wheat-cycle regression and awaits ordered integration after #93.
+
+---
+
 # Knomira — wheat cycle acceptance
 
 **CP-2026-12-22-20 · Planting to grain**

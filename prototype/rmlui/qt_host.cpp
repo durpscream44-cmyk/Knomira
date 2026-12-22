@@ -54,6 +54,7 @@
 #include "../../src/game/farm.h"
 #include "../../src/game/pasture.h"
 #include "pasture_choices.h"
+#include "auto_snapshot_schedule.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/workshop.h"
@@ -237,13 +238,13 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 28> WorldButtonIds{
+constexpr std::array<const char*, 29> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
-    "squad_next", "squad_remove", "world_save_menu", "world_export", "exit_world_probe"};
+    "squad_next", "squad_remove", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
     "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
 constexpr std::array<const char*, 4> EmbarkNames{
@@ -328,6 +329,9 @@ public:
         pollClock_.start();
         QObject::connect(&timer_, &QTimer::timeout, this, [this] {
             PollGamepad();
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            MaybeAutoSnapshot();
+#endif
             if (isExposed()) requestUpdate();
         });
         timer_.setInterval(16); // UI demonstration only; NOT simulation ticks.
@@ -336,6 +340,7 @@ public:
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void ReleaseWorldRenderer() {
+        autoSnapshots_.disable();
         designationActive_ = false;
         selectedFarmTile_ = 0;
         frameChecked_ = false;
@@ -929,6 +934,7 @@ public:
             }
         }
         worldViewActive_ = true;
+        RefreshAutoSnapshotButton();
         showingEmbark_ = false;
         RefreshSquadStatus();
         RefreshSimulationStatus();
@@ -1006,6 +1012,53 @@ public:
             }
             BackToMenu();
             SetStatus("Colony saved in this disposable session. Open Browse disposable test saves to load it.");
+        }, Qt::QueuedConnection);
+    }
+
+    void RefreshAutoSnapshotButton() {
+        if (document_)
+            if (auto* button = document_->GetElementById("auto_snapshots"))
+                button->SetInnerRML(autoSnapshots_.enabled() ? "Disable automatic snapshots" : "Enable automatic snapshots");
+    }
+
+    void ToggleAutoSnapshots() {
+        if (!worldViewActive_ || !engineProbe_ || worldIoPending_) return;
+        if (autoSnapshots_.enabled()) {
+            autoSnapshots_.disable();
+            RefreshAutoSnapshotButton();
+            SetProbeIoStatus(QStringLiteral("Automatic snapshots disabled."));
+            return;
+        }
+        worldIoPending_ = true;
+        const bool wasPaused = engineProbe_->paused();
+        engineProbe_->setPaused(true);
+        const QString folder = QFileDialog::getExistingDirectory(nullptr, QStringLiteral("Choose folder for automatic snapshots every five minutes"));
+        if (!folder.isEmpty()) {
+            autoSnapshots_.enable(folder, pollClock_.elapsed());
+            RefreshAutoSnapshotButton();
+            SetProbeIoStatus(QStringLiteral("Automatic snapshots enabled. A new archive is created every five minutes while running."));
+        }
+        engineProbe_->setPaused(wasPaused);
+        worldIoPending_ = false;
+        RefreshSimulationStatus();
+    }
+
+    void MaybeAutoSnapshot() {
+        if (!worldViewActive_ || !engineProbe_ || worldIoPending_ || engineProbe_->paused() ||
+            !autoSnapshots_.due(pollClock_.elapsed())) return;
+        autoSnapshots_.scheduleNext(pollClock_.elapsed());
+        worldIoPending_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            if (!worldViewActive_ || !engineProbe_ || !autoSnapshots_.enabled()) { worldIoPending_ = false; return; }
+            QString error;
+            const bool saved = engineProbe_->saveTestColony(&error);
+            const QString archive = saved ? engineProbe_->exportSession(autoSnapshots_.folder(), &error) : QString();
+            if (archive.isEmpty()) {
+                autoSnapshots_.disable();
+                RefreshAutoSnapshotButton();
+                SetProbeIoStatus(QStringLiteral("Automatic snapshots stopped. %1").arg(error));
+            } else SetProbeIoStatus(QStringLiteral("Automatic snapshot: %1").arg(QFileInfo(archive).fileName()));
+            worldIoPending_ = false;
         }, Qt::QueuedConnection);
     }
 
@@ -2398,6 +2451,7 @@ private:
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import",
+                               "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
@@ -2550,6 +2604,7 @@ private:
     bool startPending_ = false;
     bool worldHudConnected_ = false;
     bool worldIoPending_ = false;
+    AutoSnapshotSchedule autoSnapshots_;
     bool worldPointerPressed_ = false;
     bool worldPanning_ = false;
     bool hasWorldPointerPosition_ = false;
@@ -2641,6 +2696,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleFarmHarvest();
     } else if (id == "toggle_sawmill") {
         window_->ToggleSawmill();
+    } else if (id == "auto_snapshots") {
+        window_->ToggleAutoSnapshots();
     } else if (id == "queue_planks") {
         window_->QueuePlanks();
     } else if (id == "cycle_pasture_animal") {
