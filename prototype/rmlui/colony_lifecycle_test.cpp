@@ -479,6 +479,10 @@ int main(int argc, char** argv)
         completeTreeOrder(manager, orderID, tree);
         require(game->inv()->itemCount("RawWood", "any") > woodBefore,
                 "completed tree order produced no usable wood");
+        // Isolate construction from unrelated pending test orders and farm jobs.
+        game->fm()->getFarmAtPos(farmTile)->setActive(false);
+        const auto pendingJobs = game->jm()->allJobs().keys();
+        for (const auto id : pendingJobs) game->jm()->deleteJob(id);
         Global::sel->setAction("BuildWorkshop");
         Global::sel->setItemID("Sawmill");
         QList<QString> workshopMaterials;
@@ -488,24 +492,57 @@ int main(int argc, char** argv)
         Global::sel->setMaterials(workshopMaterials);
         Position sawmillTile;
         bool foundSawmillTile = false;
-        for (int y = 2; y < 62 && !foundSawmillTile; ++y) {
-            for (int x = 2; x < 62 && !foundSawmillTile; ++x) {
+        const Position workerPos = game->gm()->gnomes().first()->getPos();
+        int bestDistance = 1000000;
+        for (int y = 2; y < 62; ++y) {
+            for (int x = 2; x < 62; ++x) {
                 Position candidate(x, y, home.z);
+                const int distance = candidate.distSquare(workerPos);
+                if (distance >= bestDistance) continue;
                 Global::sel->updateSelection(candidate, false, false);
                 const auto& selection = Global::sel->getSelection();
                 if (!selection.isEmpty() && selection.first().second && game->jm()->getJobAtPos(candidate).isNull()) {
                     sawmillTile = candidate;
                     foundSawmillTile = true;
+                    bestDistance = distance;
                 }
             }
         }
         require(foundSawmillTile, "no valid sawmill location");
+        Global::sel->updateSelection(sawmillTile, false, false);
         require(Global::sel->leftClick(sawmillTile, false, false) &&
                 !game->jm()->getJobAtPos(sawmillTile).isNull(), "sawmill construction job not queued");
         Global::sel->clear();
-        game->jm()->deleteJobAt(sawmillTile);
-        // Exercise the existing workshop queue independently of construction materials.
-        auto* sawmill = game->wsm()->addWorkshop("Sawmill", sawmillTile, 0);
+        const auto buildOrder = game->jm()->getJobAtPos(sawmillTile)->id();
+        const auto inputs = game->jm()->getJobAtPos(sawmillTile)->requiredItems();
+        require(!inputs.isEmpty(), "sawmill construction has no inputs");
+        const Position supplyPos = game->gm()->gnomes().first()->getPos();
+        for (const auto& input : inputs) {
+            const auto types = DB::select("AllowedMaterialTypes", "Items", input.itemSID).toString().split('|');
+            const QString material = types.contains("Wood") ? "Pine" : "Iron";
+            for (int i = 0; i < input.count; ++i)
+                require(game->inv()->createItem(supplyPos, input.itemSID, material), "could not supply construction input");
+        }
+        {
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop,
+                             [] { require(false, "sawmill construction timed out"); });
+            const auto start = GameState::tick;
+            QObject::connect(connector, &EventConnector::signalHeartbeat, &loop, [&](int) {
+                require(GameState::tick - start < 2000, "sawmill construction exceeded 2000 ticks");
+                if (!game->jm()->allJobs().contains(buildOrder)) {
+                    connector->onSetPause(true);
+                    loop.quit();
+                }
+            });
+            connector->onSetGameSpeed(GameSpeed::Fast);
+            connector->onSetPause(false);
+            timeout.start(60000);
+            loop.exec();
+        }
+        auto* sawmill = game->wsm()->workshopAt(sawmillTile);
         const auto woodMaterials = game->inv()->materialsForItem("RawWood", 1);
         require(sawmill && !woodMaterials.isEmpty(), "sawmill or raw wood unavailable");
         sawmill->addJob("Plank", int(CraftMode::CraftNumber), 1, {woodMaterials.first()});

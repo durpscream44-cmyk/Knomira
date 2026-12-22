@@ -1,3 +1,13 @@
+# Knomira — physical sawmill acceptance
+
+**CP-2026-12-22-19 · Construction to production**
+
+- Regression 0fad0bfcff1578713775cfa3069d50d1e8c41460 supplies construction inputs in the isolated colony, waits for the real sawmill build job, then completes a plank order through simulation ticks.
+- Initial construction test timed out on a repeat while other jobs were pending. Regression 7bde1426e70669b57c8b93d71d2865974b1c4a57 isolates the worker from unrelated orders and selects a nearby site. Three consecutive Windows lifecycle runs passed with exit 0. Test inputs are created explicitly. Desktop construction and a long-session run remain unverified.
+- Parent PR #92 contains the sawmill HUD. Its Windows checks are pending. No production saves accessed.
+
+---
+
 # Knomira — sawmill and plank orders
 
 **CP-2026-12-22-18 · Woodworking**
