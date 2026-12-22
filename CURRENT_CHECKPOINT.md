@@ -1,3 +1,14 @@
+# Knomira — floor construction placement
+
+**CP-2026-12-22-08 · Plank floors**
+
+- PR #81 merged at 5ac9a9e7c560c79024891f8fc3b28b20a9a02f0c. PR #82 colony setup is awaiting Noesis-free Windows CI.
+- Source 729eeca092b50207dc581388034da893d2e8f63b connects pine plank floors to the existing construction placement and job system. PageUp to the empty level above ground before selecting two corners.
+- Windows Debug build and isolated lifecycle passed. The test checks preview is inert, exactly one construction job is queued, and the job survives save/reload. The initial ground-level test failed because floors require an empty level; testing at the level above passed.
+- Missing test audio warnings are expected. Desktop activation of the floor control remains unverified. No production saves accessed. Windows PR checks pending.
+
+---
+
 # Knomira — colony setup
 
 **CP-2026-12-22-07 · New colony setup**
