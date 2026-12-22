@@ -251,6 +251,7 @@
     <p id="pasture_animal_status">Inspect a pasture tile to change its animal.</p>
     <p>Changing the animal type releases animals assigned to this pasture.</p>
     <button id="cycle_farm_crop">Change selected farm crop</button>
+    <button id="toggle_farm_harvest">Toggle selected farm harvest</button>
     <p id="farm_crop_status">Inspect a farm tile to change its crop.</p>
     <div>
       <button class="sim_control" id="world_save_test">Save test</button>

@@ -458,6 +458,20 @@ int main(int argc, char** argv)
                 !game->jm()->getJobAtPos(farmTile).isNull(), "farm did not queue its first tilling job");
         game->fm()->getFarmAtPos(farmTile)->onTick(GameState::tick);
         require(game->jm()->allJobs().size() == farmJobsBefore + 1, "farm duplicated its tilling job");
+        game->jm()->deleteJobAt(farmTile);
+        game->w()->addPlant(Plant(farmTile, "Wheat", true, game));
+        require(game->w()->plants()[farmTile.toInt()].harvestable(), "test wheat is not harvestable");
+        auto* farm = game->fm()->getFarmAtPos(farmTile);
+        farm->setHarvest(false);
+        const auto harvestJobsBefore = game->jm()->allJobs().size();
+        farm->onTick(GameState::tick);
+        require(game->jm()->allJobs().size() == harvestJobsBefore && game->jm()->getJobAtPos(farmTile).isNull(),
+                "disabled farm queued a harvest");
+        farm->setHarvest(true);
+        farm->onTick(GameState::tick);
+        require(!game->jm()->getJobAtPos(farmTile).isNull(), "enabled farm did not queue a harvest");
+        game->jm()->deleteJobAt(farmTile);
+        game->w()->removePlant(farmTile);
         const auto woodBefore = game->inv()->itemCount("RawWood", "any");
         advanceTicks(manager, 2);
         completeTreeOrder(manager, orderID, tree);

@@ -1,3 +1,13 @@
+# Knomira — farm harvest control
+
+**CP-2026-12-22-16 · Harvest setting**
+
+- Source e72fae11b880852da472518edefa7bbf1543287e honors the existing farm harvest setting and adds a HUD toggle for the inspected farm.
+- Windows Debug and isolated lifecycle passed with exit 0. A mature test wheat queues no harvest while disabled and queues one when enabled. Existing jobs are unaffected. Desktop toggle activation remains unverified.
+- PR #86 merged; subsequent Noesis-free checks and ordered merges remain pending. No production saves accessed.
+
+---
+
 # Knomira — pasture animal selection
 
 **CP-2026-12-22-15 · Pasture configuration**
