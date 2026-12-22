@@ -474,6 +474,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     set_tests_properties(knomira_food_year_test PROPERTIES
         TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS "long;requires-authorized-tilesheets")
     add_test(NAME knomira_food_production_test COMMAND knomira_food_production_test)
+    add_test(NAME knomira_brewing_test COMMAND knomira_brewing_test)
+    set_tests_properties(knomira_brewing_test PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     set_tests_properties(knomira_food_production_test PROPERTIES
         TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     add_test(NAME knomira_seasonal_survival_test COMMAND knomira_seasonal_survival_test)
