@@ -334,9 +334,23 @@ bool KnomiraShellEngineProbe::hasTestSave() const {
 }
 
 bool KnomiraShellEngineProbe::loadTestColony(QString* error) {
-    if (!manager_ || manager_->thread() != QThread::currentThread() || !hasTestSave())
+    return loadTestColonyFrom(lastTestSave_, error);
+}
+
+bool KnomiraShellEngineProbe::endTestColony(QString* error) {
+    if (!manager_ || manager_->thread() != QThread::currentThread() || !manager_->game())
+        return fail(error, QStringLiteral("No isolated colony is active."));
+    manager_->setPaused(true);
+    manager_->endCurrentGame();
+    selectedSettler_ = 0;
+    return !manager_->game();
+}
+
+bool KnomiraShellEngineProbe::loadTestColonyFrom(const QString& requestedSlot, QString* error) {
+    if (!manager_ || manager_->thread() != QThread::currentThread() ||
+        !validProbeSlot(root_.get(), requestedSlot) || !IO::saveCompatible(requestedSlot))
         return fail(error, QStringLiteral("No verified disposable save is available."));
-    const QString slot = lastTestSave_;
+    const QString slot = QDir(requestedSlot).canonicalPath();
     bool loaded = false;
     const auto result = QObject::connect(manager_->eventConnector(), &EventConnector::signalLoadGameDone,
                                          manager_.get(), [&](bool success) { loaded = success; });
@@ -347,6 +361,7 @@ bool KnomiraShellEngineProbe::loadTestColony(QString* error) {
         return fail(error, QStringLiteral("Disposable load failed. Exit and restart the probe."));
     }
     manager_->setPaused(true);
+    lastTestSave_ = slot;
     selectedSettler_ = 0;
     return true;
 }

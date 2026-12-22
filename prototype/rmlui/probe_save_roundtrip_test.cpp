@@ -1,5 +1,6 @@
 // Test-only roundtrip through the same disposable bridge used by the world HUD.
 #include "shell_engine_probe.h"
+#include "save_catalog.h"
 #include "../../src/base/gamestate.h"
 
 #include <QApplication>
@@ -74,6 +75,14 @@ int main(int argc, char** argv) {
         if (!probe.saveTestColony(&error) || !probe.hasTestSave()) {
             qCritical() << "Second disposable save failed:" << error;
             return 6;
+        }
+        const auto saves = findIngnomiaSavesInRoot(probe.saveRoot());
+        if (saves.isEmpty() || !probe.endTestColony(&error) || probe.hasGame() ||
+            probe.loadTestColonyFrom(QDir::tempPath(), &error) ||
+            !probe.loadTestColonyFrom(saves.first().absolutePath, &error) ||
+            !probe.hasGame() || !probe.paused() || GameState::tick != tick) {
+            qCritical() << "Return to menu and catalog load failed:" << error;
+            return 13;
         }
         qInfo() << "Disposable probe save/load roundtrip passed";
     }

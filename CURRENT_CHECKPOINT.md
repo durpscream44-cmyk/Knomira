@@ -1,3 +1,15 @@
+# Knomira — session save browser
+
+**CP-2026-12-22-06 · Return to menu and reload**
+
+- PR #80 merged at a183bd5e26d6ade1f2c8c6338cb040465e0d78a1. PRs #77–#79 added stockpiles, farms and rooms.
+- Source 96bbd7f0a70d63a613276f596c3e478fe5c7694e adds save-and-return and loading from the disposable session catalog. It also synchronizes the initial camera position with GameState before saving.
+- Windows Debug build and asset-backed probe roundtrip passed, including ending the game, rejecting an outside path and loading a catalog entry. Desktop showed save, menu, catalog and paused restored world. After the camera correction the world was centered. Escape exited 0.
+- Audio warnings reflect missing test audio. Saves remain in the marked temporary root and are removed on exit. No production saves accessed. Physical controller and mouse activation remain unconfirmed.
+- Windows PR checks pending. Persistent player saves and full game acceptance remain open.
+
+---
+
 # Knomira — world HUD navigation
 
 **CP-2026-12-22-05 · Keyboard and controller**
