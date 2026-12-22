@@ -379,7 +379,8 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 
     add_executable(knomira_probe_save_roundtrip_test
-        probe_save_roundtrip_test.cpp shell_engine_probe.cpp shell_engine_probe.h)
+        probe_save_roundtrip_test.cpp shell_engine_probe.cpp shell_engine_probe.h
+        save_catalog.cpp save_catalog.h)
     target_compile_definitions(knomira_probe_save_roundtrip_test PRIVATE
         KNOMIRA_SHELL_ENGINE_PROBE=1)
     target_link_libraries(knomira_probe_save_roundtrip_test PRIVATE

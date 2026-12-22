@@ -227,12 +227,12 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 18> WorldButtonIds{
+constexpr std::array<const char*, 19> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
-    "squad_next", "squad_remove", "exit_world_probe"};
+    "squad_next", "squad_remove", "world_save_menu", "exit_world_probe"};
 #endif
 
 // Load the Windows XInput system DLL at runtime instead of requiring an SDK
@@ -724,8 +724,13 @@ public:
         worldRenderer_->setMove(GameState::moveX, GameState::moveY);
         worldRenderer_->setScale(GameState::scale);
         worldRenderer_->setViewLevel(GameState::viewLevel);
-        if (requestedCenter)
+        if (requestedCenter) {
             worldRenderer_->onCenterCameraPosition(*requestedCenter);
+            // The original center callback updates renderer offsets only.
+            // Persist them before a save can capture GameState's old view.
+            worldRenderer_->setMove(worldRenderer_->moveX(), worldRenderer_->moveY());
+            GameState::viewLevel = requestedCenter->z;
+        }
         // GameManager signalled gameplay before the renderer existed.
         // First paint calls MainWindowRenderer::initWorld(), which already
         // emits fullDataRequired() after allocating the GPU tile buffer.
@@ -734,8 +739,10 @@ public:
         if (document_) {
             if (auto* menu = document_->GetElementById("screen"))
                 menu->SetProperty("display", "none");
-            if (auto* hud = document_->GetElementById("world_hud"))
+            if (auto* hud = document_->GetElementById("world_hud")) {
                 hud->SetProperty("display", "block");
+                hud->SetScrollTop(0.f);
+            }
         }
         worldViewActive_ = true;
         RefreshSquadStatus();
@@ -787,6 +794,52 @@ public:
                 if (auto* menu = document_->GetElementById("screen"))
                     menu->SetProperty("display", "flex");
             }
+        }, Qt::QueuedConnection);
+    }
+
+    void QueueSaveAndReturnToMenu() {
+        if (worldIoPending_ || !worldViewActive_ || !engineProbe_) return;
+        worldIoPending_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            worldIoPending_ = false;
+            if (failed_ || !worldViewActive_ || !engineProbe_) return;
+            QString error;
+            if (!engineProbe_->saveTestColony(&error)) {
+                SetProbeIoStatus(error);
+                return;
+            }
+            engineProbe_->setPaused(true);
+            ReleaseWorldRenderer();
+            if (!engineProbe_->endTestColony(&error)) {
+                SetStatusText(error);
+                return;
+            }
+            worldHudIndex_ = -1;
+            if (document_) {
+                if (auto* hud = document_->GetElementById("world_hud")) hud->SetProperty("display", "none");
+                if (auto* menu = document_->GetElementById("screen")) menu->SetProperty("display", "flex");
+            }
+            BackToMenu();
+            SetStatus("Colony saved in this disposable session. Open Browse disposable test saves to load it.");
+        }, Qt::QueuedConnection);
+    }
+
+    void QueueLoadFromBrowser(int index) {
+        if (worldIoPending_ || worldViewActive_ || !engineProbe_ || engineProbe_->hasGame() ||
+            index < 0 || index >= saves_.size()) return;
+        const QString slot = saves_[index].absolutePath;
+        worldIoPending_ = true;
+        QMetaObject::invokeMethod(this, [this, slot] {
+            worldIoPending_ = false;
+            if (failed_ || worldViewActive_ || !engineProbe_ || engineProbe_->hasGame()) return;
+            QString error;
+            if (!engineProbe_->loadTestColonyFrom(slot, &error)) {
+                SetStatusText(error);
+                return;
+            }
+            BackToMenu();
+            AttachWorldRenderer(nullptr);
+            if (worldViewActive_) SetProbeIoStatus(QStringLiteral("Disposable save loaded. Simulation paused."));
         }, Qt::QueuedConnection);
     }
 
@@ -1168,6 +1221,9 @@ public:
                 const QString text = (entry.kingdomName + " / " + entry.slotName
                     + " (" + entry.version + ")").toHtmlEscaped();
                 markup += "<button id='save_entry_" + std::to_string(i) + "'>"
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+                    + std::string("Load ")
+#endif
                     + text.toUtf8().toStdString() + "</button>";
             }
             list->SetInnerRML(markup);
@@ -1179,7 +1235,11 @@ public:
         }
         selectedButton_ = 0;
         FocusSelected();
-        SetStatus("Read-only save browser. Selecting a save shows its details; simulation loading comes next.");
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        SetStatus("Select a disposable save to load it. Saves last until this application closes.");
+#else
+        SetStatus("Read-only save browser. Selecting a save shows its details.");
+#endif
     }
 
     void ShowSaveDetail(int index) {
@@ -2034,7 +2094,7 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
-                               "world_save_test", "world_reload_test",
+                               "world_save_test", "world_reload_test", "world_save_menu",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
 #endif
@@ -2239,6 +2299,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->SetSimulationFast(id == "world_fast");
     } else if (id == "world_save_test" || id == "world_reload_test") {
         window_->QueueProbeSaveOperation(id == "world_reload_test");
+    } else if (id == "world_save_menu") {
+        window_->QueueSaveAndReturnToMenu();
     } else if (id == "squad_select" || id == "squad_add" || id == "squad_previous" ||
                id == "squad_next" || id == "squad_remove") {
         window_->QueueSquadAction(id);
@@ -2296,7 +2358,13 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id.rfind("save_entry_", 0) == 0) {
         bool valid = false;
         const int index = QString::fromStdString(id.substr(11)).toInt(&valid);
-        if (valid) window_->ShowSaveDetail(index);
+        if (valid) {
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            window_->QueueLoadFromBrowser(index);
+#else
+            window_->ShowSaveDetail(index);
+#endif
+        }
 #endif
     }
 }

@@ -42,6 +42,8 @@ public:
     // Only slots written by this probe in its marked temporary root may load.
     bool saveTestColony(QString* error);
     bool loadTestColony(QString* error);
+    bool loadTestColonyFrom(const QString& slot, QString* error);
+    bool endTestColony(QString* error);
     bool hasTestSave() const;
 
 private:
