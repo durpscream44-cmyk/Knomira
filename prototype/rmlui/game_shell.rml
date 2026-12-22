@@ -250,6 +250,10 @@
     <button id="toggle_sawmill">Build sawmill</button>
     <button id="queue_planks">Queue one plank at selected sawmill</button>
     <p id="sawmill_status">Inspect a sawmill to queue planks.</p>
+    <button id="toggle_kitchen">Build kitchen</button>
+    <button id="mill_flour">Mill one flour at selected kitchen</button>
+    <button id="bake_bread">Bake one bread at selected kitchen</button>
+    <p id="kitchen_status">Inspect a kitchen to queue food.</p>
     <button id="cycle_pasture_animal">Change selected pasture animal</button>
     <p id="pasture_animal_status">Inspect a pasture tile to change its animal.</p>
     <p>Changing the animal type releases animals assigned to this pasture.</p>
