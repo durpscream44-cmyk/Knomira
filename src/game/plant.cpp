@@ -536,23 +536,10 @@ bool Plant::harvest( Position& pos )
 		{
 			QString itemID     = harvItem.value( "ItemID" ).toString();
 			QString materialID = harvItem.value( "MaterialID" ).toString();
-			if ( harvItem.contains( "Chance" ) )
-			{
-				float chance = harvItem.value( "Chance" ).toFloat();
-				if ( chance > 0.0 )
-				{
-					int ra = rand() % 100;
-					if ( ra < chance * 100 )
-					{
-						g->inv()->createItem( pos, itemID, materialID );
-					}
-				}
-				else
-				{
-					g->inv()->createItem( pos, itemID, materialID );
-				}
-			}
-			else
+			// The database uses zero for guaranteed harvest outputs and positive
+			// values for additional probabilistic outputs.
+			const float chance = harvItem.value( "Chance" ).toFloat();
+			if ( chance <= 0.0f || rand() % 100 < chance * 100 )
 			{
 				g->inv()->createItem( pos, itemID, materialID );
 			}
