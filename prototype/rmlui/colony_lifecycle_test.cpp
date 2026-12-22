@@ -513,6 +513,28 @@ int main(int argc, char** argv)
         game->inv()->createItem(sawmill->inputPos(), "RawWood", woodMaterials.first());
         sawmill->onTick(GameState::tick);
         require(!game->jm()->getJobAtPos(sawmillTile).isNull(), "sawmill did not create a craft job");
+        const auto plankOrder = game->jm()->getJobAtPos(sawmillTile)->id();
+        const auto planksBefore = game->inv()->itemCount("Plank", "any");
+        {
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop,
+                             [] { require(false, "settler did not finish the plank order in 60 seconds"); });
+            const auto start = GameState::tick;
+            QObject::connect(connector, &EventConnector::signalHeartbeat, &loop, [&](int) {
+                require(GameState::tick - start < 2000, "plank order exceeded 2000 ticks");
+                if (!game->jm()->allJobs().contains(plankOrder)) {
+                    connector->onSetPause(true);
+                    loop.quit();
+                }
+            });
+            connector->onSetGameSpeed(GameSpeed::Fast);
+            connector->onSetPause(false);
+            timeout.start(60000);
+            loop.exec();
+        }
+        require(game->inv()->itemCount("Plank", "any") > planksBefore, "completed plank order produced no plank");
         connector->onSaveGame();
         require(QFileInfo::exists(root + "/save/LifecycleColony/2/world.dat") &&
                 saveHashes(slot) == hashes, "second save overwrote the original slot");
