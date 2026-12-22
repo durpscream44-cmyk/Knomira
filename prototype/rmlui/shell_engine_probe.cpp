@@ -85,7 +85,14 @@ bool KnomiraShellEngineProbe::prepare(QString* error) {
     return true;
 }
 
-bool KnomiraShellEngineProbe::startNewGame(QString* error) {
+bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colonyName,
+                                         const QString& colonySeed, int settlers) {
+    if (colonyName.trimmed().isEmpty() || colonyName.size() > 48 ||
+        colonyName.contains('/') || colonyName.contains('\\') || colonyName.contains(':') ||
+        colonyName == "." || colonyName == ".." || colonySeed.isEmpty() || colonySeed.size() > 12 ||
+        !std::all_of(colonySeed.cbegin(), colonySeed.cend(), [](QChar c) { return c.isDigit(); }) ||
+        settlers < 1 || settlers > 5)
+        return fail(error, QStringLiteral("Invalid colony setup."));
     QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
     if (content.isEmpty()) {
         const QString adjacentTestContent = QDir::cleanPath(
@@ -156,8 +163,6 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error) {
     auto* embark = Global::newGameSettings;
     // NewGameSettings setters report *whether a value changed*, not whether
     // the assignment succeeded. A repeated value is valid and must not block.
-    const QString colonyName = QStringLiteral("RmlUi Probe Colony");
-    const QString colonySeed = QStringLiteral("120531");
     embark->setKingdomName(colonyName);
     embark->setSeed(colonySeed);
     if (embark->kingdomName() != colonyName || embark->seed() != colonySeed)
@@ -165,7 +170,7 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error) {
     embark->setWorldSize(64);
     embark->setZLevels(130);
     embark->setGround(100);
-    embark->setNumGnomes(1);
+    embark->setNumGnomes(settlers);
     embark->setPeaceful(false);
     embark->setOceanSize(0);
     embark->setRivers(0);

@@ -22,7 +22,8 @@ public:
     bool prepare(QString* error);
     // Requires explicitly supplied, authorized tilesheets; test colony only.
     // Deliberately synchronous while rendering/thread integration is unverified.
-    bool startNewGame(QString* error);
+    bool startNewGame(QString* error, const QString& colonyName = QStringLiteral("RmlUi Probe Colony"),
+                      const QString& seed = QStringLiteral("120531"), int settlers = 1);
     bool hasGame() const;
     // Test-only controls: valid only on the current probe's owning UI thread.
     bool paused() const;

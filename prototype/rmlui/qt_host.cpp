@@ -25,6 +25,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QOpenGLContext>
+#include <QRandomGenerator>
 #include <QResizeEvent>
 #include <QSurfaceFormat>
 #include <QTimer>
@@ -233,6 +234,10 @@ constexpr std::array<const char*, 19> WorldButtonIds{
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "exit_world_probe"};
+constexpr std::array<const char*, 5> EmbarkButtonIds{
+    "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
+constexpr std::array<const char*, 4> EmbarkNames{
+    "Knomira Colony", "Cedar Hollow", "Amber Vale", "Stonebrook"};
 #endif
 
 // Load the Windows XInput system DLL at runtime instead of requiring an SDK
@@ -545,6 +550,9 @@ public:
         if (captureAction_ >= 0) return;
         if (showingSettings_) buttonCount = int(settingsButtonIds_.size());
         if (showingSaves_) buttonCount = int(saves_.size()) + 1; // Back button
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (showingEmbark_) buttonCount = int(EmbarkButtonIds.size());
+#endif
         if (confirmingExit_) buttonCount = 2; // Cancel (default), Confirm
 #endif
         selectedButton_ = (selectedButton_ + direction + buttonCount) % buttonCount;
@@ -587,11 +595,16 @@ public:
         showingSettings_ = false;
         showingSaves_ = false;
         confirmingExit_ = false;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        showingEmbark_ = false;
+#endif
         if (document_) {
             if (auto* main = document_->GetElementById("menu_panel"))
                 main->SetProperty("display", "block");
             if (auto* browser = document_->GetElementById("save_browser"))
                 browser->SetProperty("display", "none");
+            if (auto* embark = document_->GetElementById("embark_panel"))
+                embark->SetProperty("display", "none");
             if (auto* confirm = document_->GetElementById("exit_confirm"))
                 confirm->SetProperty("display", "none");
             if (auto* settings = document_->GetElementById("settings_panel"))
@@ -605,6 +618,13 @@ public:
 
     void SelectFromClick(const Rml::String& id) {
 #ifdef KNOMIRA_GAME_SHELL
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (showingEmbark_) {
+            const auto selected = std::find(EmbarkButtonIds.begin(), EmbarkButtonIds.end(), std::string(id));
+            if (selected != EmbarkButtonIds.end()) selectedButton_ = int(selected - EmbarkButtonIds.begin());
+            return;
+        }
+#endif
         if (showingSettings_) {
             const auto selected = std::find(settingsButtonIds_.begin(), settingsButtonIds_.end(), std::string(id));
             if (selected != settingsButtonIds_.end()) {
@@ -739,12 +759,14 @@ public:
         if (document_) {
             if (auto* menu = document_->GetElementById("screen"))
                 menu->SetProperty("display", "none");
+            if (auto* panel = document_->GetElementById("embark_panel")) panel->SetProperty("display", "none");
             if (auto* hud = document_->GetElementById("world_hud")) {
                 hud->SetProperty("display", "block");
                 hud->SetScrollTop(0.f);
             }
         }
         worldViewActive_ = true;
+        showingEmbark_ = false;
         RefreshSquadStatus();
         RefreshSimulationStatus();
         UpdateProbeRenderParams();
@@ -862,6 +884,36 @@ public:
         }, Qt::QueuedConnection);
     }
 
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    void RefreshEmbarkSetup() {
+        if (!document_) return;
+        if (auto* button = document_->GetElementById("embark_name"))
+            button->SetInnerRML("Colony name: " + std::string(EmbarkNames[size_t(embarkNameIndex_)]));
+        if (auto* button = document_->GetElementById("embark_seed"))
+            button->SetInnerRML("World seed: " + embarkSeed_.toStdString() + " (select to randomize)");
+        if (auto* button = document_->GetElementById("embark_settlers"))
+            button->SetInnerRML("Starting settlers: " + std::to_string(embarkSettlers_));
+        requestUpdate();
+    }
+
+    void ShowEmbarkSetup() {
+        if (!document_) return;
+        showingEmbark_ = true;
+        if (auto* menu = document_->GetElementById("menu_panel")) menu->SetProperty("display", "none");
+        if (auto* panel = document_->GetElementById("embark_panel")) panel->SetProperty("display", "block");
+        RefreshEmbarkSetup();
+        selectedButton_ = 0;
+        FocusSelected();
+    }
+
+    void ChangeEmbarkOption(const std::string& id) {
+        if (id == "embark_name") embarkNameIndex_ = (embarkNameIndex_ + 1) % int(EmbarkNames.size());
+        else if (id == "embark_seed") embarkSeed_ = QString::number(QRandomGenerator::global()->bounded(100000, 1000000));
+        else if (id == "embark_settlers") embarkSettlers_ = embarkSettlers_ == 5 ? 1 : embarkSettlers_ + 2;
+        RefreshEmbarkSetup();
+    }
+#endif
+
 #endif
 
     void StartIsolatedColony() {
@@ -887,7 +939,8 @@ public:
                     hasRequestedCenter = true;
                 });
         }
-        const bool started = engineProbe_ && engineProbe_->startNewGame(&error);
+        const bool started = engineProbe_ && engineProbe_->startNewGame(
+            &error, QString::fromLatin1(EmbarkNames[size_t(embarkNameIndex_)]), embarkSeed_, embarkSettlers_);
         if (centerCapture)
             QObject::disconnect(centerCapture);
         if (!started) {
@@ -1812,6 +1865,10 @@ private:
 
     std::string SelectedId() const {
 #ifdef KNOMIRA_GAME_SHELL
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (showingEmbark_ && selectedButton_ >= 0 && selectedButton_ < int(EmbarkButtonIds.size()))
+            return EmbarkButtonIds[size_t(selectedButton_)];
+#endif
         if (confirmingExit_)
             return selectedButton_ == 1 ? "exit_yes" : "exit_cancel";
         if (showingSaves_) {
@@ -2074,13 +2131,19 @@ private:
         }
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
         if (auto* button = document_->GetElementById("new_game"))
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            button->SetInnerRML("New colony");
+#else
             button->SetInnerRML("Start isolated test colony");
+#endif
         if (auto* button = document_->GetElementById("load_game"))
             button->SetInnerRML("Browse disposable test saves");
 #endif
         document_->Show();
         if (Rml::Element* footer = document_->GetElementById("footer"))
-#ifdef KNOMIRA_SHELL_ENGINE_PROBE
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            footer->SetInnerRML("Noesis-free world probe | Session-only saves");
+#elif defined(KNOMIRA_SHELL_ENGINE_PROBE)
             footer->SetInnerRML("Engine test build only | Disposable saves | World rendering and gameplay controls not connected.");
 #elif defined(KNOMIRA_GAME_SHELL)
             footer->SetInnerRML("Noesis-free shell | Original game simulation not connected yet.");
@@ -2095,6 +2158,7 @@ private:
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
                                "world_save_test", "world_reload_test", "world_save_menu",
+                               "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "world_pause", "world_resume", "world_normal", "world_fast",
 #endif
@@ -2217,6 +2281,10 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     int worldHudIndex_ = -1;
     bool pendingWorldScroll_ = false;
+    bool showingEmbark_ = false;
+    int embarkNameIndex_ = 0;
+    int embarkSettlers_ = 3;
+    QString embarkSeed_ = QStringLiteral("120531");
 #endif
     bool swallowBindingMouseRelease_ = false;
     QSet<QString> lastPadTokens_;
@@ -2319,7 +2387,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 #endif
     } else if (id == "new_game") {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        window_->QueueIsolatedColony();
+        window_->ShowEmbarkSetup();
 #elif defined(KNOMIRA_SHELL_ENGINE_PROBE)
         window_->StartIsolatedColony();
 #else
@@ -2338,6 +2406,14 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->SetStatus("Settings: engine settings adapter not connected yet.");
 #endif
 #ifdef KNOMIRA_GAME_SHELL
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    } else if (id == "embark_name" || id == "embark_seed" || id == "embark_settlers") {
+        window_->ChangeEmbarkOption(id);
+    } else if (id == "embark_start") {
+        window_->QueueIsolatedColony();
+    } else if (id == "embark_back") {
+        window_->BackToMenu();
+#endif
     } else if (id == "save_back" || id == "exit_cancel" || id == "controls_back") {
         window_->BackToMenu();
     } else if (id == "controls_reset") {
