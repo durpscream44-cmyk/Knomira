@@ -35,6 +35,7 @@
 #include "shell_engine_probe.h"
 #include <QApplication>
 #include <QFileDialog>
+#include <QFileInfo>
 #endif
 #include <QCloseEvent>
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
@@ -930,7 +931,7 @@ public:
             if (!parent.isEmpty()) {
                 const bool saved = engineProbe_->saveTestColony(&error);
                 const QString archive = saved ? engineProbe_->exportSession(parent, &error) : QString();
-                SetProbeIoStatus(archive.isEmpty() ? error : QStringLiteral("Session archive exported to %1").arg(archive));
+                SetProbeIoStatus(archive.isEmpty() ? error : QStringLiteral("Exported archive: %1").arg(QFileInfo(archive).fileName()));
             }
             engineProbe_->setPaused(wasPaused);
             RefreshSimulationStatus();
@@ -1400,7 +1401,7 @@ public:
         selectedButton_ = 0;
         FocusSelected();
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        SetStatus("Select a disposable save to load it. Saves last until this application closes.");
+        SetStatus("Select a session save or import a previously exported archive.");
 #else
         SetStatus("Read-only save browser. Selecting a save shows its details.");
 #endif
@@ -2262,12 +2263,16 @@ private:
             button->SetInnerRML("Start isolated test colony");
 #endif
         if (auto* button = document_->GetElementById("load_game"))
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            button->SetInnerRML("Browse session saves / import");
+#else
             button->SetInnerRML("Browse disposable test saves");
+#endif
 #endif
         document_->Show();
         if (Rml::Element* footer = document_->GetElementById("footer"))
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-            footer->SetInnerRML("Noesis-free world probe | Session-only saves");
+            footer->SetInnerRML("Noesis-free world probe | Export archives to keep sessions");
 #elif defined(KNOMIRA_SHELL_ENGINE_PROBE)
             footer->SetInnerRML("Engine test build only | Disposable saves | World rendering and gameplay controls not connected.");
 #elif defined(KNOMIRA_GAME_SHELL)

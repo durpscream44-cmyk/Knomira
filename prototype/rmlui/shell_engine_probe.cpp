@@ -94,6 +94,31 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
         !std::all_of(colonySeed.cbegin(), colonySeed.cend(), [](QChar c) { return c.isDigit(); }) ||
         settlers < 1 || settlers > 5)
         return fail(error, QStringLiteral("Invalid colony setup."));
+    if (!prepare(error) || !prepareContent(error)) return false;
+    if (manager_->game())
+        return fail(error, QStringLiteral("A test colony is already running."));
+
+    auto* embark = Global::newGameSettings;
+    // Setters report whether a value changed. Repeated values are valid.
+    embark->setKingdomName(colonyName);
+    embark->setSeed(colonySeed);
+    if (embark->kingdomName() != colonyName || embark->seed() != colonySeed)
+        return fail(error, QStringLiteral("Test embark values could not be applied."));
+    embark->setWorldSize(64);
+    embark->setZLevels(130);
+    embark->setGround(100);
+    embark->setNumGnomes(settlers);
+    embark->setPeaceful(false);
+    embark->setOceanSize(0);
+    embark->setRivers(0);
+    manager_->eventConnector()->onStartNewGame();
+    if (!manager_->game())
+        return fail(error, QStringLiteral("Original engine did not create a test colony."));
+    manager_->eventConnector()->onSetPause(true);
+    return true;
+}
+
+bool KnomiraShellEngineProbe::prepareContent(QString* error) {
     QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
     if (content.isEmpty()) {
         const QString adjacentTestContent = QDir::cleanPath(
@@ -107,11 +132,6 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
     if (!QDir::isAbsolutePath(content) ||
         !QFileInfo::exists(content + QStringLiteral("/tilesheet/default.png")))
         return fail(error, QStringLiteral("Authorized test content directory is invalid."));
-    if (!prepare(error))
-        return false;
-    if (manager_->game())
-        return fail(error, QStringLiteral("A test colony is already running."));
-
     const QString assetDir = QDir(content).canonicalPath();
     if (assetDir.isEmpty())
         return fail(error, QStringLiteral("Test asset directory could not be resolved."));
@@ -157,32 +177,8 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
             return fail(error, QStringLiteral("Required original tilesheet missing or invalid: ") + tilesheet);
     }
 
-    // These are explicit *test-only* embark parameters, not player defaults.
-    // A real New Game configuration screen must precede shipping integration.
     config_->set("dataPath", assetDir);
     config_->set("CurrentVersion", QStringLiteral("0.9.0.0"));
-    auto* embark = Global::newGameSettings;
-    // NewGameSettings setters report *whether a value changed*, not whether
-    // the assignment succeeded. A repeated value is valid and must not block.
-    embark->setKingdomName(colonyName);
-    embark->setSeed(colonySeed);
-    if (embark->kingdomName() != colonyName || embark->seed() != colonySeed)
-        return fail(error, QStringLiteral("Test embark values could not be applied."));
-    embark->setWorldSize(64);
-    embark->setZLevels(130);
-    embark->setGround(100);
-    embark->setNumGnomes(settlers);
-    embark->setPeaceful(false);
-    embark->setOceanSize(0);
-    embark->setRivers(0);
-
-    // This calls the same original EventConnector path as PLAY-01E's smoke.
-    // Synchronous on the UI thread for this controlled proof; do not claim
-    // it is responsive game-thread or world-renderer integration.
-    manager_->eventConnector()->onStartNewGame();
-    if (!manager_->game())
-        return fail(error, QStringLiteral("Original engine did not create a test colony."));
-    manager_->eventConnector()->onSetPause(true);
     return true;
 }
 
@@ -393,6 +389,7 @@ bool KnomiraShellEngineProbe::loadTestColonyFrom(const QString& requestedSlot, Q
     if (!manager_ || manager_->thread() != QThread::currentThread() ||
         !validProbeSlot(root_.get(), requestedSlot) || !IO::saveCompatible(requestedSlot))
         return fail(error, QStringLiteral("No verified disposable save is available."));
+    if (!prepareContent(error)) return false;
     const QString slot = QDir(requestedSlot).canonicalPath();
     bool loaded = false;
     const auto result = QObject::connect(manager_->eventConnector(), &EventConnector::signalLoadGameDone,

@@ -1,3 +1,14 @@
+# Knomira — fresh-process archive load correction
+
+**CP-2026-12-22-12 · Archive desktop retest**
+
+- PRs #83–#85 merged into the integration branch after Windows checks and source review.
+- Desktop export succeeded. Loading the imported archive in a fresh process initially crashed with Windows exception 0xc0000005. The load path had skipped the content preflight and data-path initialization used by new games.
+- Both new games and loads now initialize and validate content before entering the engine. A fresh child-process archive load regression passed. Desktop import and world rendering passed on retest, and Escape exited 0.
+- No production saves accessed. Windows PR checks are pending for this correction. Full game acceptance remains open.
+
+---
+
 # Knomira — portable session archives
 
 **CP-2026-12-22-11 · Export and import**

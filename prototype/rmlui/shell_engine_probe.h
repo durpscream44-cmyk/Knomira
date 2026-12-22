@@ -50,6 +50,7 @@ public:
     QString importSession(const QString& archive, QString* error);
 
 private:
+    bool prepareContent(QString* error);
     unsigned int selectedSettler_ = 0;
     QString lastTestSave_;
     std::unique_ptr<QTemporaryDir> root_;
