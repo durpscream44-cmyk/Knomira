@@ -1,3 +1,13 @@
+# Knomira — wheat cycle acceptance
+
+**CP-2026-12-22-20 · Planting to grain**
+
+- Regression ac07b38bdb85349f282cca465efdafed97c509b3 uses real simulation ticks to till, plant and harvest wheat and verifies grain inventory increases. The test supplies seed and accelerates plant growth at each heartbeat.
+- Three consecutive Windows Debug lifecycle runs passed with exit 0. Natural seasonal growth and multi-season survival remain unverified. No production saves accessed.
+- PR #93 contains the stabilized physical sawmill regression and awaits Noesis-free Windows checks. PR #92 merged as 4a741df6dd38eaed0b292c419294088601b5b55c.
+
+---
+
 # Knomira — physical sawmill acceptance
 
 **CP-2026-12-22-19 · Construction to production**
