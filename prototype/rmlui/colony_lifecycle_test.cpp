@@ -479,6 +479,10 @@ int main(int argc, char** argv)
         completeTreeOrder(manager, orderID, tree);
         require(game->inv()->itemCount("RawWood", "any") > woodBefore,
                 "completed tree order produced no usable wood");
+        // Isolate construction from unrelated pending test orders and farm jobs.
+        game->fm()->getFarmAtPos(farmTile)->setActive(false);
+        const auto pendingJobs = game->jm()->allJobs().keys();
+        for (const auto id : pendingJobs) game->jm()->deleteJob(id);
         Global::sel->setAction("BuildWorkshop");
         Global::sel->setItemID("Sawmill");
         QList<QString> workshopMaterials;
@@ -488,18 +492,24 @@ int main(int argc, char** argv)
         Global::sel->setMaterials(workshopMaterials);
         Position sawmillTile;
         bool foundSawmillTile = false;
-        for (int y = 2; y < 62 && !foundSawmillTile; ++y) {
-            for (int x = 2; x < 62 && !foundSawmillTile; ++x) {
+        const Position workerPos = game->gm()->gnomes().first()->getPos();
+        int bestDistance = 1000000;
+        for (int y = 2; y < 62; ++y) {
+            for (int x = 2; x < 62; ++x) {
                 Position candidate(x, y, home.z);
+                const int distance = candidate.distSquare(workerPos);
+                if (distance >= bestDistance) continue;
                 Global::sel->updateSelection(candidate, false, false);
                 const auto& selection = Global::sel->getSelection();
                 if (!selection.isEmpty() && selection.first().second && game->jm()->getJobAtPos(candidate).isNull()) {
                     sawmillTile = candidate;
                     foundSawmillTile = true;
+                    bestDistance = distance;
                 }
             }
         }
         require(foundSawmillTile, "no valid sawmill location");
+        Global::sel->updateSelection(sawmillTile, false, false);
         require(Global::sel->leftClick(sawmillTile, false, false) &&
                 !game->jm()->getJobAtPos(sawmillTile).isNull(), "sawmill construction job not queued");
         Global::sel->clear();
