@@ -659,14 +659,23 @@ int main(int argc, char** argv)
                              [] { require(false, "wheat cycle timed out"); });
             const auto start = GameState::tick;
             QObject::connect(connector, &EventConnector::signalHeartbeat, &loop, [&](int) {
-                require(GameState::tick - start < 6000, "wheat cycle exceeded 6000 ticks");
+                if (GameState::tick - start >= 6000) {
+                    const auto job = game->jm()->getJobAtPos(farmTile);
+                    std::fprintf(stderr, "Wheat timeout planted=%d ripe=%d job=%u seed=%u grain=%u\n",
+                                 plantedWheat, ripeWheat, job ? job->id() : 0,
+                                 game->inv()->itemCount("Seed", "Wheat"),
+                                 game->inv()->itemCount("Grain", "Wheat"));
+                    require(false, "wheat cycle exceeded 6000 ticks");
+                }
                 auto it = game->w()->plants().find(farmTile.toInt());
                 if (it != game->w()->plants().end()) {
                     plantedWheat = true;
                     if (it.value().harvestable()) ripeWheat = true;
                     else it.value().speedUpGrowth(1000000); // Accelerate growth in this test only.
                 }
-                if (ripeWheat && game->inv()->itemCount("Grain", "Wheat") > grainBefore) {
+                // Harvest may finish between heartbeats. The inventory increase
+                // proves completion even if the ripe state was never observed.
+                if (plantedWheat && game->inv()->itemCount("Grain", "Wheat") > grainBefore) {
                     connector->onSetPause(true);
                     loop.quit();
                 }
@@ -675,7 +684,8 @@ int main(int argc, char** argv)
             timeout.start(90000);
             loop.exec();
         }
-        require(plantedWheat && ripeWheat, "wheat did not reach harvest through the farm cycle");
+        require(plantedWheat && game->inv()->itemCount("Grain", "Wheat") > grainBefore,
+                "wheat did not reach harvest through the farm cycle");
         connector->onSaveGame();
         require(QFileInfo::exists(root + "/save/LifecycleColony/2/world.dat") &&
                 saveHashes(slot) == hashes, "second save overwrote the original slot");
