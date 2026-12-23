@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QStringList>
 
 namespace Knomira::SessionArchive {
 inline constexpr auto Marker = ".knomira-session-archive";
@@ -25,6 +26,19 @@ inline bool isArchive(const QString& path) {
     if (!info.isFile() || info.isSymLink() || info.isJunction()) return false;
     QFile marker(info.absoluteFilePath());
     return marker.open(QIODevice::ReadOnly) && marker.read(64) == Signature && marker.atEnd() && hasSaveFiles(path);
+}
+
+// Browse one explicitly chosen folder. Never recurse into arbitrary folders.
+inline QStringList listArchives(const QString& parent) {
+    QStringList result;
+    const QDir folder(parent);
+    if (!folder.exists()) return result;
+    const auto entries = folder.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+                                               QDir::Time);
+    for (const auto& entry : entries)
+        if (!entry.isJunction() && isArchive(entry.absoluteFilePath()))
+            result.push_back(entry.absoluteFilePath());
+    return result;
 }
 
 inline bool copyContents(const QString& source, const QString& destination) {

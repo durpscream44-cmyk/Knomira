@@ -28,6 +28,9 @@ int main(int argc, char** argv) {
         !writeFile(source + "/nested/items.dat", "items")) return 2;
     const QString archive = Knomira::SessionArchive::exportSlot(source, root.filePath("exports"));
     if (archive.isEmpty() || !Knomira::SessionArchive::isArchive(archive)) return 3;
+    const QStringList listed = Knomira::SessionArchive::listArchives(root.filePath("exports"));
+    if (listed.size() != 1 || listed.first() != archive ||
+        !Knomira::SessionArchive::listArchives(root.filePath("missing")).isEmpty()) return 11;
     const QString destination = root.filePath("imports/slot");
     if (!Knomira::SessionArchive::importSlot(archive, destination) ||
         readFile(destination + "/nested/items.dat") != "items" ||

@@ -35,7 +35,9 @@
 #include "shell_engine_probe.h"
 #include <QApplication>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QFileInfo>
+#include "session_archive.h"
 #endif
 #include <QCloseEvent>
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
@@ -798,6 +800,7 @@ public:
             buttonCount = int(saves_.size()) + 1; // Back button
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
             ++buttonCount; // Import archive
+            ++buttonCount; // Browse session folder
 #endif
         }
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
@@ -895,6 +898,10 @@ public:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
             if (id == "save_import") {
                 selectedButton_ = int(saves_.size()) + 1;
+                return;
+            }
+            if (id == "save_library") {
+                selectedButton_ = int(saves_.size()) + 2;
                 return;
             }
 #endif
@@ -1188,14 +1195,31 @@ public:
         }, Qt::QueuedConnection);
     }
 
-    void QueueImportSession() {
+    void QueueImportSession(bool browseFolder = false) {
         if (worldIoPending_ || worldViewActive_ || !engineProbe_) return;
         worldIoPending_ = true;
-        QMetaObject::invokeMethod(this, [this] {
+        QMetaObject::invokeMethod(this, [this, browseFolder] {
             worldIoPending_ = false;
             if (failed_ || worldViewActive_ || !engineProbe_ || engineProbe_->hasGame()) return;
-            const QString archive = QFileDialog::getExistingDirectory(nullptr, QStringLiteral("Choose a Knomira session archive"));
+            QString archive = QFileDialog::getExistingDirectory(nullptr, browseFolder
+                ? QStringLiteral("Choose a folder containing Knomira sessions")
+                : QStringLiteral("Choose a Knomira session archive"));
             if (archive.isEmpty()) return;
+            if (browseFolder) {
+                const QStringList archives = Knomira::SessionArchive::listArchives(archive);
+                if (archives.isEmpty()) {
+                    SetStatus("No Knomira session archives found in that folder.");
+                    return;
+                }
+                QStringList names;
+                for (const auto& path : archives) names.append(QFileInfo(path).fileName());
+                bool accepted = false;
+                const QString choice = QInputDialog::getItem(nullptr, QStringLiteral("Choose a session"),
+                    QStringLiteral("Session archive"), names, 0, false, &accepted);
+                const int index = names.indexOf(choice);
+                if (!accepted || index < 0) return;
+                archive = archives[index];
+            }
             QString error;
             if (engineProbe_->importSession(archive, &error).isEmpty()) SetStatusText(error);
             else {
@@ -1621,6 +1645,7 @@ public:
             browser->SetProperty("display", "block");
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         if (auto* import = document_->GetElementById("save_import")) import->SetProperty("display", "block");
+        if (auto* library = document_->GetElementById("save_library")) library->SetProperty("display", "block");
 #endif
         if (auto* list = document_->GetElementById("save_list")) {
             std::string markup;
@@ -2263,6 +2288,7 @@ private:
                 return "save_entry_" + std::to_string(selectedButton_);
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
             if (selectedButton_ == saves_.size() + 1) return "save_import";
+            if (selectedButton_ == saves_.size() + 2) return "save_library";
 #endif
             return "save_back";
         }
@@ -2551,7 +2577,7 @@ private:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats",
-                               "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import",
+                               "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
@@ -2770,6 +2796,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->QueueExportSession();
     } else if (id == "save_import") {
         window_->QueueImportSession();
+    } else if (id == "save_library") {
+        window_->QueueImportSession(true);
     } else if (id == "squad_select" || id == "squad_add" || id == "squad_previous" ||
                id == "squad_next" || id == "squad_remove") {
         window_->QueueSquadAction(id);
