@@ -37,6 +37,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <cstdlib>
+#include <cstdio>
 #include <stdexcept>
 
 #ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
@@ -265,15 +266,43 @@ int main(int argc, char** argv) {
         const auto settler = game->gm()->gnomes().first()->id();
         const int year = GameState::year;
         const int yearTicks = 4 * DB::select("NumDays", "Seasons", QString("Spring")).toInt() * Global::util->ticksPerDay;
+        // Measure each year's production and stock changes independently.
+        // Inventory disappearance can include items in transit, so it is not
+        // treated as an exact consumption counter.
+        struct FoodSample { int bread; int flour; int grain; int beer; int baked; int milled; int brewed; };
+        const auto sample = [&]() {
+            FoodSample s{int(game->inv()->itemCount("Bread", "Wheat")),
+                         int(game->inv()->itemCount("Flour", "Wheat")),
+                         int(game->inv()->itemCount("Grain", "Wheat")),
+                         int(game->inv()->itemCount("Beer", "Wheat")), 0, 0, 0};
+            for (const auto& job : kitchen->jobList()) {
+                if (job.craftID == "Bread") s.baked = job.alreadyCrafted;
+                if (job.craftID == "FlourKitchen") s.milled = job.alreadyCrafted;
+            }
+            for (const auto& job : distillery->jobList())
+                if (job.craftID == "Beer") s.brewed = job.alreadyCrafted;
+            return s;
+        };
+        FoodSample previous = sample();
         for (int i = 0; i < 3 * yearTicks / 64; ++i) {
             const int previousYear = GameState::year;
             advance(manager, 64);
-            if (GameState::year != previousYear)
+            if (GameState::year != previousYear) {
+                const FoodSample current = sample();
                 qInfo() << "Annual inventory" << GameState::year
                         << "bread" << game->inv()->itemCount("Bread", "Wheat")
                         << "flour" << game->inv()->itemCount("Flour", "Wheat")
                         << "grain" << game->inv()->itemCount("Grain", "Wheat")
                         << "beer" << game->inv()->itemCount("Beer", "Wheat");
+                // stdout is captured by Windows CI and shells without a debugger.
+                std::printf("Annual flow year %d baked %d milled %d brewed %d stock change bread/flour/grain/beer %d %d %d %d\n",
+                            int(GameState::year), current.baked - previous.baked,
+                            current.milled - previous.milled, current.brewed - previous.brewed,
+                            current.bread - previous.bread, current.flour - previous.flour,
+                            current.grain - previous.grain, current.beer - previous.beer);
+                std::fflush(stdout);
+                previous = current;
+            }
             require(game->gm()->gnomes().size() == 1 && game->gm()->gnomes().first()->id() == settler,
                     "Settler did not survive");
         }
