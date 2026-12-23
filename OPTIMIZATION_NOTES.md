@@ -12,6 +12,12 @@ A second disposable three-year run used four settlers, 64 one-tile wheat plots, 
 
 Yearly bread production was 314, 244 and 231. Bread inventory changes were +46, -26 and -41. Grain changes were -10, +153 and +161. Beer production was 212, 136 and 136, with beer stock changes +80, 0 and 0. The later annual bread deficits show this setup is not sustainable for four settlers. Grain accumulation alongside falling bread points to a production-chain or worker-time bottleneck, but these measurements do not identify which one. No gameplay balance change is justified yet.
 
+## Sampled job assignments
+
+An additional four-settler run sampled assigned jobs every 1,024 ticks. In years 3 and 4, workshop assignments had 53 and 61 samples, harvesting 24 and 19, planting 29 and 35, and tilling 22 and 25. Unassigned samples were 144 and 128. Bread stocks changed by -32 and -34 in this run. All four settlers survived three years.
+
+These samples count job assignments, including travel and preparation. Unassigned settlers may be eating, sleeping, moving or idle. The results cannot establish how much time was spent actually crafting. Next measure behavior and job acquisition during unassigned periods before changing priorities or recipes.
+
 ## Baseline and limits
 
 Current source includes PR #105 at c92e61f6d1630e977fd45f677773d3f0d81bf4cf. Windows Debug tests use authorized local tilesheets and disposable save roots. Debug elapsed times include world generation and shutdown and do not establish Release frame rates.

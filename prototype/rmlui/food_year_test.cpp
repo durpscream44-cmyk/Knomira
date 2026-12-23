@@ -35,6 +35,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QSet>
+#include <QMap>
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
@@ -262,9 +263,27 @@ int main(int argc, char** argv) {
             return s;
         };
         FoodSample previous = sample();
+        const bool profileWork = qEnvironmentVariableIntValue("KNOMIRA_FOOD_PROFILE_WORK") == 1;
+        QMap<QString, int> workSamples;
+        const auto sampleAssignments = [&]() {
+            QSet<unsigned int> assigned;
+            for (const auto& job : game->jm()->allJobs()) {
+                if (!job) continue;
+                auto workers = job->activeWorkers();
+                // Older job paths use workedBy without the multi-worker set.
+                if (workers.isEmpty() && job->workedBy()) workers.insert(job->workedBy());
+                for (const auto id : workers) {
+                    if (!settlers.contains(id) || assigned.contains(id)) continue;
+                    assigned.insert(id);
+                    ++workSamples[job->type()];
+                }
+            }
+            workSamples[QStringLiteral("Unassigned")] += settlers.size() - assigned.size();
+        };
         for (int i = 0; i < 3 * yearTicks / 64; ++i) {
             const int previousYear = GameState::year;
             advance(manager, 64);
+            if (profileWork && i % 16 == 0) sampleAssignments();
             if (GameState::year != previousYear) {
                 const FoodSample current = sample();
                 qInfo() << "Annual inventory" << GameState::year
@@ -279,6 +298,13 @@ int main(int argc, char** argv) {
                             current.bread - previous.bread, current.flour - previous.flour,
                             current.grain - previous.grain, current.beer - previous.beer);
                 std::fflush(stdout);
+                if (profileWork) {
+                    for (auto it = workSamples.cbegin(); it != workSamples.cend(); ++it)
+                        std::printf("Work sample year %d %s %d\n", int(GameState::year),
+                                    it.key().toUtf8().constData(), it.value());
+                    std::fflush(stdout);
+                    workSamples.clear();
+                }
                 previous = current;
             }
             QSet<unsigned int> living;
