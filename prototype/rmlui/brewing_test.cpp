@@ -156,6 +156,29 @@ int main(int argc, char** argv) {
         const auto before = game->inv()->itemCount("Beer", "Wheat");
         require(game->inv()->createItem(worker, "Grain", "Wheat"), "Could not supply brewing grain");
         distillery->addJob("Beer", int(CraftMode::Repeat), 1, {"Wheat"});
+        bool working = false;
+        for (int i = 0; i < 12000 && !working; ++i) {
+            advance(manager, 1);
+            auto job = game->jm()->getJobAtPos(tile);
+            working = !job.isNull() && job->isWorked();
+        }
+        require(working, "Brewing never entered active work");
+        const auto jobId = game->jm()->getJobAtPos(tile)->id();
+        const auto tick = GameState::tick;
+        IO io(game, nullptr);
+        const QString slot = io.save();
+        require(!slot.isEmpty() && QDir(slot).canonicalPath().startsWith(canonical + "/save/"),
+                "Save escaped the disposable root");
+        connector->onLoadGame(slot);
+        game = manager.game();
+        require(game && manager.paused() && GameState::tick == tick, "Reload changed the clock");
+        distillery = game->wsm()->workshopAt(tile);
+        {
+            auto restored = game->jm()->getJobAtPos(tile);
+            require(distillery && !restored.isNull() && restored->id() == jobId,
+                    "Active brewing job was lost on reload");
+        }
+        config.set("DaysToNextAutoSave", 100000);
         for (int i = 0; i < 200 && game->inv()->itemCount("Beer", "Wheat") <= before; ++i)
             advance(manager, 64);
         require(game->inv()->itemCount("Beer", "Wheat") > before, "Distillery did not produce beer");
