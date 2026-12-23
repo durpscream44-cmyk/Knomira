@@ -1,3 +1,14 @@
+# Knomira — verified world-probe installation
+
+**CP-2026-12-23-03 · T113**
+
+- Source 54f9390ba63e25cde638acc34dded811f468307e on `completion/world-package`, based on integration df0dc75481b5fa9413372fc3b3d05776de2aba61.
+- `Install-Prototype.ps1 -WorldProbe -RunId <id>` installs the world executable into its own test folder. It requires a successful Noesis-free Windows run matching the exact checkout SHA. Existing builds are backed up.
+- PowerShell syntax and the missing-run-ID guard passed locally. Download and launch through the new option have not been tested. Authorized tilesheets remain external and saves remain disposable unless exported.
+- No production saves accessed. This is a test installer, not a finished release. Publish and verify Windows CI.
+
+---
+
 # Knomira — session folder browser
 
 **CP-2026-12-23-02 · T112**
