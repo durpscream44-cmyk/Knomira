@@ -4,6 +4,7 @@
 #include "../../src/base/config.h"
 #include "../../src/base/selection.h"
 #include "../../src/game/stockpilemanager.h"
+#include "../../src/game/stockpile.h"
 #include "../../src/game/farm.h"
 #include "../../src/game/farmingmanager.h"
 #include "../../src/game/plant.h"
@@ -163,6 +164,29 @@ int main(int argc, char** argv) {
             working = !job.isNull() && job->isWorked();
         }
         require(working, "Brewing never entered active work");
+        Global::sel->setAction("CreateStockpile");
+        Position stockTile;
+        bool foundStock = false;
+        for (int y = 1; y < 63 && !foundStock; ++y) for (int x = 1; x < 63 && !foundStock; ++x) {
+            Position candidate(x, y, worker.z);
+            Global::sel->updateSelection(candidate, false, false);
+            const auto& selection = Global::sel->getSelection();
+            if (!selection.isEmpty() && selection.first().second && !game->spm()->getStockpileAtPos(candidate)) {
+                stockTile = candidate;
+                foundStock = true;
+            }
+        }
+        require(foundStock, "No stockpile location");
+        Global::sel->updateSelection(stockTile, false, false);
+        require(!Global::sel->leftClick(stockTile, false, false), "Stockpile did not await second corner");
+        Global::sel->updateSelection(stockTile, false, false);
+        require(Global::sel->leftClick(stockTile, false, false), "Stockpile creation failed");
+        Global::sel->clear();
+        auto* stock = game->spm()->getStockpileAtPos(stockTile);
+        const auto stored = game->inv()->createItem(stockTile, "Grain", "Wheat");
+        require(stock && stored && stock->insertItem(stockTile, stored), "Stockpile insertion failed");
+        const auto owner = game->inv()->isInStockpile(stored);
+        require(owner != 0, "Stockpile did not own grain");
         const auto jobId = game->jm()->getJobAtPos(tile)->id();
         const auto tick = GameState::tick;
         IO io(game, nullptr);
@@ -173,6 +197,12 @@ int main(int argc, char** argv) {
         game = manager.game();
         require(game && manager.paused() && GameState::tick == tick, "Reload changed the clock");
         distillery = game->wsm()->workshopAt(tile);
+        auto* restoredStock = game->spm()->getStockpileAtPos(stockTile);
+        require(restoredStock && game->inv()->isInStockpile(stored) == owner &&
+                game->inv()->getItemPos(stored).toInt() == stockTile.toInt() &&
+                restoredStock->getFields().contains(stockTile.toInt()) &&
+                restoredStock->getFields().value(stockTile.toInt())->items.contains(stored),
+                "Stockpile grain ownership or location lost on reload");
         {
             auto restored = game->jm()->getJobAtPos(tile);
             require(distillery && !restored.isNull() && restored->id() == jobId,
