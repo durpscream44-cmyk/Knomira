@@ -1,3 +1,15 @@
+# Knomira — annual food reserve diagnostics
+
+**CP-2026-12-23-04 · T114**
+
+- Based on merged PR #113 at 736b5b5b55376c4058a07679898e5ff6f1f90e15. PR #113 passed all three Windows workflows.
+- The three-year disposable food test now prints annual production and stock changes to stdout. A Windows Debug run passed with exit 0. The prior CTest run passed in 865.74 seconds, but its output was truncated. A subsequent direct run captured the metrics.
+- Annual bread changes were -13, 0, 0. Grain changes were +21, +35, +35. Beer changes were +20, 0, 0. One settler used sixteen wheat plots, a kitchen and a distillery. Construction materials and initial seeds were supplied, with starting drinks removed.
+- No gameplay balance was changed. Startup bread loss stabilized at the sampled boundaries. Larger colonies and indefinite survival remain unverified. Empty-expression and missing-audio warnings remain in the fixture. No production saves were accessed.
+- Next verify Windows CI and integrate the diagnostic. Investigate processing throughput and larger colony workloads next.
+
+---
+
 # Knomira — verified world-probe installation
 
 **CP-2026-12-23-03 · T113**

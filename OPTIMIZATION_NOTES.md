@@ -1,5 +1,11 @@
 # Performance investigation notes
 
+## Three-year food reserve measurements
+
+The Windows Debug disposable test with one settler, sixteen wheat plots, a kitchen and a distillery passed. Starting seeds and construction materials were supplied, and starting drinks were removed. At the three annual boundaries, bread stock changed by -13, 0 and 0. Grain changed by +21, +35 and +35. Beer changed by +20, 0 and 0. Baked quantities were 54, 70 and 68, and brewed quantities were 54, 34 and 35.
+
+The observed bread loss occurred during startup. Later annual boundaries were stable in this run. Inventory changes can include items in transit, so they are not exact consumption counts. Grain accumulation suggests investigating processing throughput before increasing farm area. This test does not establish indefinite survival or balance for larger colonies.
+
 ## Baseline and limits
 
 Current source includes PR #105 at c92e61f6d1630e977fd45f677773d3f0d81bf4cf. Windows Debug tests use authorized local tilesheets and disposable save roots. Debug elapsed times include world generation and shutdown and do not establish Release frame rates.
