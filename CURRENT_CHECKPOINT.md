@@ -1,3 +1,12 @@
+# Knomira — audio cleanup under review
+
+- PR #106 source 263852cbad68206b7a45ae03dc45ee6841519597 delays OpenAL buffer allocation until WAV validation and releases handles if upload fails. Windows Debug build and isolated brewing regression passed with exit 0. The previous 18-buffer shutdown warning was absent. Missing audio messages remain expected in this fixture. Valid audio playback and upload-failure injection remain unverified.
+- Windows Noesis-free CI run 51242109621 was pending at this checkpoint. Do not infer approval or merge from the local test. Next check this run and complete integration if it passes.
+- Separate published branch completion/food-drink-sustainability at 2f0b3ff contains the three-year test without supplied drinks and RESUME_FOOD_DRINK_TEST.md. The colony survived and consumed brewed drinks, but annual bread declined slightly, so indefinite sustainability remains open. This branch has not been integrated.
+- No production saves accessed. These notes preserve unfinished work across context changes.
+
+---
+
 # Knomira — seasonal test and optimization notes
 
 **CP-2026-12-22-29 · Measured food-year regression**

@@ -443,7 +443,6 @@ Buffer::Buffer( const std::shared_ptr<Context>& context, const std::string& file
 	Object( context )
 {
 	validate();
-	alCall( alGenBuffers, 1, &m_buffer );
 	std::uint8_t channels;
 	std::uint32_t sampleRate;
 	std::uint8_t bitsPerSample;
@@ -463,7 +462,19 @@ Buffer::Buffer( const std::shared_ptr<Context>& context, const std::string& file
 		ss << "Unrecognised wave format: " << channels << " channels, " << bitsPerSample << " bps";
 		throw std::invalid_argument( ss.str() );
 	}
-	alCall( alBufferData, m_buffer, format, soundData.data(), static_cast<ALsizei>( soundData.size() ), sampleRate );
+	// A failed constructor cannot release its buffer through the destructor.
+	m_buffer = 0;
+	try
+	{
+		alCall( alGenBuffers, 1, &m_buffer );
+		alCall( alBufferData, m_buffer, format, soundData.data(), static_cast<ALsizei>( soundData.size() ), sampleRate );
+	}
+	catch ( ... )
+	{
+		if ( m_buffer != 0 )
+			alDeleteBuffers( 1, &m_buffer );
+		throw;
+	}
 }
 
 /// @brief Releases the AL buffer handle.
