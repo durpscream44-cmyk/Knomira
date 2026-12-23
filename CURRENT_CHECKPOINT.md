@@ -1,3 +1,14 @@
+# Knomira — four-settler food capacity
+
+**CP-2026-12-23-05 · T115**
+
+- Based on merged PR #114 at da2594f590f9ba75c097cfb1e7d07a66471d05f1. PR #114 passed all three Windows workflows.
+- Expanded the disposable food test to support one or four settlers and scale kitchens, distilleries, wheat plots, initial bread and grain. No drinks are supplied. The Windows Debug four-settler, three-year run passed with exit 0 and all four settlers survived.
+- Later annual bread stock changes were -26 and -41 while grain stock increased +153 and +161. Bread production declined from 244 to 231 per year. This is a reproduced food-sustainability failure at four settlers. The single-settler setup's recent three-year run had stable bread stock in years 3 and 4.
+- No game balance or production code changed. This is evidence that the small-colony result does not scale. The bottleneck is not yet localized. No production saves were accessed. Verify local target build, then publish and run Windows CI.
+
+---
+
 # Knomira — annual food reserve diagnostics
 
 **CP-2026-12-23-04 · T114**
