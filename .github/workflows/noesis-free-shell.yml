@@ -102,13 +102,19 @@ jobs:
       - name: Build Noesis-free shell
         shell: pwsh
         run: |
-          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_input_bindings_test knomira_rmlui_layout_test knomira_world_probe_actions_test --parallel 4
+          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_rmlui_layout_test knomira_world_probe_actions_test --parallel 4
 
       - name: Test save discovery without Noesis
         shell: pwsh
         run: |
           & "build/rmlui-prototype/Debug/knomira_save_catalog_test.exe"
           if ($LASTEXITCODE -ne 0) { throw "Save catalog smoke test failed." }
+
+      - name: Test portable session imports
+        shell: pwsh
+        run: |
+          & "build/rmlui-prototype/Debug/knomira_session_archive_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Session archive test failed." }
 
       - name: Test custom keyboard and gamepad bindings
         shell: pwsh
