@@ -755,6 +755,16 @@ int main(int argc, char** argv)
         require(loads == 2 && !manager.game() && !connector->game() &&
                 !Global::sel && saveHashes(slot) == hashes,
                 "truncated world left a live session or modified the original slot");
+        // A failed load must leave the session ready for a fresh game.
+        expectLoadFailure = false;
+        Global::newGameSettings->setKingdomName("Recovery Colony");
+        Global::newGameSettings->setPeaceful(true);
+        connector->onStartNewGame();
+        require(manager.game() && connector->game() && Global::sel,
+                "could not start a colony after a failed load");
+        connector->onEndGame();
+        require(!manager.game() && !connector->game() && !Global::sel && saveHashes(slot) == hashes,
+                "recovery session changed the original save or left live objects");
         qInfo() << "Original colony lifecycle passed:" << tiles << "tiles," << items << "items,"
                 << plants << "plants," << creatures << "creatures; restored job completed, wood produced, two save slots preserved.";
     }
