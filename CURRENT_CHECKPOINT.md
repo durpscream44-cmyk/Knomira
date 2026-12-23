@@ -1,3 +1,14 @@
+# Knomira — food workload sampling
+
+**CP-2026-12-23-06 · T116**
+
+- Based on merged PR #115 at e217cfd2f4136a82a6cac7956d24def05bdeec4f. Its three Windows workflows passed.
+- Added opt-in `KNOMIRA_FOOD_PROFILE_WORK=1` sampling to the disposable food test. A Windows Debug four-settler three-year run passed with exit 0. No drinks were supplied.
+- In years 3 and 4, workshop assignments had 53 and 61 samples, and unassigned settlers had 144 and 128. Bread stocks changed by -32 and -34. Sample counts include job travel and preparation. Unassigned periods can include needs and rest.
+- The food deficit remains unresolved. Next distinguish needs, rest and job acquisition during unassigned periods before changing balance. No production saves accessed.
+
+---
+
 # Knomira — four-settler food capacity
 
 **CP-2026-12-23-05 · T115**
