@@ -1,3 +1,15 @@
+# Knomira — session import safety
+
+**CP-2026-12-23-01 · T111**
+
+- Source f0df1c8ab7360856950a262b3bac82e9677083e9 on `completion/session-import-safety`, based on integration 02339d6739dc500e0911a1fa90a910d925fcf8a1.
+- Session imports now copy into a temporary sibling directory and publish the complete slot by rename. Existing destinations are rejected. Failed copies are cleaned up by the temporary directory owner. Save format is unchanged.
+- Windows Debug world probe and save-roundtrip targets built. The new asset-free archive regression passed. The engine roundtrip was skipped because authorized tilesheets were unavailable. No desktop run or production saves were accessed.
+- Local test execution required the Qt Debug runtime first on PATH and the existing probe runtime directory second. Earlier attempts without the matching runtime failed to launch.
+- Remaining work includes asset-backed roundtrip and desktop acceptance, release packaging and persistent player-save integration. The world executable remains a disposable probe. Check PR/CI after publication.
+
+---
+
 # Knomira — audio cleanup under review
 
 - PR #106 source 263852cbad68206b7a45ae03dc45ee6841519597 delays OpenAL buffer allocation until WAV validation and releases handles if upload fails. Windows Debug build and isolated brewing regression passed with exit 0. The previous 18-buffer shutdown warning was absent. Missing audio messages remain expected in this fixture. Valid audio playback and upload-failure injection remain unverified.
