@@ -62,11 +62,20 @@ inline QString exportSlot(const QString& slot, const QString& parent) {
 
 // Destination must be a new directory beneath a caller-owned temporary root.
 inline bool importSlot(const QString& archive, const QString& destination) {
-    if (!isArchive(archive) || QFileInfo::exists(destination)) return false;
+    if (!isArchive(archive) || QFileInfo(destination).exists() || QFileInfo(destination).isSymLink()
+        || QFileInfo(destination).isJunction()) return false;
     const QString source = QDir(archive).canonicalPath();
     const QString parent = QFileInfo(destination).dir().canonicalPath();
     if (source.isEmpty() || parent.isEmpty() || parent == source || parent.startsWith(source + QLatin1Char('/')))
         return false;
-    return QDir().mkdir(destination) && copyContents(source, destination) && hasSaveFiles(destination);
+    // Publish only a complete copy. The staging directory lives beside the
+    // destination so the final rename stays on the same filesystem.
+    QTemporaryDir staging(QDir(parent).filePath(QStringLiteral(".knomira-import-XXXXXX")));
+    if (!staging.isValid()) return false;
+    const QString stagedSlot = staging.filePath(QStringLiteral("slot"));
+    if (!QDir().mkdir(stagedSlot) || !copyContents(source, stagedSlot) || !hasSaveFiles(stagedSlot))
+        return false;
+    // QDir::rename refuses an existing destination. Never replace a save.
+    return QDir().rename(stagedSlot, destination);
 }
 } // namespace Knomira::SessionArchive

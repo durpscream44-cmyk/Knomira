@@ -136,6 +136,8 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         save_catalog.h
     )
     target_link_libraries(knomira_save_catalog_test PRIVATE Qt6::Core)
+    add_executable(knomira_session_archive_test session_archive_test.cpp session_archive.h)
+    target_link_libraries(knomira_session_archive_test PRIVATE Qt6::Core)
 
     add_executable(knomira_input_bindings_test
         input_bindings_test.cpp
@@ -450,7 +452,7 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     set_tests_properties(knomira_world_renderer_link_smoke_test PROPERTIES
         TIMEOUT 60)
     foreach(smoke_target IN ITEMS
-        knomira_save_catalog_test knomira_input_bindings_test knomira_world_probe_actions_test
+        knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_world_probe_actions_test
         knomira_engine_config_bootstrap_test knomira_engine_services_bootstrap_test
         knomira_newgame_settings_bootstrap_test knomira_io_data_root_test
         knomira_io_data_root_production_test knomira_engine_lifecycle_test)
