@@ -6,6 +6,12 @@ The Windows Debug disposable test with one settler, sixteen wheat plots, a kitch
 
 The observed bread loss occurred during startup. Later annual boundaries were stable in this run. Inventory changes can include items in transit, so they are not exact consumption counts. Grain accumulation suggests investigating processing throughput before increasing farm area. This test does not establish indefinite survival or balance for larger colonies.
 
+## Four-settler capacity check
+
+A second disposable three-year run used four settlers, 64 one-tile wheat plots, and four kitchens and distilleries. Initial bread and grain were scaled to four times the default amounts to allow for the longer production ramp. No drinks were supplied. All four settlers survived the test and the process exited 0.
+
+Yearly bread production was 314, 244 and 231. Bread inventory changes were +46, -26 and -41. Grain changes were -10, +153 and +161. Beer production was 212, 136 and 136, with beer stock changes +80, 0 and 0. The later annual bread deficits show this setup is not sustainable for four settlers. Grain accumulation alongside falling bread points to a production-chain or worker-time bottleneck, but these measurements do not identify which one. No gameplay balance change is justified yet.
+
 ## Baseline and limits
 
 Current source includes PR #105 at c92e61f6d1630e977fd45f677773d3f0d81bf4cf. Windows Debug tests use authorized local tilesheets and disposable save roots. Debug elapsed times include world generation and shutdown and do not establish Release frame rates.
