@@ -1,9 +1,21 @@
+# Knomira — session folder browser
+
+**CP-2026-12-23-02 · T112**
+
+- Source c2964c97b83cb6d43a41a273074037c762199c7c on `completion/session-library`, based on merged PR #111 at 29f326587bb2fc317b1d3976c25297c8d41d4232.
+- The world menu can browse an explicitly chosen folder of exported session archives, select one, and import it into the disposable runtime. Scans are nonrecursive and read-only.
+- Windows Debug world target built and the asset-free archive regression passed. The new dialog flow has not been tested interactively. The build remains a disposable probe; persistent native player saves and release packaging remain open.
+- No production saves were accessed. Publish and verify Windows CI before integration.
+
+---
+
 # Knomira — session import safety
 
 **CP-2026-12-23-01 · T111**
 
 - Source f0df1c8ab7360856950a262b3bac82e9677083e9 on `completion/session-import-safety`, based on integration 02339d6739dc500e0911a1fa90a910d925fcf8a1.
 - PR #111. Follow-up workflow source 18f7fc464412abc8d676300f6bda3d866fdeb373 adds the asset-free test to Windows CI. The first run on the earlier head passed the two RmlUi workflows; the Noesis-free workflow was still running when checked. Verify the new head separately.
+- All three Windows workflows passed at acc51444df541d3059b3e0f323254c2cf41f8b44. PR #111 merged at 29f326587bb2fc317b1d3976c25297c8d41d4232.
 - Session imports now copy into a temporary sibling directory and publish the complete slot by rename. Existing destinations are rejected. Failed copies are cleaned up by the temporary directory owner. Save format is unchanged.
 - Windows Debug world probe and save-roundtrip targets built. The new asset-free archive regression passed. The engine roundtrip was skipped because authorized tilesheets were unavailable. No desktop run or production saves were accessed.
 - Local test execution required the Qt Debug runtime first on PATH and the existing probe runtime directory second. Earlier attempts without the matching runtime failed to launch.
