@@ -385,6 +385,20 @@ int main(int argc, char** argv) {
             std::printf("Food diagnostic free stockpiled bread %lld beer %lld\n",
                         static_cast<long long>(game->inv()->tradeInventory("Bread", "Wheat").size()),
                         static_cast<long long>(game->inv()->tradeInventory("Beer", "Wheat").size()));
+            const auto printOutputContents = [&](const QList<Workshop*>& workshops, const char* label) {
+                QMap<QString, int> contents;
+                for (auto* workshop : workshops) {
+                    Position output = workshop->outputPos();
+                    PositionEntry items;
+                    if (game->inv()->getObjectsAtPosition(output, items))
+                        for (auto id : items) ++contents[game->inv()->itemSID(id)];
+                }
+                for (auto it = contents.cbegin(); it != contents.cend(); ++it)
+                    std::printf("Food diagnostic %s output contains %s %d\n", label,
+                                it.key().toUtf8().constData(), it.value());
+            };
+            printOutputContents(kitchens, "kitchen");
+            printOutputContents(distilleries, "distillery");
             for (auto it = diagnosticCounts.cbegin(); it != diagnosticCounts.cend(); ++it)
                 std::printf("Food diagnostic %s %d\n", it.key().toUtf8().constData(), it.value());
             std::fflush(stdout);
