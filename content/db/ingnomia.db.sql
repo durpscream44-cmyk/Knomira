@@ -12947,7 +12947,7 @@ INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTim
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('StoneSawblade',1,NULL,'Sawblade',50.0,NULL,'Stone','Masonry');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('KnifeBlade',1,NULL,'KnifeBlade',50.0,NULL,'Stone','Masonry');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Block',1,NULL,'Block',10.0,NULL,'Stone','Masonry');
-INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Bread',1,NULL,'Bread',20.0,NULL,'Grain','Cooking');
+INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Bread',2,NULL,'Bread',20.0,NULL,'Grain','Cooking');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Beer',1,NULL,'Beer',20.0,NULL,'Grain','Brewing');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Wine',1,NULL,'Wine',20.0,NULL,'Berries','Brewing');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('HoneyWine',1,NULL,'Wine',20.0,NULL,'Honey','Brewing');
@@ -13139,7 +13139,7 @@ INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTim
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('AutomatonCoreMark1',1,NULL,'AutomatonCoreMark1',200.0,NULL,'Metal','Engineering');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('AutomatonCoreMark2',1,NULL,'AutomatonCoreMark2',200.0,NULL,'Metal','Engineering');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Flour',1,NULL,'Flour',20.0,NULL,'Grain','Cooking');
-INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('FlourKitchen',1,NULL,'Flour',100.0,NULL,'Grain','Cooking');
+INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('FlourKitchen',2,NULL,'Flour',100.0,NULL,'Grain','Cooking');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('BoneTable',1,NULL,'Table',60.0,NULL,'Bone','Bonecarving');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('BoneChair',1,NULL,'Chair',50.0,NULL,'Bone','Bonecarving');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('BoneBedFrame',1,NULL,'BoneBedFrame',50.0,NULL,'Bone','Bonecarving');
