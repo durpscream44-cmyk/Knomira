@@ -1,3 +1,18 @@
+# Knomira — ten gnome food and drink capacity
+
+**CP-2026-12-24-01 · local diagnostic**
+
+- Branch `completion/ten-gnome-capacity`, based on the source of merged PR #117 (merge commit `46038b1c3429ab4f36055f33b97ffc001acba982`). Changes are limited to the disposable food test and this checkpoint. No production saves were accessed.
+- The test now supports 10 settlers, optional cooking priorities and progress output. The fixture supplies construction materials, initial bread and grain, 160 wheat plots, 10 kitchens and 10 distilleries. It supplies no drinks. These are capacity experiments, not default embark conditions.
+- Two default-priority runs failed in year 1 at ticks 13121 and 13505 with 9 and 8 survivors respectively. Both had over 360 bread, grain available and no stored beer. Seven and eleven beer had been brewed. The exact causes of death were not captured.
+- With two cooking and two brewing priorities, all 10 survived five years. Bread fell 73 and beer rose 49 between the first and final annual samples. The strict reserve check failed.
+- With three cooking and two brewing priorities, all 10 survived five years. Bread fell 2 and beer rose 1 after startup. The strict reserve check failed. With four cooking and two brewing priorities, all 10 survived, bread fell 36 and beer rose 19. The strict check also failed.
+- Windows Debug builds succeeded. Each run used an isolated temporary data root. Priorities are preferences and do not guarantee exclusive jobs. Results vary between runs, and the test has not established a reliable sustainable configuration. Grain accumulated by roughly 700 per year in the later runs.
+- Local logs are in `build/ten-gnome-food-test.log`, `build/ten-gnome-food-diagnostic.log`, `build/ten-gnome-three-cooks.log`, `build/ten-gnome-four-cooks.log` and `build/ten-gnome-roles-progress.log`. They contain repeated preexisting empty-expression warnings. Runs exited 1 for the reported failure.
+- Next measure actual kitchen job time, output blocking and bread consumption across annual boundaries. Check whether brewing startup or access causes early thirst losses. Avoid changing balance based on priority counts alone.
+
+---
+
 # Knomira — sustained food cycle and storage presets
 
 **CP-2026-12-23-07 · T117 · source 0222910f025fe74afc09c9975ba45edc8c2d4742**
