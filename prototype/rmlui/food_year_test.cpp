@@ -1,4 +1,4 @@
-// Disposable accelerated multi-year food/drink test. Supports one or four
+// Disposable accelerated multi-year food/drink test. Supports one, four or ten
 // settlers to compare per-colony throughput. No drinks are supplied.
 #include <QPointer>
 #include "stockpile_defaults.h"
@@ -78,7 +78,8 @@ int main(int argc, char** argv) {
     try {
         const int requestedSettlers = qEnvironmentVariableIsEmpty("KNOMIRA_FOOD_SETTLERS")
             ? 1 : qEnvironmentVariableIntValue("KNOMIRA_FOOD_SETTLERS");
-        require(requestedSettlers == 1 || requestedSettlers == 4, "Use one or four test settlers");
+        require(requestedSettlers == 1 || requestedSettlers == 4 || requestedSettlers == 10,
+                "Use one, four or ten test settlers");
         const int years = qEnvironmentVariableIsEmpty("KNOMIRA_FOOD_YEARS")
             ? 3 : qEnvironmentVariableIntValue("KNOMIRA_FOOD_YEARS");
         require(years == 1 || years == 3 || years == 5, "Use one, three or five test years");
@@ -131,14 +132,18 @@ int main(int argc, char** argv) {
         auto* game = manager.game();
         require(game && game->gm()->gnomes().size() == requestedSettlers, "Could not start test colony");
         const bool assignFoodRoles = qEnvironmentVariableIntValue("KNOMIRA_FOOD_ASSIGN_ROLES") == 1;
-        if (assignFoodRoles && requestedSettlers == 4) {
+        if (assignFoodRoles && requestedSettlers >= 4) {
             int index = 0;
+            const int cookCount = requestedSettlers == 10
+                ? qBound(1, qEnvironmentVariableIntValue("KNOMIRA_FOOD_COOKS") > 0
+                    ? qEnvironmentVariableIntValue("KNOMIRA_FOOD_COOKS") : 2, 8) : 1;
             for (const auto& gnome : game->gm()->gnomes()) {
                 QStringList priorities = gnome->skillPrios();
                 const int role = index++;
-                const QStringList lead = role == 0
+                const int specialists = requestedSettlers == 10 ? 2 : 1;
+                const QStringList lead = role < cookCount
                     ? QStringList{"Cooking", "Hauling"}
-                    : role == 1 ? QStringList{"Brewing", "Hauling"}
+                    : role < cookCount + specialists ? QStringList{"Brewing", "Hauling"}
                     : QStringList{"Farming", "Horticulture", "Hauling"};
                 for (const auto& skill : lead) priorities.removeAll(skill);
                 priorities = lead + priorities;
@@ -273,6 +278,12 @@ int main(int argc, char** argv) {
             kitchen->addJob("FlourKitchen", int(CraftMode::Repeat), 1, {"Wheat"});
         }
         const auto initialBread = game->inv()->itemCount("Bread", "Wheat");
+        std::printf("Setup complete tick %llu beer %lld\n", static_cast<unsigned long long>(GameState::tick),
+                    static_cast<long long>(game->inv()->itemCount("Beer", "Wheat")));
+        for (const auto& gnome : game->gm()->gnomes())
+            std::printf("Setup settler %u hunger %.1f thirst %.1f\n", gnome->id(),
+                        double(gnome->need("Hunger")), double(gnome->need("Thirst")));
+        std::fflush(stdout);
         const int year = GameState::year;
         const int yearTicks = 4 * DB::select("NumDays", "Seasons", QString("Spring")).toInt() * Global::util->ticksPerDay;
         // Measure each year's production and stock changes independently.
@@ -332,6 +343,14 @@ int main(int argc, char** argv) {
         for (int i = 0; i < years * yearTicks / 64; ++i) {
             const int previousYear = GameState::year;
             advance(manager, 64);
+            if (qEnvironmentVariableIntValue("KNOMIRA_FOOD_PROGRESS") == 1 && i % 128 == 0) {
+                std::printf("Food progress year %d tick %llu living %lld bread %lld beer %lld\n",
+                            int(GameState::year), static_cast<unsigned long long>(GameState::tick),
+                            static_cast<long long>(game->gm()->gnomes().size()),
+                            static_cast<long long>(game->inv()->itemCount("Bread", "Wheat")),
+                            static_cast<long long>(game->inv()->itemCount("Beer", "Wheat")));
+                std::fflush(stdout);
+            }
             if (profileWork && i % 16 == 0) sampleAssignments();
             if (GameState::year != previousYear) {
                 const FoodSample current = sample();
