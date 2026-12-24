@@ -58,6 +58,7 @@
 #include "pasture_choices.h"
 #include "auto_snapshot_schedule.h"
 #include "world_probe_actions.h"
+#include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/workshop.h"
@@ -1932,6 +1933,8 @@ protected:
                         bool haveFarmCandidate = false;
                         auto* game = Global::eventConnector->game();
                         const int farmsBefore = game ? game->fm()->countFarms() : 0;
+                        const auto stockpilesBefore = game && orderAction == "CreateStockpile"
+                            ? game->spm()->allStockpiles() : QList<unsigned int>();
                         if (orderAction == "CreateFarm" && Global::sel->hasFirstClick()) {
                             for (const auto& tile : selection) {
                                 if (tile.second) {
@@ -1942,6 +1945,32 @@ protected:
                             }
                         }
                         Global::eventConnector->aggregatorSelection()->onLeftClick(shift, ctrl);
+                        if (game && orderAction == "CreateStockpile") {
+                            for (const auto id : game->spm()->allStockpiles()) {
+                                if (!stockpilesBefore.contains(id)) {
+                                    if (auto* stockpile = game->spm()->getStockpile(id)) {
+                                        const QStringList choices{"General storage", "Food and drinks", "Farm goods"};
+                                        const bool wasPaused = engineProbe_->paused();
+                                        worldIoPending_ = true;
+                                        engineProbe_->setPaused(true);
+                                        bool accepted = false;
+                                        const QString preset = QInputDialog::getItem(
+                                            nullptr, "Stockpile contents", "Choose what this stockpile accepts",
+                                            choices, 0, false, &accepted);
+                                        const QStringList categories = !accepted || preset == choices.first()
+                                            ? QStringList{}
+                                            : preset == choices.at(1) ? QStringList{"Food", "Drinks"}
+                                            : QStringList{"Grown"};
+                                        configureNewShellStockpile(*stockpile, *game->inv(), categories);
+                                        engineProbe_->setPaused(wasPaused);
+                                        worldIoPending_ = false;
+                                        RefreshSimulationStatus();
+                                        if (!accepted && status)
+                                            status->SetInnerRML("Stockpile created with general storage filters.");
+                                    }
+                                }
+                            }
+                        }
                         if (haveFarmCandidate && game && game->fm()->countFarms() > farmsBefore) {
                             if (auto* farm = game->fm()->getFarmAtPos(farmCandidate)) farm->setPlantType("Wheat");
                         }

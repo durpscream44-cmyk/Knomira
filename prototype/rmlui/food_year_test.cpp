@@ -1,6 +1,7 @@
 // Disposable accelerated multi-year food/drink test. Supports one or four
 // settlers to compare per-colony throughput. No drinks are supplied.
 #include <QPointer>
+#include "stockpile_defaults.h"
 #include "../../src/base/config.h"
 #include "../../src/base/selection.h"
 #include "../../src/game/stockpilemanager.h"
@@ -78,6 +79,10 @@ int main(int argc, char** argv) {
         const int requestedSettlers = qEnvironmentVariableIsEmpty("KNOMIRA_FOOD_SETTLERS")
             ? 1 : qEnvironmentVariableIntValue("KNOMIRA_FOOD_SETTLERS");
         require(requestedSettlers == 1 || requestedSettlers == 4, "Use one or four test settlers");
+        const int years = qEnvironmentVariableIsEmpty("KNOMIRA_FOOD_YEARS")
+            ? 3 : qEnvironmentVariableIntValue("KNOMIRA_FOOD_YEARS");
+        require(years == 1 || years == 3 || years == 5, "Use one, three or five test years");
+        const bool requireSustainability = qEnvironmentVariableIntValue("KNOMIRA_FOOD_REQUIRE_SUSTAINABLE") == 1;
         require(QDir::isAbsolutePath(content) && QFileInfo::exists(content + "/tilesheet/default.png"),
                 "Invalid authorized content directory");
         QTemporaryDir root;
@@ -125,6 +130,21 @@ int main(int argc, char** argv) {
         connector->onStartNewGame();
         auto* game = manager.game();
         require(game && game->gm()->gnomes().size() == requestedSettlers, "Could not start test colony");
+        const bool assignFoodRoles = qEnvironmentVariableIntValue("KNOMIRA_FOOD_ASSIGN_ROLES") == 1;
+        if (assignFoodRoles && requestedSettlers == 4) {
+            int index = 0;
+            for (const auto& gnome : game->gm()->gnomes()) {
+                QStringList priorities = gnome->skillPrios();
+                const int role = index++;
+                const QStringList lead = role == 0
+                    ? QStringList{"Cooking", "Hauling"}
+                    : role == 1 ? QStringList{"Brewing", "Hauling"}
+                    : QStringList{"Farming", "Horticulture", "Hauling"};
+                for (const auto& skill : lead) priorities.removeAll(skill);
+                priorities = lead + priorities;
+                gnome->setSkillPrios(priorities);
+            }
+        }
         QSet<unsigned int> settlers;
         for (const auto& gnome : game->gm()->gnomes()) settlers.insert(gnome->id());
         const Position worker = game->gm()->gnomes().first()->getPos();
@@ -176,15 +196,16 @@ int main(int argc, char** argv) {
             kitchens.append(buildWorkshop("Kitchen"));
             distilleries.append(buildWorkshop("Distillery"));
         }
-        // Provide a real stockpile so finished flour can be hauled away from
-        // the kitchen output and made available to the next craft job.
-        for (int n = 0; n < requestedSettlers; ++n) {
+        // Provide enough real storage for crop and workshop outputs. A single
+        // tile fills during a multi-year run and blocks workshop output.
+        {
         Global::sel->setAction("CreateStockpile");
         Position stockTile;
         bool stockFound = false;
         int stockDistance = 1000000;
         for (int y = 1; y < 63; ++y) for (int x = 1; x < 63; ++x) {
             Position candidate(x, y, worker.z);
+            if (x > 42 || y > 42) continue;
             if (candidate.distSquare(worker) >= stockDistance) continue;
             Global::sel->updateSelection(candidate, false, false);
             const auto& selection = Global::sel->getSelection();
@@ -199,9 +220,18 @@ int main(int argc, char** argv) {
         require(stockFound, "No valid stockpile location");
         Global::sel->updateSelection(stockTile, false, false);
         require(!Global::sel->leftClick(stockTile, false, false), "Stockpile did not await second corner");
-        Global::sel->updateSelection(stockTile, false, false);
-        require(Global::sel->leftClick(stockTile, false, false) &&
+        Position farCorner(stockTile.x + 19, stockTile.y + 19, stockTile.z);
+        Global::sel->updateSelection(farCorner, false, false);
+        require(Global::sel->leftClick(farCorner, false, false) &&
                 game->spm()->getStockpileAtPos(stockTile), "Stockpile creation failed");
+        auto* testStockpile = game->spm()->getStockpileAtPos(stockTile);
+        configureNewShellStockpile(*testStockpile, *game->inv(), {"Food", "Drinks"});
+        std::printf("Stockpile active item filters %lld\n",
+                    static_cast<long long>(testStockpile->filter().getActiveSimple().size()));
+        for (const auto& gnome : game->gm()->gnomes())
+            std::printf("Settler %u cooking skill %d hauling enabled %d\n", gnome->id(),
+                        gnome->getSkillLevel("Cooking"), gnome->skillPrios().contains("Hauling"));
+        std::fflush(stdout);
         Global::sel->clear();
         }
         config.set("DaysToNextAutoSave", 100000);
@@ -263,8 +293,10 @@ int main(int argc, char** argv) {
             return s;
         };
         FoodSample previous = sample();
+        FoodSample afterStartup = previous;
         const bool profileWork = qEnvironmentVariableIntValue("KNOMIRA_FOOD_PROFILE_WORK") == 1;
         QMap<QString, int> workSamples;
+        QMap<QString, int> workshopSamples;
         const auto sampleAssignments = [&]() {
             QSet<unsigned int> assigned;
             for (const auto& job : game->jm()->allJobs()) {
@@ -279,13 +311,31 @@ int main(int argc, char** argv) {
                 }
             }
             workSamples[QStringLiteral("Unassigned")] += settlers.size() - assigned.size();
+            for (const auto& job : game->jm()->allJobs()) {
+                if (!job || (job->type() != "HauleItem" && job->type() != "HauleMultipleItems")) continue;
+                ++workSamples[QStringLiteral("Hauling jobs queued")];
+                if (!job->activeWorkers().isEmpty())
+                    ++workSamples[QStringLiteral("Hauling jobs active")];
+            }
+            for (auto* kitchen : kitchens) {
+                Position output = kitchen->outputPos();
+                const QString state = game->inv()->countItemsAtPos(output) >= 20
+                    ? QStringLiteral("output full")
+                    : !game->jm()->getJobAtPos(kitchen->pos()).isNull() ? QStringLiteral("job pending")
+                    : !game->inv()->getClosestItems(kitchen->inputPos(), true, "Flour", "Wheat", 1).isEmpty()
+                        ? QStringLiteral("flour available")
+                    : !game->inv()->getClosestItems(kitchen->inputPos(), true, "Grain", "Wheat", 1).isEmpty()
+                        ? QStringLiteral("grain available") : QStringLiteral("no reachable input");
+                ++workshopSamples[state];
+            }
         };
-        for (int i = 0; i < 3 * yearTicks / 64; ++i) {
+        for (int i = 0; i < years * yearTicks / 64; ++i) {
             const int previousYear = GameState::year;
             advance(manager, 64);
             if (profileWork && i % 16 == 0) sampleAssignments();
             if (GameState::year != previousYear) {
                 const FoodSample current = sample();
+                if (GameState::year == year + 1) afterStartup = current;
                 qInfo() << "Annual inventory" << GameState::year
                         << "bread" << game->inv()->itemCount("Bread", "Wheat")
                         << "flour" << game->inv()->itemCount("Flour", "Wheat")
@@ -299,11 +349,29 @@ int main(int argc, char** argv) {
                             current.grain - previous.grain, current.beer - previous.beer);
                 std::fflush(stdout);
                 if (profileWork) {
+                    int stockpileFields = 0, storedItems = 0, pendingHaulStockpiles = 0;
+                    for (const auto id : game->spm()->allStockpiles()) {
+                        auto* stockpile = game->spm()->getStockpile(id);
+                        if (!stockpile) continue;
+                        if (stockpile->stillHasJobs()) ++pendingHaulStockpiles;
+                        for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+                            Position tile(x, y, worker.z);
+                            if (game->spm()->getStockpileAtPos(tile) != stockpile) continue;
+                            ++stockpileFields;
+                            storedItems += stockpile->itemCount(tile.toInt());
+                        }
+                    }
+                    std::printf("Storage sample year %d fields %d stored items %d stockpiles with haul jobs %d\n",
+                                int(GameState::year), stockpileFields, storedItems, pendingHaulStockpiles);
                     for (auto it = workSamples.cbegin(); it != workSamples.cend(); ++it)
                         std::printf("Work sample year %d %s %d\n", int(GameState::year),
                                     it.key().toUtf8().constData(), it.value());
+                    for (auto it = workshopSamples.cbegin(); it != workshopSamples.cend(); ++it)
+                        std::printf("Kitchen sample year %d %s %d\n", int(GameState::year),
+                                    it.key().toUtf8().constData(), it.value());
                     std::fflush(stdout);
                     workSamples.clear();
+                    workshopSamples.clear();
                 }
                 previous = current;
             }
@@ -315,6 +383,16 @@ int main(int argc, char** argv) {
                             static_cast<long long>(living.size()), static_cast<long long>(settlers.size()),
                             static_cast<long long>(game->inv()->itemCount("Bread", "Wheat")),
                             static_cast<long long>(game->inv()->itemCount("Beer", "Wheat")));
+                int brewedSoFar = 0;
+                for (auto* distillery : distilleries) for (const auto& job : distillery->jobList())
+                    if (job.craftID == "Beer") brewedSoFar += job.alreadyCrafted;
+                std::printf("Failure stock grain %lld flour %lld brewed %d\n",
+                            static_cast<long long>(game->inv()->itemCount("Grain", "Wheat")),
+                            static_cast<long long>(game->inv()->itemCount("Flour", "Wheat")), brewedSoFar);
+                for (const auto& gnome : game->gm()->gnomes())
+                    std::printf("Survivor %u hunger %.1f thirst %.1f activity %s\n", gnome->id(),
+                                double(gnome->need("Hunger")), double(gnome->need("Thirst")),
+                                gnome->getActivity().toUtf8().constData());
                 std::fflush(stdout);
             }
             require(living == settlers, "A test settler did not survive");
@@ -335,9 +413,18 @@ int main(int argc, char** argv) {
                 << "hunger" << game->gm()->gnomes().first()->need("Hunger");
         const auto finalBread = game->inv()->itemCount("Bread", "Wheat");
         qInfo() << "Final bread" << finalBread << "grain" << game->inv()->itemCount("Grain", "Wheat") << "seeds" << game->inv()->itemCount("Seed", "Wheat");
-        require(GameState::year == year + 3 && GameState::seasonString == "Spring" &&
+        require(GameState::year == year + years && GameState::seasonString == "Spring" &&
                 flour > 1 && bread > int(initialBread) && finalBread > 0 &&
                 initialBread + bread > finalBread, "Yearly production or consumption failed");
+        if (requireSustainability) {
+            const FoodSample final = sample();
+            std::printf("Post-startup reserve change bread %d beer %d over %d years\n",
+                        final.bread - afterStartup.bread, final.beer - afterStartup.beer, years - 1);
+            std::fflush(stdout);
+            // A bottle can be in transit at the sampled boundary.
+            require(final.bread >= afterStartup.bread && final.beer >= afterStartup.beer - 2,
+                    "Food or drink reserves declined after startup");
+        }
         qInfo() << "Bread inventory" << initialBread << "->" << finalBread;
         for (auto* kitchen : kitchens) {
             for (const auto& job : kitchen->jobList())
