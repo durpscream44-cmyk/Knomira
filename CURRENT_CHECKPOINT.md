@@ -1,3 +1,17 @@
+# Knomira — kitchen throughput and drink access
+
+**CP-2026-12-24-02 · diagnostic follow-up to draft PR #118**
+
+- Added opt-in `KNOMIRA_FOOD_DIAGNOSTICS=1` to the disposable test. It samples output blocking, queued work, reachable drinks, thirst and need replenishments. Replenishment counts are inferred from changes between samples. Stockpiled counts include only free items. No gameplay balance or production saves changed.
+- The default setup delayed all orders until every workshop was built. A run ended with 8 of 10 alive at tick 13441, minimum sampled thirst −99 and 40 critical samples without a reachable drink. Both missing gnomes had last sampled thirst −99 and no observed drink. This strongly suggests thirst, but no death event was captured.
+- Added opt-in `KNOMIRA_FOOD_EARLY_ORDERS=1` to queue each workshop's orders as it opens. With default priorities, all 10 survived three years. After startup bread changed +1 and beer −7, failing the strict reserve check. The fixture's setup timing contributed to the earlier failure.
+- The late-order run with three cooking and two brewing priorities had all 10 alive, minimum sampled thirst 24–25. In years 2 and 3, kitchens were at the output limit in 154/170 and 149/170 samples. Bread fell 42 and beer rose 22 after startup. Samples are not elapsed work time.
+- Moving hauling first for all 10 caused a thirst loss in year 1. With three cooking priorities, two brewing priorities and one hauling priority, all 10 survived three years. Bread fell 55 and beer rose 15 after startup. Free stockpiled beer was 83 and 89 at the first two annual boundaries. The strict reserve check still failed.
+- Windows Debug build succeeded. All runs used isolated roots, no supplied drinks, 160 wheat plots, 10 kitchens and 10 distilleries. Logs are `build/ten-default-diagnostics.log`, `build/ten-prioritized-diagnostics.log`, `build/ten-early-default.log`, `build/ten-early-haul-first.log` and `build/ten-early-one-hauler.log`. Runs exited 1 for survival or reserve failures. Randomness and setup differences limit comparisons.
+- Next investigate how to keep workshop output moving without starving production. Measure hauling and workshop work over time and verify a targeted change against repeated runs. No sustainable configuration is established yet.
+
+---
+
 # Knomira — ten gnome food and drink capacity
 
 **CP-2026-12-24-01 · local diagnostic**
