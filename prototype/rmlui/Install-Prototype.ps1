@@ -1,14 +1,20 @@
 # Install the latest successful Windows RmlUi prototype into this Knomira checkout.
-# Usage: .\prototype\rmlui\Install-Prototype.ps1 [-QtHost | -GameShell] [-NoLaunch]
+# Usage: .\prototype\rmlui\Install-Prototype.ps1 [-QtHost | -GameShell | -WorldProbe -RunId <id>] [-NoLaunch]
 [CmdletBinding()]
 param(
     [switch]$QtHost,
     [switch]$GameShell,
+    [switch]$WorldProbe,
+    [string]$RunId,
     [switch]$NoLaunch
 )
 
 $ErrorActionPreference = 'Stop'
-if ($QtHost -and $GameShell) { throw 'Choose either -QtHost or -GameShell, not both.' }
+if (([int]$QtHost.IsPresent + [int]$GameShell.IsPresent + [int]$WorldProbe.IsPresent) -gt 1) {
+    throw 'Choose only one of -QtHost, -GameShell or -WorldProbe.'
+}
+if ($WorldProbe -and $RunId -notmatch '^[0-9]+$') { throw '-WorldProbe requires an explicit successful Windows run ID.' }
+if (!$WorldProbe -and $RunId) { throw '-RunId is only supported with -WorldProbe.' }
 $repository = 'durpscream44-cmyk/Knomira'
 # Use the feature branch artifact for the opt-in remappable-controls test,
 # leaving the user's verified noesis-free-shell branch/build untouched.
@@ -18,10 +24,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Unable to identify the Knomira Git checkout.' 
 $currentBranch = $currentBranch.Trim()
 $gameShellBranch = if ($currentBranch -eq 'feature/controls-menu-redesign') { 'feature/controls-menu-redesign' } elseif ($currentBranch -eq 'feature/remappable-controls') { 'feature/remappable-controls' } else { 'feature/noesis-free-shell' }
 $branch = if ($GameShell) { $gameShellBranch } elseif ($QtHost) { 'feature/rmlui-qt-host' } else { 'feature/rmlui-menu-prototype' }
-$workflow = if ($GameShell) { 'noesis-free-shell.yml' } elseif ($QtHost) { 'rmlui-qt-host.yml' } else { 'rmlui-prototype.yml' }
-$artifactName = if ($GameShell) { 'knomira-game-shell-windows-debug' } elseif ($QtHost) { 'knomira-rmlui-qt-host-windows-debug' } else { 'knomira-rmlui-prototype-windows-debug' }
-$exeName = if ($GameShell) { 'knomira_game_shell.exe' } elseif ($QtHost) { 'knomira_rmlui_qt_host.exe' } else { 'knomira_rmlui_prototype.exe' }
-$folderName = if ($GameShell -and $gameShellBranch -eq 'feature/controls-menu-redesign') { 'desktop-test-controls-v2' } elseif ($GameShell -and $gameShellBranch -eq 'feature/remappable-controls') { 'desktop-test-controls' } elseif ($GameShell) { 'desktop-test-game-shell' } elseif ($QtHost) { 'desktop-test-qt' } else { 'desktop-test' }
+$workflow = if ($GameShell -or $WorldProbe) { 'noesis-free-shell.yml' } elseif ($QtHost) { 'rmlui-qt-host.yml' } else { 'rmlui-prototype.yml' }
+$artifactName = if ($GameShell -or $WorldProbe) { 'knomira-game-shell-windows-debug' } elseif ($QtHost) { 'knomira-rmlui-qt-host-windows-debug' } else { 'knomira-rmlui-prototype-windows-debug' }
+$exeName = if ($WorldProbe) { 'knomira_game_shell_world_probe.exe' } elseif ($GameShell) { 'knomira_game_shell.exe' } elseif ($QtHost) { 'knomira_rmlui_qt_host.exe' } else { 'knomira_rmlui_prototype.exe' }
+$folderName = if ($WorldProbe) { 'desktop-test-world-probe' } elseif ($GameShell -and $gameShellBranch -eq 'feature/controls-menu-redesign') { 'desktop-test-controls-v2' } elseif ($GameShell -and $gameShellBranch -eq 'feature/remappable-controls') { 'desktop-test-controls' } elseif ($GameShell) { 'desktop-test-game-shell' } elseif ($QtHost) { 'desktop-test-qt' } else { 'desktop-test' }
 $parent = Join-Path $root 'build\rmlui-prototype'
 $destination = Join-Path $parent $folderName
 
@@ -42,9 +48,18 @@ if ($LASTEXITCODE -ne 0) {
 
 # --jq returns exactly one run ID. Do not collect a full JSON array in
 # @(...), which Windows PowerShell can treat as a nested array.
-$runId = & $ghExe run list --repo $repository --workflow $workflow --branch $branch --status success --limit 1 --json databaseId --jq '.[0].databaseId'
-if ($LASTEXITCODE -ne 0) {
-    throw 'Failed to query GitHub Actions.'
+if ($WorldProbe) {
+    $run = & $ghExe run view $RunId --repo $repository --json headSha,conclusion,workflowName | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or !$run) { throw 'Could not verify the requested world-probe run.' }
+    $checkoutSha = [string](& git -C $root rev-parse HEAD)
+    if ($LASTEXITCODE -ne 0 -or $run.headSha -ne $checkoutSha.Trim() -or
+        $run.conclusion -ne 'success' -or $run.workflowName -ne 'Knomira Noesis-Free Game Shell (Windows)') {
+        throw 'The run must be a successful Noesis-free Windows workflow for this exact checkout.'
+    }
+    $runId = $RunId
+} else {
+    $runId = & $ghExe run list --repo $repository --workflow $workflow --branch $branch --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to query GitHub Actions.' }
 }
 $runId = ([string]$runId).Trim()
 if ($runId -notmatch '^[0-9]+$') {
@@ -101,7 +116,7 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $staging $exeName))) {
         throw "The artifact is missing $exeName."
     }
-    $documentName = if ($GameShell) { 'game_shell.rml' } else { 'main_menu.rml' }
+    $documentName = if ($GameShell -or $WorldProbe) { 'game_shell.rml' } else { 'main_menu.rml' }
     if (-not (Test-Path -LiteralPath (Join-Path $staging $documentName))) {
         throw "The artifact is missing $documentName."
     }
@@ -127,7 +142,10 @@ try {
 
 $exe = Join-Path $destination $exeName
 Write-Host "Prototype installed at: $destination" -ForegroundColor Green
+if ($WorldProbe) {
+    Write-Host 'World probe requires authorized assets in KNOMIRA_TEST_CONTENT_DIR or the adjacent test-content folder. Saves remain disposable unless exported.' -ForegroundColor Yellow
+}
 if (-not $NoLaunch) {
-    Write-Host 'Opening the prototype menu...' -ForegroundColor Cyan
+    Write-Host 'Opening the prototype...' -ForegroundColor Cyan
     Start-Process -FilePath $exe -WorkingDirectory $destination
 }

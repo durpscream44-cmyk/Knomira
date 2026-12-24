@@ -22,11 +22,37 @@ public:
     bool prepare(QString* error);
     // Requires explicitly supplied, authorized tilesheets; test colony only.
     // Deliberately synchronous while rendering/thread integration is unverified.
-    bool startNewGame(QString* error);
+    bool startNewGame(QString* error, const QString& colonyName = QStringLiteral("RmlUi Probe Colony"),
+                      const QString& seed = QStringLiteral("120531"), int settlers = 1);
     bool hasGame() const;
+    // Test-only controls: valid only on the current probe's owning UI thread.
+    bool paused() const;
+    bool fast() const;
+    bool setPaused(bool paused);
+    bool setFast(bool fast);
     QString saveRoot() const;
+    // UI-thread snapshot of the original job manager, or -1 if unavailable.
+    int jobCount() const;
+    // Disposable squad controls. IDs are resolved again after every load.
+    QString squadStatus() const;
+    unsigned int selectedSquadId() const;
+    bool selectNextSettler();
+    bool addTestSquad();
+    bool moveSelectedSettler(bool forward);
+    bool unassignSelectedSettler();
+    // Only slots written by this probe in its marked temporary root may load.
+    bool saveTestColony(QString* error);
+    bool loadTestColony(QString* error);
+    bool loadTestColonyFrom(const QString& slot, QString* error);
+    bool endTestColony(QString* error);
+    bool hasTestSave() const;
+    QString exportSession(const QString& parent, QString* error);
+    QString importSession(const QString& archive, QString* error);
 
 private:
+    bool prepareContent(QString* error);
+    unsigned int selectedSettler_ = 0;
+    QString lastTestSave_;
     std::unique_ptr<QTemporaryDir> root_;
     std::unique_ptr<Config> config_;
     std::unique_ptr<GameManager> manager_;

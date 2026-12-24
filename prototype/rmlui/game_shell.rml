@@ -19,7 +19,7 @@
     button:focus { background-color: #576f65; border-color: #fff1b0; }
     button:focus-visible { background-color: #576f65; border-color: #fff1b0; }
     button:active { background-color: #6e836d; }
-    #save_browser, #exit_confirm, #settings_panel, #binding_capture { display: none; }
+    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #embark_panel, #save_import, #save_library { display: none; }
     #exit_yes { border-color: #c88977; }
     #save_list { height: 265px; overflow-y: auto; margin-bottom: 12px;
                  background-color: #17252a; padding: 12px; }
@@ -127,11 +127,15 @@
     /* Only the opt-in world-renderer probe shows this transparent HUD.
        Ordinary menus keep their original opaque screen background. */
     #world_hud { display: none; position: absolute; top: 16px; left: 16px;
-                 width: 410px; padding: 18px; border: 2px solid #bc9760;
+                 width: 410px; max-height: 90vh; overflow-y: auto; padding: 18px; border: 2px solid #bc9760;
                  background-color: #17262ce6; }
+    #world_hud p { display: block; width: 370px; }
+    #world_hud div { display: block; width: 370px; }
     #camera_status, #cursor_status, #selection_status, #action_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
     #tile_info { display: block; max-width: 330px; max-height: 190px; overflow-y: auto; margin: 8px 0px 0px 0px; color: #e3e9e6; font-size: 12px; }
     #world_hud button { width: 215px; min-height: 42px; margin-top: 12px; }
+    #world_hud .sim_control { display: inline-block; width: 165px; min-height: 32px; margin: 4px 4px 0px 0px; }
+    #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -145,10 +149,22 @@
       <button id="settings">Settings / Controls</button>
       <button id="quit">Exit</button>
     </div>
+    <div id="embark_panel" class="panel">
+      <p class="eyebrow">NEW COLONY</p>
+      <h2>Colony setup</h2>
+      <p>Choose a name, world seed and starting population.</p>
+      <button id="embark_name">Colony name</button>
+      <button id="embark_seed">New world seed</button>
+      <button id="embark_settlers">Starting settlers</button>
+      <button id="embark_start">Start colony</button>
+      <button id="embark_back">Back to main menu</button>
+    </div>
     <div id="save_browser" class="panel">
       <p class="eyebrow">ORIGINAL INGNOMIA SAVES</p>
       <h2>Saved Kingdoms</h2>
       <div id="save_list"></div>
+      <button id="save_import">Import session archive</button>
+      <button id="save_library">Browse session folder</button>
       <button id="save_back">Back to Main Menu</button>
     </div>
     <div id="exit_confirm" class="panel">
@@ -208,14 +224,73 @@
   </div>
   <div id="world_hud">
     <p class="eyebrow">ORIGINAL WORLD RENDERER · TEST ONLY</p>
-    <p>Camera test: drag or WASD / arrows pan, Q / E rotate, +/- zoom, PageUp / PageDown change floors. No gameplay or saving. Escape or Xbox B / Back exits.</p>
+    <button id="exit_world_probe">Exit Test</button>
     <p id="camera_status">Floor 100 | Zoom 1.00 | Rotation 0</p>
     <p id="cursor_status">Hover: —</p>
     <p id="selection_status">Selected: —</p>
     <p id="action_status">Mode: tile inspection</p>
     <p id="tile_info">Click a tile to inspect its contents.</p>
+    <p id="simulation_status">Simulation: paused</p>
+    <div>
+      <button class="sim_control" id="world_pause">Pause</button>
+      <button class="sim_control" id="world_resume">Resume</button>
+    </div>
+    <div>
+      <button class="sim_control" id="world_normal">Normal speed</button>
+      <button class="sim_control" id="world_fast">Fast speed</button>
+    </div>
     <button id="toggle_mine_preview">Preview mining</button>
-    <button id="exit_world_probe">Exit Test</button>
+    <button id="toggle_mine_designation">Designate mining</button>
+    <button id="toggle_tree_designation">Designate tree felling</button>
+    <button id="toggle_stockpile_designation">Create stockpile</button>
+    <button id="toggle_farm_designation">Create farm</button>
+    <button id="toggle_room_designation">Create personal room</button>
+    <button id="toggle_floor_designation">Build plank floor (pine)</button>
+    <button id="toggle_wall_designation">Build plank wall (pine)</button>
+    <button id="toggle_pasture_designation">Create pasture</button>
+    <button id="toggle_sawmill">Build sawmill</button>
+    <button id="queue_planks">Queue one plank at selected sawmill</button>
+    <p id="sawmill_status">Inspect a sawmill to queue planks.</p>
+    <button id="toggle_kitchen">Build kitchen</button>
+    <button id="mill_flour">Mill one flour at selected kitchen</button>
+    <button id="bake_bread">Bake one bread at selected kitchen</button>
+    <button id="repeat_baking">Repeat baking at selected kitchen</button>
+    <button id="repeat_milling">Repeat milling at selected kitchen</button>
+    <button id="cancel_kitchen_repeats">Cancel kitchen repeats</button>
+    <p>Queue repeat baking before milling to prioritize bread.</p>
+    <p id="kitchen_status">Inspect a kitchen to queue food.</p>
+    <button id="toggle_distillery">Build distillery</button>
+    <button id="brew_beer">Brew one beer at selected distillery</button>
+    <button id="repeat_brewing">Repeat brewing at selected distillery</button>
+    <button id="cancel_brewing">Cancel brewing repeats</button>
+    <p id="distillery_status">Inspect a distillery to queue drinks.</p>
+    <button id="cycle_pasture_animal">Change selected pasture animal</button>
+    <p id="pasture_animal_status">Inspect a pasture tile to change its animal.</p>
+    <p>Changing the animal type releases animals assigned to this pasture.</p>
+    <button id="cycle_farm_crop">Change selected farm crop</button>
+    <button id="toggle_farm_harvest">Toggle selected farm harvest</button>
+    <p id="farm_crop_status">Inspect a farm tile to change its crop.</p>
+    <div>
+      <button class="sim_control" id="world_save_test">Save test</button>
+      <button class="sim_control" id="world_reload_test">Reload test</button>
+    </div>
+    <p id="world_io_status">No disposable save loaded.</p>
+    <button id="world_save_menu">Save and return to menu</button>
+    <button id="world_export">Save and export session</button>
+    <button id="auto_snapshots">Enable automatic snapshots</button>
+    <p>Snapshots create a new archive every five minutes while running. Archives are kept until you remove them.</p>
+    <p id="squad_status">Select a settler.</p>
+    <div>
+      <button class="sim_control" id="squad_select">Next settler</button>
+      <button class="sim_control" id="squad_add">Add squad</button>
+    </div>
+    <div>
+      <button class="sim_control" id="squad_previous">Previous squad</button>
+      <button class="sim_control" id="squad_next">Next squad</button>
+      <button class="sim_control" id="squad_remove">Unassign</button>
+    </div>
+    <p id="squad_result">Select a settler to change assignments.</p>
+    <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
   </div>
 </body>
 </rml>

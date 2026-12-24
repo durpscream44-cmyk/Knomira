@@ -112,6 +112,7 @@ public:
 	void clear();
 	void rotate();
 	bool leftClick( Position& pos, bool shift, bool ctrl );
+	bool hasFirstClick() const { return m_firstClicked; }
 	void updateSelection( Position& pos, bool shift, bool ctrl );
 	void rightClick( Position& pos );
 	void setAction( QString action );

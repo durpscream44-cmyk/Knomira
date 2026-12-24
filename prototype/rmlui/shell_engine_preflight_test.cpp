@@ -34,7 +34,14 @@ int main(int argc, char** argv) {
     {
         KnomiraShellEngineProbe probe;
         QString error;
+        require(probe.paused() && !probe.fast() &&
+                    !probe.setPaused(false) && !probe.setFast(true),
+                "unprepared probe accepted simulation commands");
         require(probe.prepare(&error), qPrintable(error));
+        require(probe.paused() && !probe.fast() &&
+                    !probe.setPaused(false) && !probe.setPaused(true) &&
+                    !probe.setFast(true) && !probe.setFast(false),
+                "empty probe accepted simulation commands");
         tempRoot = IO::getDataFolder();
         require(!tempRoot.isEmpty() && QFileInfo::exists(
             tempRoot + QStringLiteral("/.knomira-isolated-test-root")),

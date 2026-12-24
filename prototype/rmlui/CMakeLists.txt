@@ -136,6 +136,8 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         save_catalog.h
     )
     target_link_libraries(knomira_save_catalog_test PRIVATE Qt6::Core)
+    add_executable(knomira_session_archive_test session_archive_test.cpp session_archive.h)
+    target_link_libraries(knomira_session_archive_test PRIVATE Qt6::Core)
 
     add_executable(knomira_input_bindings_test
         input_bindings_test.cpp
@@ -143,6 +145,8 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         input_bindings.h
     )
     target_link_libraries(knomira_input_bindings_test PRIVATE Qt6::Core Qt6::Gui)
+    add_executable(knomira_world_probe_actions_test world_probe_actions_test.cpp)
+    target_link_libraries(knomira_world_probe_actions_test PRIVATE Qt6::Core)
 
     # UI geometry regression test: uses the real RmlUi layout engine and
     # a no-op renderer, so it runs in CI without a window or OpenGL context.
@@ -374,6 +378,22 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_dependencies(knomira_shell_engine_preflight_test
         knomira_game_shell_engine_probe)
 
+    add_executable(knomira_world_file_layout_test world_file_layout_test.cpp)
+    set_target_properties(knomira_world_file_layout_test PROPERTIES
+        CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+
+    add_executable(knomira_probe_save_roundtrip_test
+        probe_save_roundtrip_test.cpp shell_engine_probe.cpp shell_engine_probe.h
+        save_catalog.cpp save_catalog.h)
+    target_compile_definitions(knomira_probe_save_roundtrip_test PRIVATE
+        KNOMIRA_SHELL_ENGINE_PROBE=1)
+    target_link_libraries(knomira_probe_save_roundtrip_test PRIVATE
+        knomira_lifecycle_engine Qt6::Widgets)
+    set_target_properties(knomira_probe_save_roundtrip_test PROPERTIES
+        CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+    # The engine probe stages the read-only DB, AI and JSON beside the test.
+    add_dependencies(knomira_probe_save_roundtrip_test knomira_game_shell_engine_probe)
+
     # PLAY-01H-00: force a real executable link of the original renderer,
     # its AUTOMOC objects and checked-in C GLAD implementation against the
     # original isolated engine. Constructor/signal smoke only: NO GL context,
@@ -432,7 +452,7 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     set_tests_properties(knomira_world_renderer_link_smoke_test PROPERTIES
         TIMEOUT 60)
     foreach(smoke_target IN ITEMS
-        knomira_save_catalog_test knomira_input_bindings_test
+        knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_world_probe_actions_test
         knomira_engine_config_bootstrap_test knomira_engine_services_bootstrap_test
         knomira_newgame_settings_bootstrap_test knomira_io_data_root_test
         knomira_io_data_root_production_test knomira_engine_lifecycle_test)
@@ -445,7 +465,26 @@ if(KNOMIRA_BUILD_GAME_SHELL)
         "${CMAKE_CURRENT_SOURCE_DIR}/game_shell.rml")
     add_test(NAME knomira_shell_engine_preflight_test COMMAND knomira_shell_engine_preflight_test)
     set_tests_properties(knomira_shell_engine_preflight_test PROPERTIES TIMEOUT 60)
+    add_test(NAME knomira_world_file_layout_test COMMAND knomira_world_file_layout_test)
+    add_test(NAME knomira_probe_save_roundtrip_test COMMAND knomira_probe_save_roundtrip_test)
+    set_tests_properties(knomira_probe_save_roundtrip_test PROPERTIES
+        TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     add_test(NAME knomira_colony_lifecycle_test COMMAND knomira_colony_lifecycle_test)
     set_tests_properties(knomira_colony_lifecycle_test PROPERTIES
         TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    add_test(NAME knomira_food_year_test COMMAND knomira_food_year_test)
+    set_tests_properties(knomira_food_year_test PROPERTIES
+        TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS "long;requires-authorized-tilesheets")
+    add_test(NAME knomira_food_production_test COMMAND knomira_food_production_test)
+    add_test(NAME knomira_brewing_test COMMAND knomira_brewing_test)
+    add_test(NAME knomira_harvest_test COMMAND knomira_harvest_test)
+    set_tests_properties(knomira_harvest_test PROPERTIES
+        TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    set_tests_properties(knomira_brewing_test PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    set_tests_properties(knomira_food_production_test PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    add_test(NAME knomira_seasonal_survival_test COMMAND knomira_seasonal_survival_test)
+    set_tests_properties(knomira_seasonal_survival_test PROPERTIES
+        TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS "long;requires-authorized-tilesheets")
 endif()

@@ -54,3 +54,29 @@ target_link_libraries(knomira_colony_lifecycle_test PRIVATE knomira_lifecycle_en
 set_target_properties(knomira_colony_lifecycle_test PROPERTIES CXX_STANDARD 23)
 # The startup target stages the shared original DB/JSON/AI beside both binaries.
 add_dependencies(knomira_colony_lifecycle_test knomira_engine_lifecycle_test)
+
+# Long-running, opt-in calendar regression. Uses only the isolated engine.
+add_executable(knomira_seasonal_survival_test seasonal_survival_test.cpp)
+target_link_libraries(knomira_seasonal_survival_test PRIVATE knomira_lifecycle_engine)
+set_target_properties(knomira_seasonal_survival_test PROPERTIES CXX_STANDARD 23)
+add_dependencies(knomira_seasonal_survival_test knomira_engine_lifecycle_test)
+
+add_executable(knomira_food_production_test food_production_test.cpp)
+target_link_libraries(knomira_food_production_test PRIVATE knomira_lifecycle_engine)
+set_target_properties(knomira_food_production_test PROPERTIES CXX_STANDARD 23)
+add_dependencies(knomira_food_production_test knomira_engine_lifecycle_test)
+
+add_executable(knomira_food_year_test food_year_test.cpp)
+target_link_libraries(knomira_food_year_test PRIVATE knomira_lifecycle_engine)
+set_target_properties(knomira_food_year_test PROPERTIES CXX_STANDARD 23)
+add_dependencies(knomira_food_year_test knomira_engine_lifecycle_test)
+
+add_executable(knomira_brewing_test brewing_test.cpp)
+target_link_libraries(knomira_brewing_test PRIVATE knomira_lifecycle_engine)
+set_target_properties(knomira_brewing_test PROPERTIES CXX_STANDARD 23)
+add_dependencies(knomira_brewing_test knomira_engine_lifecycle_test)
+
+add_executable(knomira_harvest_test harvest_test.cpp)
+target_link_libraries(knomira_harvest_test PRIVATE knomira_lifecycle_engine)
+set_target_properties(knomira_harvest_test PROPERTIES CXX_STANDARD 23)
+add_dependencies(knomira_harvest_test knomira_engine_lifecycle_test)

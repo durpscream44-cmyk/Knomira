@@ -207,7 +207,7 @@ void Farm::onTick( quint64 tick )
 				{
 					continue;
 				}
-				if ( plant.harvestable() )
+				if ( m_properties.harvest && plant.harvestable() )
 				{
 					//harvest
 					unsigned int jobID = g->jm()->addJob( "Harvest", gf.pos, 0, true );

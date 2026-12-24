@@ -102,7 +102,7 @@ jobs:
       - name: Build Noesis-free shell
         shell: pwsh
         run: |
-          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_input_bindings_test knomira_rmlui_layout_test --parallel 4
+          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_rmlui_layout_test knomira_world_probe_actions_test --parallel 4
 
       - name: Test save discovery without Noesis
         shell: pwsh
@@ -110,11 +110,23 @@ jobs:
           & "build/rmlui-prototype/Debug/knomira_save_catalog_test.exe"
           if ($LASTEXITCODE -ne 0) { throw "Save catalog smoke test failed." }
 
+      - name: Test portable session imports
+        shell: pwsh
+        run: |
+          & "build/rmlui-prototype/Debug/knomira_session_archive_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Session archive test failed." }
+
       - name: Test custom keyboard and gamepad bindings
         shell: pwsh
         run: |
           & "build/rmlui-prototype/Debug/knomira_input_bindings_test.exe"
           if ($LASTEXITCODE -ne 0) { throw "Controls profile test failed." }
+
+      - name: Test world probe designation routing
+        shell: pwsh
+        run: |
+          & "build/rmlui-prototype/Debug/knomira_world_probe_actions_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "World designation routing test failed." }
 
       # This checks the next migration boundary, without blocking working
       # shell artifacts when other engine headers still need refactoring.
@@ -171,7 +183,7 @@ jobs:
       - name: Link original GameManager and every real aggregator without Noesis
         shell: pwsh
         run: |
-          cmake --build build/rmlui-prototype --config Debug --target knomira_engine_lifecycle_test knomira_colony_lifecycle_test knomira_game_shell_engine_probe knomira_shell_engine_preflight_test knomira_world_renderer_source_compile knomira_world_renderer_link_smoke_test knomira_game_shell_world_probe --parallel 4
+          cmake --build build/rmlui-prototype --config Debug --target knomira_engine_lifecycle_test knomira_world_file_layout_test knomira_colony_lifecycle_test knomira_seasonal_survival_test knomira_food_production_test knomira_food_year_test knomira_brewing_test knomira_harvest_test knomira_probe_save_roundtrip_test knomira_game_shell_engine_probe knomira_shell_engine_preflight_test knomira_world_renderer_source_compile knomira_world_renderer_link_smoke_test knomira_game_shell_world_probe --parallel 4
           if ($LASTEXITCODE -ne 0) { throw "Original GameManager lifecycle link failed." }
 
       - name: Execute isolated GameManager startup and cooperative shutdown
@@ -199,6 +211,22 @@ jobs:
           Remove-Item Env:KNOMIRA_TEST_CONTENT_DIR -ErrorAction SilentlyContinue
           & "build/rmlui-prototype/Debug/knomira_world_renderer_link_smoke_test.exe"
           if ($LASTEXITCODE -ne 0) { throw "Real renderer link/signal smoke or disposable-root teardown failed." }
+
+      - name: Check world file record sizes and dimensions
+        shell: pwsh
+        run: |
+          & "build/rmlui-prototype/Debug/knomira_world_file_layout_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "World file layout checks failed." }
+
+      - name: Verify disposable save roundtrip requires authorized assets
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $env:PATH = "$env:RUNNER_TEMP/vcpkg/installed/x64-windows/debug/bin;$env:PATH"
+          Remove-Item Env:KNOMIRA_TEST_CONTENT_DIR -ErrorAction SilentlyContinue
+          & "build/rmlui-prototype/Debug/knomira_probe_save_roundtrip_test.exe"
+          if ($LASTEXITCODE -ne 77) { throw "Asset-free probe roundtrip must explicitly skip." }
+          exit 0
 
       - name: Verify colony regression requires explicitly supplied authorized assets
         shell: pwsh
@@ -232,6 +260,17 @@ jobs:
           }
           $duplicates = $ids | Group-Object | Where-Object { $_.Count -gt 1 }
           if ($duplicates) { throw "Duplicate RML element IDs: $($duplicates.Name -join ', ')" }
+          $hostSource = Get-Content "prototype/rmlui/qt_host.cpp" -Raw
+          $worldButtons = [regex]::Match($hostSource, 'WorldButtonIds\s*\{([^}]+)\}')
+          if (!$worldButtons.Success) { throw "World HUD navigation list missing." }
+          $worldIds = @([regex]::Matches($worldButtons.Groups[1].Value, '"([a-z_]+)"') |
+            ForEach-Object { $_.Groups[1].Value })
+          if ($worldIds.Count -eq 0 -or @($worldIds | Select-Object -Unique).Count -ne $worldIds.Count) {
+            throw "World HUD navigation IDs are empty or duplicated."
+          }
+          foreach ($id in $worldIds) {
+            if ($ids -notcontains $id) { throw "Missing world HUD navigation control: $id" }
+          }
           Write-Host "Controls screen XML and expected static IDs validated."
 
       - name: Stage Qt and FreeType runtime for desktop testing
