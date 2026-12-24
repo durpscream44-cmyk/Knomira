@@ -1,16 +1,15 @@
 # Knomira — sustained food cycle and storage presets
 
-**CP-2026-12-23-07 · T117 · local source commit 5a8754cc88acc08c006989f2761571428dd017b1**
+**CP-2026-12-23-07 · T117 · source 0222910f025fe74afc09c9975ba45edc8c2d4742**
 
-- Branch completion/food-throughput-fix, based on merged integration commit 78d38099fa6da71a07a6661f6301095d0c9506d2 (PR #116). Source is committed locally and has not yet been published. GitHub CI is pending.
-- Root causes measured in the disposable four-settler test: an all-category stockpile occupied 389 of 400 valid fields and held 388 items by year two. Kitchen output reached its 20-item threshold in 160 of 268 samples. Cooking skill affects crafted quality; source inspection found no cooking-level speed or quantity bonus.
-- Noesis-free new stockpiles now offer General storage, Food and drinks, or Farm goods presets. The default accepts all categories. The food-cycle test uses Food and drinks so harvested crops do not consume the meal-storage allocation.
-- Database throughput changes: one grain now produces two flour, and one flour produces two bread. Bread nutrition remains unchanged at 25. The disposable test can run one, three, or five years and can optionally assign work priorities for comparison.
-- Final Windows Debug run: four settlers, default work priorities, five in-game years, no supplied drinks, isolated temporary data root, and sustainability enforcement. All four settlers survived. From year 2 to year 6, bread increased by 12, beer by 71. Annual bread changes for years 3–6 were +34, -2, -13, and -7. The command exited 0 and the temporary root was removed.
-- The three-year default-priority run also survived, but ended 5 bread below the year-2 reserve, so its strict reserve check failed. The five-year run above is the passing result. A separate role-priority five-year run passed too, but default priorities are the acceptance result.
-- Local Debug build passed for knomira_food_year_test and knomira_game_shell_world_probe after the UI and shared stockpile helper changes. The stockpile preset dialog has not been visually exercised in the desktop window. No production saves were accessed.
-- Next: publish this branch as a draft PR to feature/play02b-probe-simulation-controls-20261129, verify the exact-head Windows workflows, and update this checkpoint with the PR and CI result.
-
+- Branch completion/food-throughput-fix, PR #117, based on integration commit 78d38099fa6da71a07a6661f6301095d0c9506d2 (PR #116). Initial source commit 5a8754cc88acc08c006989f2761571428dd017b1. The latest source adds a simulation pause around the stockpile dialog and is awaiting publication and CI.
+- In the disposable four-settler test an all-category stockpile held 388 items in 389 valid fields by year two. Kitchen output reached its 20-item threshold in 160 of 268 samples. Cooking skill affects crafted quality; source inspection found no cooking-level speed or quantity bonus.
+- New Noesis-free stockpiles offer General storage, Food and drinks, or Farm goods presets. General storage accepts all categories. The food test uses Food and drinks to keep harvested crops out of meal storage. The dialog pauses and restores the previous simulation state.
+- One grain now produces two flour, and one flour produces two bread. Bread nutrition remains 25. The disposable test supports one, three, or five years and optional work priorities.
+- Windows Debug five-year run with four settlers, default priorities, no supplied drinks, and sustainability enforcement passed with exit 0. All four survived. From year 2 to year 6, bread increased by 12 and beer by 71. Annual bread changes for years 3–6 were +34, -2, -13, and -7. The isolated temporary root was removed.
+- The three-year default-priority run survived but ended 5 bread below the year-2 reserve, failing the strict reserve check. The five-year result above passed. A separate role-priority five-year run also passed.
+- Local Debug builds passed for the food test and world probe, including the dialog pause change. The preset dialog has not been visually exercised. No production saves were accessed. On prior PR head 8d94c3770224b5f012238f0deec108f17f5e0456, RmlUi and Qt-hosted Windows checks passed; the Noesis-free check was still running.
+- Next: publish the latest source and checkpoint, verify all three Windows workflows on the new PR head, then integrate if they pass.
 ---
 # Knomira — food workload sampling
 
