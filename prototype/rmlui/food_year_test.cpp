@@ -150,6 +150,17 @@ int main(int argc, char** argv) {
                 gnome->setSkillPrios(priorities);
             }
         }
+        const int haulFirstCount = qBound(0, qEnvironmentVariableIntValue("KNOMIRA_FOOD_HAUL_FIRST_COUNT"), requestedSettlers);
+        if (haulFirstCount > 0) {
+            int index = 0;
+            for (const auto& gnome : game->gm()->gnomes()) {
+                if (index++ < requestedSettlers - haulFirstCount) continue;
+                QStringList priorities = gnome->skillPrios();
+                priorities.removeAll("Hauling");
+                priorities.prepend("Hauling");
+                gnome->setSkillPrios(priorities);
+            }
+        }
         QSet<unsigned int> settlers;
         for (const auto& gnome : game->gm()->gnomes()) settlers.insert(gnome->id());
         const Position worker = game->gm()->gnomes().first()->getPos();
@@ -197,9 +208,16 @@ int main(int argc, char** argv) {
             return workshop;
         };
         QList<Workshop*> kitchens, distilleries;
+        const bool earlyOrders = qEnvironmentVariableIntValue("KNOMIRA_FOOD_EARLY_ORDERS") == 1;
         for (int i = 0; i < requestedSettlers; ++i) {
             kitchens.append(buildWorkshop("Kitchen"));
+            if (earlyOrders) {
+                kitchens.last()->addJob("Bread", int(CraftMode::Repeat), 1, {"Wheat"});
+                kitchens.last()->addJob("FlourKitchen", int(CraftMode::Repeat), 1, {"Wheat"});
+            }
             distilleries.append(buildWorkshop("Distillery"));
+            if (earlyOrders)
+                distilleries.last()->addJob("Beer", int(CraftMode::Repeat), 1, {"Wheat"});
         }
         // Provide enough real storage for crop and workshop outputs. A single
         // tile fills during a multi-year run and blocks workshop output.
@@ -271,11 +289,13 @@ int main(int argc, char** argv) {
             Global::sel->clear();
             require(game->inv()->createItem(worker, "Seed", "Wheat"), "Seed unavailable");
         }
-        for (auto* distillery : distilleries)
-            distillery->addJob("Beer", int(CraftMode::Repeat), 1, {"Wheat"});
-        for (auto* kitchen : kitchens) {
-            kitchen->addJob("Bread", int(CraftMode::Repeat), 1, {"Wheat"});
-            kitchen->addJob("FlourKitchen", int(CraftMode::Repeat), 1, {"Wheat"});
+        if (!earlyOrders) {
+            for (auto* distillery : distilleries)
+                distillery->addJob("Beer", int(CraftMode::Repeat), 1, {"Wheat"});
+            for (auto* kitchen : kitchens) {
+                kitchen->addJob("Bread", int(CraftMode::Repeat), 1, {"Wheat"});
+                kitchen->addJob("FlourKitchen", int(CraftMode::Repeat), 1, {"Wheat"});
+            }
         }
         const auto initialBread = game->inv()->itemCount("Bread", "Wheat");
         std::printf("Setup complete tick %llu beer %lld\n", static_cast<unsigned long long>(GameState::tick),
@@ -308,6 +328,67 @@ int main(int argc, char** argv) {
         const bool profileWork = qEnvironmentVariableIntValue("KNOMIRA_FOOD_PROFILE_WORK") == 1;
         QMap<QString, int> workSamples;
         QMap<QString, int> workshopSamples;
+        const bool diagnostics = qEnvironmentVariableIntValue("KNOMIRA_FOOD_DIAGNOSTICS") == 1;
+        QMap<unsigned int, float> previousThirst;
+        QMap<unsigned int, float> previousHunger;
+        QMap<unsigned int, quint64> lastDrink;
+        QMap<QString, int> diagnosticCounts;
+        float minimumThirst = 150.f;
+        if (diagnostics) {
+            for (const auto& gnome : game->gm()->gnomes()) {
+                previousThirst[gnome->id()] = gnome->need("Thirst");
+                previousHunger[gnome->id()] = gnome->need("Hunger");
+            }
+        }
+        const auto sampleDiagnostics = [&](int step) {
+            for (const auto& gnome : game->gm()->gnomes()) {
+                const auto id = gnome->id();
+                const float thirst = gnome->need("Thirst");
+                const float hunger = gnome->need("Hunger");
+                minimumThirst = qMin(minimumThirst, thirst);
+                // A rise between samples indicates a need was replenished.
+                if (thirst > previousThirst.value(id) + 0.1f) {
+                    ++diagnosticCounts["drink replenishments observed"];
+                    lastDrink[id] = GameState::tick;
+                }
+                if (hunger > previousHunger.value(id) + 0.1f)
+                    ++diagnosticCounts["food replenishments observed"];
+                previousThirst[id] = thirst;
+                previousHunger[id] = hunger;
+                if (step % 16 == 0 && thirst < 30.f) {
+                    Position pos = gnome->getPos();
+                    const bool available = game->inv()->getDrinkItem(pos) != 0;
+                    ++diagnosticCounts[available ? "thirsty with reachable drink" : "thirsty without reachable drink"];
+                    if (thirst < 0.f)
+                        ++diagnosticCounts[available ? "critical with reachable drink" : "critical without reachable drink"];
+                }
+            }
+            if (step % 64 != 0) return;
+            const auto inspect = [&](Workshop* workshop, const QString& label) {
+                const auto job = game->jm()->getJobAtPos(workshop->pos());
+                Position output = workshop->outputPos();
+                QString state;
+                if (game->inv()->countItemsAtPos(output) >= 20) state = "output full";
+                else if (job) state = job->activeWorkers().isEmpty() ? "queued" : "worked";
+                else if (game->inv()->checkReachableItems(workshop->inputPos(), true, 1, "Grain", "Wheat") ||
+                         game->inv()->checkReachableItems(workshop->inputPos(), true, 1, "Flour", "Wheat"))
+                    state = "idle with input";
+                else state = "idle without input";
+                ++diagnosticCounts[label + " " + state];
+            };
+            for (auto* kitchen : kitchens) inspect(kitchen, "kitchen");
+            for (auto* distillery : distilleries) inspect(distillery, "distillery");
+        };
+        const auto printDiagnostics = [&]() {
+            if (!diagnostics) return;
+            std::printf("Food diagnostics minimum sampled thirst %.1f\n", double(minimumThirst));
+            std::printf("Food diagnostic free stockpiled bread %lld beer %lld\n",
+                        static_cast<long long>(game->inv()->tradeInventory("Bread", "Wheat").size()),
+                        static_cast<long long>(game->inv()->tradeInventory("Beer", "Wheat").size()));
+            for (auto it = diagnosticCounts.cbegin(); it != diagnosticCounts.cend(); ++it)
+                std::printf("Food diagnostic %s %d\n", it.key().toUtf8().constData(), it.value());
+            std::fflush(stdout);
+        };
         const auto sampleAssignments = [&]() {
             QSet<unsigned int> assigned;
             for (const auto& job : game->jm()->allJobs()) {
@@ -343,6 +424,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < years * yearTicks / 64; ++i) {
             const int previousYear = GameState::year;
             advance(manager, 64);
+            if (diagnostics) sampleDiagnostics(i);
             if (qEnvironmentVariableIntValue("KNOMIRA_FOOD_PROGRESS") == 1 && i % 128 == 0) {
                 std::printf("Food progress year %d tick %llu living %lld bread %lld beer %lld\n",
                             int(GameState::year), static_cast<unsigned long long>(GameState::tick),
@@ -353,6 +435,7 @@ int main(int argc, char** argv) {
             }
             if (profileWork && i % 16 == 0) sampleAssignments();
             if (GameState::year != previousYear) {
+                printDiagnostics();
                 const FoodSample current = sample();
                 if (GameState::year == year + 1) afterStartup = current;
                 qInfo() << "Annual inventory" << GameState::year
@@ -393,10 +476,17 @@ int main(int argc, char** argv) {
                     workshopSamples.clear();
                 }
                 previous = current;
+                diagnosticCounts.clear();
+                minimumThirst = 150.f;
             }
             QSet<unsigned int> living;
             for (const auto& gnome : game->gm()->gnomes()) living.insert(gnome->id());
             if (living != settlers) {
+                printDiagnostics();
+                if (diagnostics) for (auto id : settlers) if (!living.contains(id))
+                    std::printf("Missing settler %u last sampled thirst %.1f hunger %.1f last drink tick %llu\n",
+                                id, double(previousThirst.value(id)), double(previousHunger.value(id)),
+                                static_cast<unsigned long long>(lastDrink.value(id)));
                 std::printf("Settler survival failed year %d tick %llu living %lld expected %lld bread %lld beer %lld\n",
                             int(GameState::year), static_cast<unsigned long long>(GameState::tick),
                             static_cast<long long>(living.size()), static_cast<long long>(settlers.size()),
