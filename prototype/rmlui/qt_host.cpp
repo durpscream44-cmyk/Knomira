@@ -1950,6 +1950,9 @@ protected:
                                 if (!stockpilesBefore.contains(id)) {
                                     if (auto* stockpile = game->spm()->getStockpile(id)) {
                                         const QStringList choices{"General storage", "Food and drinks", "Farm goods"};
+                                        const bool wasPaused = engineProbe_->paused();
+                                        worldIoPending_ = true;
+                                        engineProbe_->setPaused(true);
                                         bool accepted = false;
                                         const QString preset = QInputDialog::getItem(
                                             nullptr, "Stockpile contents", "Choose what this stockpile accepts",
@@ -1959,6 +1962,9 @@ protected:
                                             : preset == choices.at(1) ? QStringList{"Food", "Drinks"}
                                             : QStringList{"Grown"};
                                         configureNewShellStockpile(*stockpile, *game->inv(), categories);
+                                        engineProbe_->setPaused(wasPaused);
+                                        worldIoPending_ = false;
+                                        RefreshSimulationStatus();
                                         if (!accepted && status)
                                             status->SetInnerRML("Stockpile created with general storage filters.");
                                     }
