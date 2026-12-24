@@ -1,3 +1,15 @@
+# Knomira — workshop output hauling
+
+**CP-2026-12-24-03 · draft PR #118 follow-up**
+
+- Stockpile hauling now gives congested workshop outputs a turn alongside ordinary items, refreshes stale candidate queues while retaining pending items, and considers nearby connected empty storage fields. Multi-item hauling can collect matching items across intervening candidates. These changes affect hauling behavior only. No recipes, quantities, work times, nutrition or production saves changed.
+- Added opt-in diagnostics for the types of items at workshop outputs. Windows Debug builds succeeded. Food production and colony lifecycle regressions exited 0.
+- The isolated five-year test used 10 gnomes, 160 wheat plots, 10 kitchens and 10 distilleries, three cooking priorities, two brewing priorities and one hauling priority. No drinks were supplied. All 10 survived. Post-startup bread reserves fell 95 and beer rose 28 over four years. Strict sustainability exited 1.
+- Years 3–6 baked 678, 682, 646 and 664 bread. Kitchen outputs still contained roughly 200 bread at annual samples. The change has not established sustained bread reserves. Random simulation runs limit comparisons.
+- Logs: build/ten-workshop-hauling-nearest-five.log, build/hauling-food-production.log and build/hauling-colony-lifecycle.log. Existing empty-expression and missing audio warnings appeared in the test logs.
+- Next inspect why hauling does not clear workshop outputs and measure completed haul jobs and travel time. Keep this draft until the sustainability check passes. All tests used isolated roots.
+
+---
 # Knomira — kitchen throughput and drink access
 
 **CP-2026-12-24-02 · diagnostic follow-up to draft PR #118**
