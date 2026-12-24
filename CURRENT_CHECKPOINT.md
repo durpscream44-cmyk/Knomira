@@ -1,3 +1,16 @@
+# Knomira — storage capacity and bread verification
+
+**CP-2026-12-24-04 · draft PR #118 follow-up**
+
+- A work-profile run showed the original 20-by-20 test stockpile had 384 of 385 fields occupied at the first annual sample. Three stockpiles reached 1,054 of 1,054 fields by the second annual sample. The fixture had insufficient storage for this experiment.
+- Added opt-in KNOMIRA_FOOD_STORAGE_SIZE (20–50) to size the disposable test stockpile. The default remains 20. The 50-by-50 selection yielded 2,245 valid fields.
+- In the five-year 10-gnome run with the larger area, all 10 survived. Post-startup bread reserves rose 438 over four years. Years 3–6 baked 844, 808, 800 and 764 bread. Beer reserves fell 44, so the combined strict sustainability check exited 1. Minimum sampled thirst was 21–22.
+- The original-size run had bread down 95 and beer up 28. The three-stockpile run had bread down 19 and beer up 206. Both exited 1. These are separate randomized runs and do not isolate the effect of the hauling code. The large-area run demonstrates bread growth under the tested conditions only.
+- The profile counts stockpile jobs at annual snapshots, not completed hauls. Workshop outputs still reached their limit in some samples. Direct measurement of completed hauls and travel time remains open. No gameplay balance or production saves changed.
+- Windows Debug builds and the food production and colony lifecycle regressions passed. The three Windows workflows passed on source head fc1fad556228eaed8b065c3e5ce04438002ab399 before this test-fixture update.
+- Logs: build/ten-workshop-hauling-storage-three-five.log and build/ten-workshop-hauling-storage-large-five.log. A six-stockpile placement attempt failed during setup and was not a simulation result. Keep PR #118 draft pending the remaining drink-reserve issue.
+
+---
 # Knomira — workshop output hauling
 
 **CP-2026-12-24-03 · draft PR #118 follow-up**
