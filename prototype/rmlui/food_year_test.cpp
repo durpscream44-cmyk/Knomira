@@ -219,44 +219,46 @@ int main(int argc, char** argv) {
             if (earlyOrders)
                 distilleries.last()->addJob("Beer", int(CraftMode::Repeat), 1, {"Wheat"});
         }
-        // Provide enough real storage for crop and workshop outputs. A single
-        // tile fills during a multi-year run and blocks workshop output.
+        // The default remains one 20-by-20 area. Larger test areas isolate
+        // workshop throughput from a full stockpile.
         {
-        Global::sel->setAction("CreateStockpile");
-        Position stockTile;
-        bool stockFound = false;
-        int stockDistance = 1000000;
-        for (int y = 1; y < 63; ++y) for (int x = 1; x < 63; ++x) {
-            Position candidate(x, y, worker.z);
-            if (x > 42 || y > 42) continue;
-            if (candidate.distSquare(worker) >= stockDistance) continue;
-            Global::sel->updateSelection(candidate, false, false);
-            const auto& selection = Global::sel->getSelection();
-            if (!selection.isEmpty() && selection.first().second &&
-                !game->w()->plants().contains(candidate.toInt()) &&
-                !game->spm()->getStockpileAtPos(candidate)) {
-                stockTile = candidate;
-                stockDistance = candidate.distSquare(worker);
-                stockFound = true;
+            const int requestedSize = qEnvironmentVariableIntValue("KNOMIRA_FOOD_STORAGE_SIZE");
+            const int size = requestedSize > 0 ? qBound(20, requestedSize, 50) : 20;
+            Global::sel->setAction("CreateStockpile");
+            Position stockTile;
+            bool stockFound = false;
+            int stockDistance = 1000000;
+            for (int y = 1; y + size <= 63; ++y) for (int x = 1; x + size <= 63; ++x) {
+                Position candidate(x, y, worker.z);
+                if (candidate.distSquare(worker) >= stockDistance) continue;
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second &&
+                    !game->w()->plants().contains(candidate.toInt()) &&
+                    !game->spm()->getStockpileAtPos(candidate)) {
+                    stockTile = candidate;
+                    stockDistance = candidate.distSquare(worker);
+                    stockFound = true;
+                }
             }
+            require(stockFound, "No valid stockpile location");
+            Global::sel->updateSelection(stockTile, false, false);
+            require(!Global::sel->leftClick(stockTile, false, false), "Stockpile did not await second corner");
+            Position farCorner(stockTile.x + size - 1, stockTile.y + size - 1, stockTile.z);
+            Global::sel->updateSelection(farCorner, false, false);
+            require(Global::sel->leftClick(farCorner, false, false) &&
+                    game->spm()->getStockpileAtPos(stockTile), "Stockpile creation failed");
+            auto* testStockpile = game->spm()->getStockpileAtPos(stockTile);
+            configureNewShellStockpile(*testStockpile, *game->inv(), {"Food", "Drinks"});
+            std::printf("Stockpile active item filters %lld size %d\n",
+                        static_cast<long long>(testStockpile->filter().getActiveSimple().size()), size);
+            for (const auto& gnome : game->gm()->gnomes())
+                std::printf("Settler %u cooking skill %d hauling enabled %d\n", gnome->id(),
+                            gnome->getSkillLevel("Cooking"), gnome->skillPrios().contains("Hauling"));
+            std::fflush(stdout);
+            Global::sel->clear();
         }
-        require(stockFound, "No valid stockpile location");
-        Global::sel->updateSelection(stockTile, false, false);
-        require(!Global::sel->leftClick(stockTile, false, false), "Stockpile did not await second corner");
-        Position farCorner(stockTile.x + 19, stockTile.y + 19, stockTile.z);
-        Global::sel->updateSelection(farCorner, false, false);
-        require(Global::sel->leftClick(farCorner, false, false) &&
-                game->spm()->getStockpileAtPos(stockTile), "Stockpile creation failed");
-        auto* testStockpile = game->spm()->getStockpileAtPos(stockTile);
-        configureNewShellStockpile(*testStockpile, *game->inv(), {"Food", "Drinks"});
-        std::printf("Stockpile active item filters %lld\n",
-                    static_cast<long long>(testStockpile->filter().getActiveSimple().size()));
-        for (const auto& gnome : game->gm()->gnomes())
-            std::printf("Settler %u cooking skill %d hauling enabled %d\n", gnome->id(),
-                        gnome->getSkillLevel("Cooking"), gnome->skillPrios().contains("Hauling"));
-        std::fflush(stdout);
-        Global::sel->clear();
-        }
+
         config.set("DaysToNextAutoSave", 100000);
 
         Global::util->ticksPerMinute = 1;
