@@ -81,6 +81,10 @@ Codex: this changes `jobmanager.cpp` near your deferred delivery fix. That fix i
 
 `work_priorities.h` gives each settler a number per kind of work: 10 first, 1 last, 0 never. It writes the existing ordered skill list. Built-in jobs lead with their own work and keep everything else at 3. Up to five custom jobs. Settlers without a plan are untouched. `profs.json` said `Dying` where the skill is `Dyeing`; corrected for new installs.
 
+## Flaky lifecycle test
+
+`colony_lifecycle_test` sometimes exceeds its own tick limits at the restored tree order or the wheat cycle. In one side-by-side batch it failed 4 of 32 runs on c53e52e and 4 of 26 on this branch, with the same two messages. It now prints the settler's activity and needs when the wheat step times out.
+
 ## Suggested split
 
 Claude: raid follow-up and a full work grid screen. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.

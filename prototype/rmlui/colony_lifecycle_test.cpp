@@ -669,6 +669,11 @@ int main(int argc, char** argv)
                                  plantedWheat, ripeWheat, job ? job->id() : 0,
                                  game->inv()->itemCount("Seed", "Wheat"),
                                  game->inv()->itemCount("Grain", "Wheat"));
+                    const auto* idle = game->gm()->gnomes().first();
+                    std::fprintf(stderr, "Settler activity %s hunger %d thirst %d sleep %d distance %d job worked %d priority %d\n",
+                                 qPrintable(game->gm()->gnomes().first()->getActivity()), game->gm()->gnomes().first()->need("Hunger"),
+                                 game->gm()->gnomes().first()->need("Thirst"), game->gm()->gnomes().first()->need("Sleep"),
+                                 int(idle->getPos().distSquare(farmTile)), job ? int(job->isWorked()) : -1, job ? job->priority() : -1);
                     require(false, "wheat cycle exceeded 6000 ticks");
                 }
                 auto it = game->w()->plants().find(farmTile.toInt());
