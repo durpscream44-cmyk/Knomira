@@ -65,6 +65,8 @@ Save format: `MinQuality` is added to workshop and job required items. Older sav
 
 `colony_shelter.h` adds "Mark gate" and "Call home and close gates". It uses the alarm recall, normal wall orders and deconstruction. It refuses to start without a dorm, gates, materials or a closed wall. Shut-out settlers are let back in through one gate. Closing four gates took about 1,000 ticks from the call, so close them before raiders arrive. `KNOMIRA_RAID_PLAN=shelter` runs the managed test through this control.
 
+**Ten-year result with this control:** seeds 120531 and 120532 both exited 0 at 6,912,000 ticks with all ten original settlers. No supplies were added. Raiders arrived 315 and 312 times. Stragglers were let back in 4 and 10 times. Unmatched hauls were zero. The binary was built at T122 (Linux Release, placeholder tilesheets), so it does not include T123 or T124. The gates were closed around day 17 and stayed closed, so this shows a sheltered colony, not one that opens and closes for each raid.
+
 - Recall gives way when hunger or thirst is below 10, sleep is below 0, or an attacker is adjacent.
 - `GameState::init()` now clears the alarm. A new colony could inherit the previous recall.
 - `colonyPlan` is a new optional key in game.json. It stores gates, needs, item limits and work importance. Older saves have none.
