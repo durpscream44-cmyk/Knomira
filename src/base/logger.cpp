@@ -37,7 +37,9 @@ Logger::~Logger()
 /** @brief Clears all stored log messages. */
 void Logger::reset()
 {
+	QMutexLocker lock( &m_mutex );
 	m_messages.clear();
+	m_major.clear();
 }
 
 /** @brief Adds a timestamped log message to the message list.
@@ -52,7 +54,35 @@ void Logger::reset()
  */
 void Logger::log( LogType lt, QString msg, unsigned int sourceEntity )
 {
-	LogMessage lm { GameState::tick, "", lt, msg, sourceEntity };
+	const auto stamp = QString( "Y%1 %2 %3  %4:%5" ).arg( GameState::year ).arg( GameState::seasonString )
+		.arg( GameState::day ).arg( GameState::hour, 2, 10, QChar( '0' ) ).arg( GameState::minute, 2, 10, QChar( '0' ) );
+	LogMessage lm { GameState::tick, stamp, lt, msg, sourceEntity };
 	QMutexLocker lock( &m_mutex );
+	++m_sequence;
 	m_messages.push_back( lm );
+	if ( m_messages.size() > 4096 ) m_messages.pop_front();
+	if ( lt == LogType::RAID || lt == LogType::DEATH || lt == LogType::COLONY )
+	{
+		m_major.push_back( lm );
+		if ( m_major.size() > 256 ) m_major.pop_front();
+	}
+}
+
+std::vector<LogMessage> Logger::since( quint64& cursor )
+{
+	QMutexLocker lock( &m_mutex );
+	auto count = qMin<quint64>( m_messages.size(), m_sequence - qMin( cursor, m_sequence ) );
+	cursor = m_sequence;
+	return { m_messages.end() - count, m_messages.end() };
+}
+
+std::vector<LogMessage> Logger::history( bool combat )
+{
+	QMutexLocker lock( &m_mutex );
+	if ( !combat ) return { m_major.rbegin(), m_major.rend() };
+	std::vector<LogMessage> result;
+	for ( auto it = m_messages.rbegin(); it != m_messages.rend() && result.size() < 256; ++it )
+		if ( it->type == LogType::COMBAT || it->type == LogType::RAID || it->type == LogType::DEATH )
+			result.push_back( *it );
+	return result;
 }

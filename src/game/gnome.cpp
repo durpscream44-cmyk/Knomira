@@ -680,7 +680,6 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 		auto status = m_anatomy.status();
 		if ( status & AS_DEAD )
 		{
-			Global::logger().log( LogType::COMBAT, m_name + "died. Bummer!", m_id );
 			die();
 			// TODO check for other statuses
 		}
@@ -836,6 +835,13 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 ///        items, releases any assigned bed, and unassigns the gnome from its workshop.
 void Gnome::die()
 {
+	if ( !isDead() )
+	{
+		QString reason = " died";
+		if ( m_needs.value( "Hunger" ).toFloat() < -100 ) reason = " starved";
+		else if ( m_needs.value( "Thirst" ).toFloat() < -100 ) reason = " died of thirst";
+		Global::logger().log( LogType::DEATH, m_name + reason + " at " + m_position.toString(), m_id );
+	}
 	Creature::die();
 	cleanUpJob( false );
 	// Safety net: drop any items still tracked as carried/claimed by this creature
@@ -1169,7 +1175,7 @@ bool Gnome::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Po
 	}
 	else
 	{
-		Global::logger().log( LogType::COMBAT, m_name + " dogded the attack. Skill:" + QString::number( skill ) + " Dodge: " + QString::number( dodge ), m_id );
+		Global::logger().log( LogType::COMBAT, m_name + " dodged the attack. Skill:" + QString::number( skill ) + " Dodge: " + QString::number( dodge ), m_id );
 	}
 
 	bool aeExists = false;
