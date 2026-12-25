@@ -152,7 +152,7 @@
     <div id="embark_panel" class="panel">
       <p class="eyebrow">NEW COLONY</p>
       <h2>Colony setup</h2>
-      <p>Choose a name, world seed and starting population.</p>
+      <p>Includes parts for a kitchen, distillery and sawmill.</p>
       <button id="embark_name">Colony name</button>
       <button id="embark_seed">New world seed</button>
       <button id="embark_settlers">Starting settlers</button>

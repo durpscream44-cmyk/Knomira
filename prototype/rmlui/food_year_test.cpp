@@ -155,8 +155,113 @@ int main(int argc, char** argv) {
         std::srand(120531);
         connector->onStartNewGame();
         auto* game = manager.game();
+        const auto buildWorkshop = [&](const QString& type) -> Workshop* {
+            const Position worker = game->gm()->gnomes().first()->getPos();
+            Global::sel->setAction("BuildWorkshop");
+            Global::sel->setItemID(type);
+            QList<QString> materials;
+            for (const auto& component : DB::selectRows("Workshops_Components", "ID", type))
+                if (!component.value("ItemID").toString().isEmpty()) materials.append("any");
+            require(!materials.isEmpty(), "Workshop has no construction components");
+            Global::sel->setMaterials(materials);
+            Position tile;
+            bool found = false;
+            int distance = 1000000;
+            for (int y = 2; y < Global::dimY - 2; ++y) for (int x = 2; x < Global::dimX - 2; ++x) {
+                Position candidate(x, y, worker.z);
+                if (candidate.distSquare(worker) >= distance) continue;
+                Global::sel->updateSelection(candidate, false, false);
+                const auto& selection = Global::sel->getSelection();
+                if (!selection.isEmpty() && selection.first().second &&
+                    game->jm()->getJobAtPos(candidate).isNull()) {
+                    tile = candidate;
+                    distance = candidate.distSquare(worker);
+                    found = true;
+                }
+            }
+            require(found, "No valid workshop location");
+            Global::sel->updateSelection(tile, false, false);
+            require(Global::sel->leftClick(tile, false, false) &&
+                    !game->jm()->getJobAtPos(tile).isNull(), "Workshop construction not queued");
+            Global::sel->clear();
+            const auto build = game->jm()->getJobAtPos(tile)->id();
+            const auto inputs = game->jm()->getJobAtPos(tile)->requiredItems();
+            require(!inputs.isEmpty(), "Workshop has no construction inputs");
+            for (const auto& input : inputs) {
+                if (defaultCaravan) continue;
+                const auto types = DB::select("AllowedMaterialTypes", "Items", input.itemSID).toString().split('|');
+                const QString material = types.contains("Wood") ? "Pine" : "Iron";
+                for (int i = 0; i < input.count; ++i)
+                    require(game->inv()->createItem(worker, input.itemSID, material), "Could not supply workshop");
+            }
+            for (int i = 0; i < 100 && game->jm()->allJobs().contains(build); ++i) advance(manager, 64);
+            require(!game->jm()->allJobs().contains(build), "Workshop construction timed out");
+            auto* workshop = game->wsm()->workshopAt(tile);
+            require(workshop && workshop->type() == type, "Workshop was not built");
+            return workshop;
+        };
         if (defaultCaravan) {
             require(game && game->gm()->gnomes().size() == 10, "Default caravan did not spawn ten gnomes");
+            if (qEnvironmentVariableIntValue("KNOMIRA_WORKSHOP_KITS") == 1) {
+                require(qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1, "Kits require playable settings");
+                QSet<unsigned int> crew;
+                for (const auto& g : game->gm()->gnomes()) crew.insert(g->id());
+                auto* kitchen = buildWorkshop("Kitchen");
+                auto* distillery = buildWorkshop("Distillery");
+                auto* sawmill = buildWorkshop("Sawmill");
+                std::printf("Workshop kits assembled tick %llu\n", static_cast<unsigned long long>(GameState::tick));
+                std::fflush(stdout);
+                QList<unsigned int> trees;
+                const Position settler = game->gm()->gnomes().first()->getPos();
+                for (auto it = game->w()->plants().begin(); it != game->w()->plants().end(); ++it)
+                    if (it.value().matureWood() && it.value().getPos().z == settler.z) trees.append(it.key());
+                std::sort(trees.begin(), trees.end(), [&](unsigned int a, unsigned int b) {
+                    const int da = Position(a).distSquare(settler);
+                    const int db = Position(b).distSquare(settler);
+                    return da == db ? a < b : da < db;
+                });
+                require(!trees.isEmpty(), "fixed-seed world has no tree for order regression");
+                const unsigned int tree = trees.first();
+                Position treePos(tree);
+                Global::sel->setAction("FellTree");
+                const auto jobsBeforeTree = game->jm()->allJobs().size();
+                Global::sel->updateSelection(treePos, false, false);
+                require(!Global::sel->getSelection().isEmpty() && Global::sel->getSelection().first().second &&
+                        game->jm()->allJobs().size() == jobsBeforeTree, "tree preview was invalid or created a job");
+                require(!Global::sel->leftClick(treePos, false, false) && Global::sel->hasFirstClick(),
+                        "tree designation did not retain its first corner");
+                Global::sel->updateSelection(treePos, false, false);
+                require(Global::sel->leftClick(treePos, false, false) &&
+                        game->jm()->allJobs().size() == jobsBeforeTree + 1,
+                        "tree designation did not create exactly one job");
+                Global::sel->clear();
+                const auto craft = [&](Workshop* shop, QString recipe, QString input, QString output) {
+                    for (int i = 0; i < 100 && game->inv()->materialsForItem(input, 1).isEmpty(); ++i)
+                        advance(manager, 64);
+                    const auto materials = game->inv()->materialsForItem(input, 1);
+                    require(!materials.isEmpty() && shop->crafts().contains(recipe), "Missing recipe or input");
+                    const auto before = game->inv()->itemCount(output, materials.first());
+                    shop->addJob(recipe, int(CraftMode::CraftNumber), 1, {materials.first()});
+                    for (int i = 0; i < 100 && game->inv()->itemCount(output, materials.first()) <= before; ++i)
+                        advance(manager, 16);
+                    const auto after = game->inv()->itemCount(output, materials.first());
+                    std::printf("Workshop %s recipe %s tick %llu free %lld -> %lld\n",
+                                qPrintable(shop->type()), qPrintable(recipe), static_cast<unsigned long long>(GameState::tick),
+                                static_cast<long long>(before), static_cast<long long>(after));
+                    std::fflush(stdout);
+                    require(after > before, "Workshop failed to deliver output");
+                };
+                craft(kitchen, "FlourKitchen", "Grain", "Flour");
+                craft(kitchen, "Bread", "Flour", "Bread");
+                craft(distillery, "Beer", "Grain", "Beer");
+                craft(sawmill, "Plank", "RawWood", "Plank");
+                for (const auto& g : game->gm()->gnomes()) crew.remove(g->id());
+                require(crew.isEmpty(), "Lost a starting gnome during assembly");
+                connector->onEndGame();
+                Global::cfg = nullptr;
+                qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+                return 0;
+            }
             if (qEnvironmentVariableIntValue("KNOMIRA_DEFAULT_FORAGE") == 1) {
                 const Position worker = game->gm()->gnomes().first()->getPos();
                 const int x0 = qMax(1, worker.x - 20), y0 = qMax(1, worker.y - 20);
@@ -293,49 +398,6 @@ int main(int argc, char** argv) {
         QSet<unsigned int> settlers;
         for (const auto& gnome : game->gm()->gnomes()) settlers.insert(gnome->id());
         const Position worker = game->gm()->gnomes().first()->getPos();
-        const auto buildWorkshop = [&](const QString& type) -> Workshop* {
-            Global::sel->setAction("BuildWorkshop");
-            Global::sel->setItemID(type);
-            QList<QString> materials;
-            for (const auto& component : DB::selectRows("Workshops_Components", "ID", type))
-                if (!component.value("ItemID").toString().isEmpty()) materials.append("any");
-            require(!materials.isEmpty(), "Workshop has no construction components");
-            Global::sel->setMaterials(materials);
-            Position tile;
-            bool found = false;
-            int distance = 1000000;
-            for (int y = 2; y < 62; ++y) for (int x = 2; x < 62; ++x) {
-                Position candidate(x, y, worker.z);
-                if (candidate.distSquare(worker) >= distance) continue;
-                Global::sel->updateSelection(candidate, false, false);
-                const auto& selection = Global::sel->getSelection();
-                if (!selection.isEmpty() && selection.first().second &&
-                    game->jm()->getJobAtPos(candidate).isNull()) {
-                    tile = candidate;
-                    distance = candidate.distSquare(worker);
-                    found = true;
-                }
-            }
-            require(found, "No valid workshop location");
-            Global::sel->updateSelection(tile, false, false);
-            require(Global::sel->leftClick(tile, false, false) &&
-                    !game->jm()->getJobAtPos(tile).isNull(), "Workshop construction not queued");
-            Global::sel->clear();
-            const auto build = game->jm()->getJobAtPos(tile)->id();
-            const auto inputs = game->jm()->getJobAtPos(tile)->requiredItems();
-            require(!inputs.isEmpty(), "Workshop has no construction inputs");
-            for (const auto& input : inputs) {
-                const auto types = DB::select("AllowedMaterialTypes", "Items", input.itemSID).toString().split('|');
-                const QString material = types.contains("Wood") ? "Pine" : "Iron";
-                for (int i = 0; i < input.count; ++i)
-                    require(game->inv()->createItem(worker, input.itemSID, material), "Could not supply workshop");
-            }
-            for (int i = 0; i < 100 && game->jm()->allJobs().contains(build); ++i) advance(manager, 64);
-            require(!game->jm()->allJobs().contains(build), "Workshop construction timed out");
-            auto* workshop = game->wsm()->workshopAt(tile);
-            require(workshop, "Workshop was not built");
-            return workshop;
-        };
         QList<Workshop*> kitchens, distilleries;
         const bool earlyOrders = qEnvironmentVariableIntValue("KNOMIRA_FOOD_EARLY_ORDERS") == 1;
         for (int i = 0; i < requestedSettlers; ++i) {

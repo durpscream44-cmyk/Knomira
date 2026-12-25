@@ -29,14 +29,17 @@ def run(args, scenario):
     now = datetime.now(timezone.utc)
     folder = RESULTS / (now.strftime("%Y%m%dT%H%M%S%fZ") + "-" + scenario)
     folder.mkdir(parents=True)
+    kits = scenario == "kits"
     env = os.environ.copy()
     env.update(KNOMIRA_RUN_FOOD_YEAR="1", KNOMIRA_DEFAULT_CARAVAN="1",
                KNOMIRA_DEFAULT_NEWGAME_FILE=str(SETTINGS), KNOMIRA_FOOD_YEARS=str(args.years),
+               KNOMIRA_WORKSHOP_KITS=str(int(kits)),
                KNOMIRA_DEFAULT_FORAGE=str(int(scenario == "forage-farms")),
-               KNOMIRA_DEFAULT_FARM_SETUP=str(int(scenario != "idle")),
+               KNOMIRA_DEFAULT_FARM_SETUP=str(int(scenario in ("farms", "forage-farms"))),
                KNOMIRA_PLAYABLE_WORLD=str(int(not args.bundled_world)))
-    info = dict(scenario=scenario, started=now.isoformat(), years=args.years, seed=120531,
-                world="bundled" if args.bundled_world else "playable", ticks_per_minute=1,
+    info = dict(scenario=scenario, started=now.isoformat(), years=None if kits else args.years, seed=120531,
+                world="bundled" if args.bundled_world else "playable", ticks_per_minute=None if kits else 1,
+                recipes=[], expression_errors=0,
                 executable_sha256=hashlib.sha256(args.exe.read_bytes()).hexdigest(),
                 caravan_sha256=hashlib.sha256(SETTINGS.read_bytes()).hexdigest(),
                 status="incomplete", losses=[])
@@ -49,6 +52,13 @@ def run(args, scenario):
     info.update(seconds=round(time.monotonic() - start, 2), exit_code=result.returncode)
     rows = []
     for line in (folder / "run.log").read_text(errors="replace").splitlines():
+        if line.startswith("Error: ERR000"):
+            info["expression_errors"] += 1
+        if match := re.fullmatch(r"Workshop kits assembled tick (\d+)", line):
+            info["assembly_tick"] = int(match[1])
+        if match := re.fullmatch(r"Workshop (\w+) recipe (\w+) tick (\d+) free (\d+) -> (\d+)", line):
+            info["recipes"].append(dict(shop=match[1], recipe=match[2], tick=int(match[3]),
+                                        before=int(match[4]), after=int(match[5])))
         if match := SAMPLE.fullmatch(line):
             rows.append(dict(zip(FIELDS, map(int, match.groups()))))
         if match := LOSS.fullmatch(line):
@@ -61,7 +71,11 @@ def run(args, scenario):
         writer.writerows(rows)
     if rows:
         info.update(initial=rows[0], final=rows[-1])
-    if result.returncode == 1 and info["losses"]:
+    if kits:
+        complete = (result.returncode == 0 and "assembly_tick" in info and
+                    [r["recipe"] for r in info["recipes"]] == ["FlourKitchen", "Bread", "Beer", "Plank"])
+        info["status"] = "assembled" if complete else "error"
+    elif result.returncode == 1 and info["losses"]:
         info["status"] = "loss"
     elif result.returncode == 0 and len(rows) > 1 and not info["losses"]:
         info["status"] = "passed"
@@ -76,7 +90,7 @@ def summarize():
     """Rebuild the comparison without running a simulation or changing past results."""
     columns = ["run", "scenario", "world", "status", "exit_code", "seconds", "years",
                "seed", "first_sample_without_bread_or_strawberries", *FIELDS,
-               "last_hunger", "last_thirst", "executable_sha256", "caravan_sha256"]
+               "last_hunger", "last_thirst", "assembly_tick", "expression_errors", "executable_sha256", "caravan_sha256"]
     RESULTS.mkdir(parents=True, exist_ok=True)
     with (RESULTS / "comparison.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore")
@@ -101,13 +115,15 @@ def main():
     parser.add_argument("--years", type=int, choices=(1, 3, 5, 10), default=10)
     parser.add_argument("--bundled-world", action="store_true")
     parser.add_argument("--summary", action="store_true", help="Rebuild comparison.csv only")
-    parser.add_argument("scenarios", nargs="*", metavar="idle|farms|forage-farms")
+    parser.add_argument("scenarios", nargs="*", metavar="idle|farms|forage-farms|kits")
     args = parser.parse_args()
     if args.summary:
         summarize()
         return 0
-    if not args.scenarios or set(args.scenarios) - {"idle", "farms", "forage-farms"}:
-        parser.error("Choose one or more scenarios from idle, farms, forage-farms")
+    if not args.scenarios or set(args.scenarios) - {"idle", "farms", "forage-farms", "kits"}:
+        parser.error("Choose one or more scenarios from idle, farms, forage-farms, kits")
+    if "kits" in args.scenarios and args.bundled_world:
+        parser.error("Workshop kits require the playable world")
     args.exe = args.exe.resolve(strict=True)
     if not os.environ.get("KNOMIRA_TEST_CONTENT_DIR"):
         parser.error("Set KNOMIRA_TEST_CONTENT_DIR to the authorized asset directory")
