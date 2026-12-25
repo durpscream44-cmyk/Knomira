@@ -330,6 +330,52 @@ int main(int argc, char** argv) {
         const bool profileWork = qEnvironmentVariableIntValue("KNOMIRA_FOOD_PROFILE_WORK") == 1;
         QMap<QString, int> workSamples;
         QMap<QString, int> workshopSamples;
+        // Observe the stockpile completion path directly. Dispatch-to-end time
+        // includes waiting and work as well as travel.
+        struct HaulTrace {
+            quint64 dispatched;
+            QList<QPair<unsigned int, QString>> items;
+        };
+        QMap<unsigned int, HaulTrace> haulTraces;
+        QMap<QString, int> haulTotals;
+        quint64 haulTicks = 0;
+        int timedHauls = 0;
+        QSet<unsigned int> workshopOutputs;
+        for (auto* workshop : kitchens) workshopOutputs.insert(workshop->outputPos().toInt());
+        for (auto* workshop : distilleries) workshopOutputs.insert(workshop->outputPos().toInt());
+        QObject haulObserver;
+        if (profileWork) {
+            QObject::connect(game->spm(), &StockpileManager::signalHaulDispatched, &haulObserver,
+                [&](unsigned int id) {
+                    const auto job = game->spm()->getJob(id);
+                    if (!job) return;
+                    HaulTrace trace{GameState::tick, {}};
+                    for (auto item : job->itemsToHaul()) {
+                        const bool fromWorkshop = workshopOutputs.contains(game->inv()->getItemPos(item).toInt());
+                        trace.items.append({item, game->inv()->itemSID(item) +
+                            (fromWorkshop ? " from workshop" : " from elsewhere")});
+                    }
+                    haulTraces.insert(id, trace);
+                    ++haulTotals["dispatched"];
+                }, Qt::DirectConnection);
+            QObject::connect(game->spm(), &StockpileManager::signalHaulEnded, &haulObserver,
+                [&](unsigned int id, bool completed) {
+                    if (!haulTraces.contains(id)) {
+                        ++haulTotals["ended without observed dispatch"];
+                        return;
+                    }
+                    const auto trace = haulTraces.take(id);
+                    if (!completed) { ++haulTotals["canceled"]; return; }
+                    ++haulTotals["completed"];
+                    ++timedHauls;
+                    haulTicks += GameState::tick - trace.dispatched;
+                    for (const auto& item : trace.items) {
+                        ++haulTotals["assigned " + item.second];
+                        if (game->inv()->itemExists(item.first) && game->inv()->isInStockpile(item.first))
+                            ++haulTotals["stored " + item.second];
+                    }
+                }, Qt::DirectConnection);
+        }
         const bool diagnostics = qEnvironmentVariableIntValue("KNOMIRA_FOOD_DIAGNOSTICS") == 1;
         QMap<unsigned int, float> previousThirst;
         QMap<unsigned int, float> previousHunger;
@@ -466,7 +512,19 @@ int main(int argc, char** argv) {
                             current.bread - previous.bread, current.flour - previous.flour,
                             current.grain - previous.grain, current.beer - previous.beer);
                 std::fflush(stdout);
+                std::printf("Beer accounting year %d produced %d inventory change %d inferred removals %d\n",
+                            int(GameState::year), current.brewed - previous.brewed,
+                            current.beer - previous.beer,
+                            current.brewed - previous.brewed - (current.beer - previous.beer));
                 if (profileWork) {
+                    for (auto it = haulTotals.cbegin(); it != haulTotals.cend(); ++it)
+                        std::printf("Haul events year %d %s %d\n", int(GameState::year),
+                                    it.key().toUtf8().constData(), it.value());
+                    std::printf("Haul timing year %d completed %d dispatch-to-end ticks %llu\n",
+                                int(GameState::year), timedHauls, static_cast<unsigned long long>(haulTicks));
+                    haulTotals.clear();
+                    timedHauls = 0;
+                    haulTicks = 0;
                     int stockpileFields = 0, storedItems = 0, pendingHaulStockpiles = 0;
                     for (const auto id : game->spm()->allStockpiles()) {
                         auto* stockpile = game->spm()->getStockpile(id);
