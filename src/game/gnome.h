@@ -143,6 +143,7 @@ protected:
 	quint64 m_nextUniformCheckTick = 0;
 
 	BT_RESULT conditionIsHungry( bool halt = false );
+	BT_RESULT conditionRecalled( bool halt );
 	BT_RESULT conditionIsVeryHungry( bool halt = false );
 	BT_RESULT conditionIsThirsty( bool halt = false );
 	BT_RESULT conditionIsVeryThirsty( bool halt = false );

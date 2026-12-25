@@ -80,6 +80,33 @@ BT_RESULT Gnome::conditionIsHungry( bool halt )
 	return BT_RESULT::FAILURE;
 }
 
+/// @brief Returns SUCCESS while an alarm holds this gnome in the safe room.
+///        Recall gives way to survival: a gnome that is close to starving, dying of
+///        thirst or collapsing, or that is being attacked, may act for itself.
+/// @param halt Unused halt signal.
+/// @return BT_RESULT::SUCCESS if the gnome must go to or stay in the safe room.
+BT_RESULT Gnome::conditionRecalled( bool halt )
+{
+	if ( conditionAlarm( halt ) == BT_RESULT::FAILURE )
+	{
+		return BT_RESULT::FAILURE;
+	}
+	if ( m_needs["Hunger"].toFloat() < 10 || m_needs["Thirst"].toFloat() < 10 || m_needs["Sleep"].toFloat() < 0 )
+	{
+		return BT_RESULT::FAILURE;
+	}
+	for ( const auto& entry : m_aggroList )
+	{
+		const Creature* attacker = g->cm()->creature( entry.id );
+		if ( attacker && !attacker->isDead() && attacker->getPos().z == m_position.z &&
+			 abs( attacker->getPos().x - m_position.x ) < 2 && abs( attacker->getPos().y - m_position.y ) < 2 )
+		{
+			return BT_RESULT::FAILURE;
+		}
+	}
+	return BT_RESULT::SUCCESS;
+}
+
 /// @brief Returns SUCCESS if the gnome is critically hungry (Hunger need below 0).
 /// @param halt Unused halt signal.
 /// @return BT_RESULT::SUCCESS if critically hungry, BT_RESULT::FAILURE otherwise.

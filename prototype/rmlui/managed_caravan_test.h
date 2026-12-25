@@ -1,5 +1,6 @@
 #pragma once
 #include "colony_work_orders.h"
+#include "colony_shelter.h"
 #include "../../src/game/militarymanager.h"
 #include "../../src/game/creaturemanager.h"
 
@@ -162,7 +163,11 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     // seal: wall the four lanes once everyone is home; reopen one for a straggler.
     const QString plan = qEnvironmentVariable("KNOMIRA_RAID_PLAN");
     const bool militia = plan == "militia" || plan == "both", seal = plan == "seal" || plan == "both";
-    require(plan.isEmpty() || militia || seal, "Unknown raid plan");
+    // shelter: the same idea through the control the player uses.
+    const bool useShelter = plan == "shelter";
+    ColonyShelter shelter;
+    QString shelterStatus;
+    require(plan.isEmpty() || militia || seal || useShelter, "Unknown raid plan");
     if (militia) {
         auto* mil = game->mil();
         const auto squad = mil->squads().first().id;
@@ -251,6 +256,20 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
             std::printf("Order %llu wall jobs %d planned %d terrain gaps %d | guard the dorm and farms\n",
                         now,ordered,int(wall.size()),best/1000);
             fortified=true;
+        }
+        if (useShelter && fortified) {
+            if (shelter.gates.isEmpty()) {
+                int open = 0;
+                for (auto pos : wall) if (game->w()->isWalkableGnome(pos)) ++open;
+                if (open == 4)
+                    for (auto pos : wall) if (pos.x == 32 || pos.y == 32) shelter.toggleGate(game,pos);
+                if (shelter.gates.size() == 4) shelter.toggle(game);
+            }
+            shelter.update(game);
+            if (shelter.status != shelterStatus) {
+                shelterStatus = shelter.status;
+                std::printf("Shelter %llu %s\n",now,qPrintable(shelterStatus));
+            }
         }
         if (seal && fortified) {
             if (lanes.isEmpty()) for (auto pos : wall) if (pos.x == 32 || pos.y == 32) lanes.append(pos);

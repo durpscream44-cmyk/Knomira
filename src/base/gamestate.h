@@ -58,6 +58,7 @@ public:
 
 	static int alarm;
 	static unsigned int alarmRoomID;
+	static QVariantMap colonyPlan; // player targets and gates, absent in older saves
 	
 	static bool daylight;
 	static bool initialSave;

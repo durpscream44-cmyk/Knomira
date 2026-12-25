@@ -31,6 +31,7 @@
 
 int GameState::alarm        = 0;
 unsigned int GameState::alarmRoomID = 0;
+QVariantMap GameState::colonyPlan;
 
 bool GameState::daylight    = true;
 bool GameState::initialSave = false;
@@ -129,6 +130,11 @@ bool GameState::init()
 
 	GameState::watchedItemList.clear();
 
+	// A new colony must not inherit the previous one's recall or plans.
+	alarm       = 0;
+	alarmRoomID = 0;
+	colonyPlan.clear();
+
 	nextID = 1000000;
 	return true;
 }
@@ -145,6 +151,7 @@ void GameState::serialize( QVariantMap& out )
 {
 	out.insert( "alarm", alarm );
 	out.insert( "alarmRoomID", alarmRoomID );
+	out.insert( "colonyPlan", colonyPlan );
 	
 	out.insert( "daylight", daylight );
 	out.insert( "initialSave", initialSave );
@@ -275,6 +282,7 @@ void GameState::load( QVariantMap& vals )
 
 	alarm       = tmp.value( "alarm" ).toInt();
 	alarmRoomID = tmp.value( "alarmRoomID" ).toUInt();
+	colonyPlan  = tmp.value( "colonyPlan" ).toMap();
 
 	daylight    = tmp.value( "daylight" ).toBool();
 	initialSave = tmp.value( "initialSave" ).toBool();

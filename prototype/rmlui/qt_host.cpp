@@ -60,6 +60,7 @@
 #include "world_probe_actions.h"
 #include "colony_work_orders.h"
 #include "item_limits.h"
+#include "colony_shelter.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -244,9 +245,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 64> WorldButtonIds{
+constexpr std::array<const char*, 66> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -348,6 +349,8 @@ public:
     void ReleaseWorldRenderer() {
         orders_ = {};
         limits_ = {};
+        shelter_ = {};
+        planGame_ = nullptr;
         historyPage_ = 0;
         historyMode_ = 0;
         historyRefresh_ = 0;
@@ -438,10 +441,22 @@ public:
         requestUpdate();
     }
 
+    // Targets and gates belong to a colony and are stored with its save.
+    void RestorePlans(Game* game) {
+        if (!game || planGame_ == game) return;
+        planGame_ = game;
+        orders_.restore();
+        limits_.restore();
+        shelter_.restore();
+    }
+
     void ColonyHistory(const std::string& action = {}) {
         if (!worldViewActive_ || !document_ || worldIoPending_) return;
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        RestorePlans(game);
         if (action == "auto_orders") orders_.toggle();
+        if (action == "shelter_gate") shelter_.toggleGate(game, selectedFarmTile_ ? Position(selectedFarmTile_) : Position());
+        if (action == "shelter_toggle") shelter_.toggle(game);
         if (action.rfind("need_",0) == 0)
             orders_.adjust(game,action.rfind("need_food",0) == 0,
                            action.find("_more") != std::string::npos ? 1 : -1);
@@ -488,6 +503,8 @@ public:
                 label("limit_status",EscapeRmlText(QString("%1 limits set. %2").arg(limits_.minimums.size()).arg(note)));
             }
         }
+        label("shelter_status",EscapeRmlText(shelter_.status));
+        label("shelter_toggle",shelter_.active() ? "Open gates" : "Call home and close gates");
         label("history_colony", historyMode_ == 1 ? "Close history" : "History");
         label("history_battle", historyMode_ == 2 ? "Close battles" : "Battles");
         if (auto* panel = document_->GetElementById("history_panel"))
@@ -508,7 +525,14 @@ public:
     void RefreshSimulationStatus() {
         if (!document_ || !engineProbe_ || !engineProbe_->hasGame()) return;
         if (worldViewActive_ && !worldIoPending_ && !engineProbe_->paused() && Global::eventConnector)
-            { orders_.update(Global::eventConnector->game()); limits_.update(Global::eventConnector->game()); }
+        {
+            auto* game = Global::eventConnector->game();
+            RestorePlans(game);
+            orders_.update(game);
+            limits_.update(game);
+            // The shelter borrows the selection tool. Wait while the player is using it.
+            if (Global::sel && Global::sel->action().isEmpty()) shelter_.update(game);
+        }
         ColonyHistory();
         RefreshSquadStatus();
         if (selectedFarmTile_ || recipeShop_) WorkshopMenu();
@@ -2810,7 +2834,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -2981,6 +3005,8 @@ private:
     std::string worldCameraStatus_;
     ColonyWorkOrders orders_;
     ItemLimits limits_;
+    ColonyShelter shelter_;
+    QPointer<Game> planGame_; // Colony the plans above were restored for.
     int historyMode_ = 0, historyPage_ = 0;
     quint64 historyRefresh_ = 0;
     std::string simulationStatus_;
@@ -3028,7 +3054,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
                                   Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-    } else if (id == "auto_orders" || id.rfind("history_",0) == 0 || id.rfind("need_",0) == 0 || id.rfind("limit_",0) == 0) {
+    } else if (id == "auto_orders" || id.rfind("history_",0) == 0 || id.rfind("need_",0) == 0 || id.rfind("limit_",0) == 0 || id.rfind("shelter_",0) == 0) {
         window_->ColonyHistory(id);
     } else if (id == "world_pause" || id == "world_resume") {
         window_->SetSimulationPaused(id == "world_pause");

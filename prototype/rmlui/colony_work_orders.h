@@ -18,6 +18,19 @@ struct ColonyWorkOrders {
     QString kitchenStatus, drinkStatus, warning;
     int stalledChecks = 0, lastRipe = 0, lastFruit = 0;
 
+    void save() const {
+        GameState::colonyPlan.insert("Needs",QVariantMap{{"On",enabled},{"Food",needs.foodSetting},{"Drink",needs.drinkSetting}});
+    }
+
+    void restore() {
+        *this = {};
+        if (!GameState::colonyPlan.contains("Needs")) return;
+        const auto in = GameState::colonyPlan.value("Needs").toMap();
+        enabled = in.value("On").toBool();
+        needs.foodSetting = qBound(ColonyNeeds::Automatic,in.value("Food").toInt(),ColonyNeeds::Max);
+        needs.drinkSetting = qBound(ColonyNeeds::Automatic,in.value("Drink").toInt(),ColonyNeeds::Max);
+    }
+
     void toggle() {
         const bool start = !enabled;
         const auto kept = needs; // The switch must not discard the player's minimums.
@@ -27,6 +40,7 @@ struct ColonyWorkOrders {
         enabled = start;
         Global::logger().log(LogType::COLONY, enabled ? "Automatic food and drink orders enabled."
                                                      : "Automatic orders off. Existing jobs kept.", 0);
+        save();
     }
 
     // Everything edible or drinkable counts, not just what this manager can make.
@@ -51,6 +65,7 @@ struct ColonyWorkOrders {
         const int n = game ? int(game->gm()->gnomes().size()) : 0;
         if (food) needs.adjustFood(n,direction); else needs.adjustDrink(n,direction);
         nextCheck = 0;
+        save();
     }
 
     void update(Game* game) {

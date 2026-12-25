@@ -492,7 +492,7 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "IsFull", std::bind( &Gnome::conditionIsFull, this, _1 ) );
 	m_behaviors.insert( "IsDrinkFull", std::bind( &Gnome::conditionIsDrinkFull, this, _1 ) );
 	m_behaviors.insert( "IsCivilian", std::bind( &Gnome::conditionIsCivilian, this, _1 ) );
-	m_behaviors.insert( "Alarm", std::bind( &Gnome::conditionAlarm, this, _1 ) );
+	m_behaviors.insert( "Alarm", std::bind( &Gnome::conditionRecalled, this, _1 ) );
 	m_behaviors.insert( "IsInSafeRoom", std::bind( &Gnome::conditionIsInSafeRoom, this, _1 ) );
 
 	// combat conditions

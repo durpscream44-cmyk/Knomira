@@ -23,6 +23,18 @@ struct ItemLimits {
         return outputs.value(craft);
     }
 
+    void save() const {
+        QVariantMap out;
+        for (auto it = minimums.begin(); it != minimums.end(); ++it) out.insert(it.key(),it.value());
+        GameState::colonyPlan.insert("ItemLimits",out);
+    }
+
+    void restore() {
+        *this = {};
+        const auto in = GameState::colonyPlan.value("ItemLimits").toMap();
+        for (auto it = in.begin(); it != in.end(); ++it) minimums.insert(it.key(),qBound(1,it.value().toInt(),Max));
+    }
+
     // Items with a limit stay listed even if their only workshop is removed.
     QStringList choices(Game* game) const {
         QSet<QString> found;
@@ -55,6 +67,7 @@ struct ItemLimits {
         if (next) minimums[selected] = next; else minimums.remove(selected);
         notes.remove(selected);
         nextCheck = 0;
+        save();
     }
 
     void update(Game* game) {
