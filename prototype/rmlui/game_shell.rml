@@ -144,6 +144,11 @@
     #recipe_status { color: #f4d395; }
     #world_hud .recipe_control { display: inline-block; width: 152px; min-height: 25px;
                                  margin: 3px; padding: 6px; font-size: 16px; }
+    #world_hud .need_label { margin: 8px 0px 3px; color: #e3e9e6; font-size: 15px; }
+    #world_hud .need_track { width: 320px; height: 14px; background-color: #101b20; border: 1px #61756f; }
+    #world_hud .need_fill { width: 0%; height: 14px; background-color: #7fae6a; }
+    #world_hud .need_low { background-color: #d08a3c; }
+    #world_hud .need_critical { background-color: #c24b3f; }
     #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
 </head>
@@ -248,7 +253,32 @@
       <button class="sim_control" id="world_normal">Normal speed</button>
       <button class="sim_control" id="world_fast">Fast speed</button>
     </div>
+    <p class="eyebrow">COLONY NEEDS</p>
+    <p class="need_label" id="need_food_label">Food</p>
+    <div class="need_track"><div class="need_fill" id="need_food_fill"></div></div>
+    <div>
+      <button class="recipe_control" id="need_food_less">Less food</button>
+      <button class="recipe_control" id="need_food_more">More food</button>
+    </div>
+    <p class="need_label" id="need_drink_label">Drink</p>
+    <div class="need_track"><div class="need_fill" id="need_drink_fill"></div></div>
+    <div>
+      <button class="recipe_control" id="need_drink_less">Less drink</button>
+      <button class="recipe_control" id="need_drink_more">More drink</button>
+    </div>
     <button id="auto_orders">Auto food and drink OFF</button>
+    <p class="eyebrow">ITEM LIMITS</p>
+    <p class="need_label" id="need_limit_label">Build a workshop to set item limits.</p>
+    <div class="need_track"><div class="need_fill" id="need_limit_fill"></div></div>
+    <div>
+      <button class="recipe_control" id="limit_prev">Previous item</button>
+      <button class="recipe_control" id="limit_next">Next item</button>
+    </div>
+    <div>
+      <button class="recipe_control" id="limit_less">Lower limit</button>
+      <button class="recipe_control" id="limit_more">Raise limit</button>
+    </div>
+    <p class="need_label" id="limit_status"></p>
     <div>
       <button class="recipe_control" id="history_colony">History</button>
       <button class="recipe_control" id="history_battle">Battles</button>

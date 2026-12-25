@@ -148,6 +148,8 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_executable(knomira_world_probe_actions_test world_probe_actions_test.cpp)
     target_link_libraries(knomira_world_probe_actions_test PRIVATE Qt6::Core)
 
+    add_executable(knomira_colony_needs_test colony_needs_test.cpp)
+
     # UI geometry regression test: uses the real RmlUi layout engine and
     # a no-op renderer, so it runs in CI without a window or OpenGL context.
     add_executable(knomira_rmlui_layout_test controls_layout_test.cpp)
@@ -452,7 +454,7 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     set_tests_properties(knomira_world_renderer_link_smoke_test PROPERTIES
         TIMEOUT 60)
     foreach(smoke_target IN ITEMS
-        knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_world_probe_actions_test
+        knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_world_probe_actions_test knomira_colony_needs_test
         knomira_engine_config_bootstrap_test knomira_engine_services_bootstrap_test
         knomira_newgame_settings_bootstrap_test knomira_io_data_root_test
         knomira_io_data_root_production_test knomira_engine_lifecycle_test)
@@ -478,6 +480,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_test(NAME knomira_food_production_test COMMAND knomira_food_production_test)
     add_test(NAME knomira_brewing_test COMMAND knomira_brewing_test)
     add_test(NAME knomira_harvest_test COMMAND knomira_harvest_test)
+    add_test(NAME knomira_item_limits_test COMMAND knomira_item_limits_test)
+    set_tests_properties(knomira_item_limits_test PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     set_tests_properties(knomira_harvest_test PROPERTIES
         TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     set_tests_properties(knomira_brewing_test PROPERTIES

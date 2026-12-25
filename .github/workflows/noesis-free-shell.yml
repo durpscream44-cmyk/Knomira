@@ -102,7 +102,7 @@ jobs:
       - name: Build Noesis-free shell
         shell: pwsh
         run: |
-          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_rmlui_layout_test knomira_world_probe_actions_test --parallel 4
+          cmake --build build/rmlui-prototype --config Debug --target knomira_game_shell knomira_save_catalog_test knomira_session_archive_test knomira_input_bindings_test knomira_rmlui_layout_test knomira_world_probe_actions_test knomira_colony_needs_test --parallel 4
 
       - name: Test save discovery without Noesis
         shell: pwsh
@@ -127,6 +127,12 @@ jobs:
         run: |
           & "build/rmlui-prototype/Debug/knomira_world_probe_actions_test.exe"
           if ($LASTEXITCODE -ne 0) { throw "World designation routing test failed." }
+
+      - name: Test adjustable food and drink minimums
+        shell: pwsh
+        run: |
+          & "build/rmlui-prototype/Debug/knomira_colony_needs_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Colony needs test failed." }
 
       # This checks the next migration boundary, without blocking working
       # shell artifacts when other engine headers still need refactoring.
@@ -183,7 +189,7 @@ jobs:
       - name: Link original GameManager and every real aggregator without Noesis
         shell: pwsh
         run: |
-          cmake --build build/rmlui-prototype --config Debug --target knomira_engine_lifecycle_test knomira_world_file_layout_test knomira_colony_lifecycle_test knomira_seasonal_survival_test knomira_food_production_test knomira_food_year_test knomira_brewing_test knomira_harvest_test knomira_probe_save_roundtrip_test knomira_game_shell_engine_probe knomira_shell_engine_preflight_test knomira_world_renderer_source_compile knomira_world_renderer_link_smoke_test knomira_game_shell_world_probe --parallel 4
+          cmake --build build/rmlui-prototype --config Debug --target knomira_engine_lifecycle_test knomira_world_file_layout_test knomira_colony_lifecycle_test knomira_seasonal_survival_test knomira_food_production_test knomira_food_year_test knomira_brewing_test knomira_harvest_test knomira_item_limits_test knomira_probe_save_roundtrip_test knomira_game_shell_engine_probe knomira_shell_engine_preflight_test knomira_world_renderer_source_compile knomira_world_renderer_link_smoke_test knomira_game_shell_world_probe --parallel 4
           if ($LASTEXITCODE -ne 0) { throw "Original GameManager lifecycle link failed." }
 
       - name: Execute isolated GameManager startup and cooperative shutdown

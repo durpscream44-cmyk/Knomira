@@ -1,0 +1,222 @@
+// Disposable colony check: item limits and food/drink minimums queue real work.
+// Uses the playable embark supplies. No items are created by the test.
+#include <QPointer>
+#include "embark_world.h"
+#include "colony_work_orders.h"
+#include "item_limits.h"
+#include "../../src/base/config.h"
+#include "../../src/base/selection.h"
+#include "../../src/game/stockpilemanager.h"
+#include "../../src/game/stockpile.h"
+#include "../../src/game/farm.h"
+#include "../../src/game/farmingmanager.h"
+#include "../../src/game/plant.h"
+#include "../../src/game/world.h"
+#include "../../src/game/job.h"
+#include "../../src/game/jobmanager.h"
+#include "../../src/game/workshop.h"
+#include "../../src/game/workshopmanager.h"
+#include "../../src/base/db.h"
+#include "../../src/base/global.h"
+#include "../../src/base/gamestate.h"
+#include "../../src/base/io.h"
+#include "../../src/base/io_data_root.h"
+#include "../../src/base/util.h"
+#include "../../src/game/game.h"
+#include "../../src/game/gamemanager.h"
+#include "../../src/game/gnome.h"
+#include "../../src/game/gnomemanager.h"
+#include "../../src/game/inventory.h"
+#include "../../src/game/newgamesettings.h"
+#include "../../src/gui/eventconnector.h"
+#include "../../src/gui/strings.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+
+#ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
+#error Item limit test requires the isolated data root
+#endif
+
+static void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+static void advance(GameManager& manager, int ticks) {
+    auto* game = manager.game();
+    require(game, "No active game");
+    manager.setPaused(false);
+    // Drive the real loop directly without also delivering its timer.
+    for (auto* timer : game->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly))
+        timer->stop();
+    const auto start = GameState::tick;
+    for (int i = 0; i < ticks; ++i) {
+        game->loop();
+        if (i % 64 == 63) QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    }
+    manager.setPaused(true);
+    require(GameState::tick == start + ticks, "Simulation failed to advance every tick");
+}
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("ALSOFT_DRIVERS", "null");
+    QApplication app(argc, argv);
+    const QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
+    if (qEnvironmentVariableIntValue("KNOMIRA_RUN_ITEM_LIMITS") != 1 || content.isEmpty()) {
+        qInfo("SKIP: set KNOMIRA_RUN_ITEM_LIMITS=1 and authorized KNOMIRA_TEST_CONTENT_DIR");
+        return 77;
+    }
+    try {
+        require(QDir::isAbsolutePath(content) && QFileInfo::exists(content + "/tilesheet/default.png"),
+                "Invalid authorized content directory");
+        QTemporaryDir root;
+        require(root.isValid(), "Could not allocate temporary root");
+        QFile marker(root.filePath(".knomira-isolated-test-root"));
+        require(marker.open(QIODevice::WriteOnly) && marker.write("item-limits\n") > 0,
+                "Could not mark temporary root");
+        marker.close();
+        const QString canonical = QDir(root.path()).canonicalPath();
+        qputenv("KNOMIRA_TEST_DATA_ROOT", canonical.toLocal8Bit());
+        require(Knomira::DataPaths::validateIsolatedTestRoot(canonical) == canonical &&
+                IO::getDataFolder() == canonical, "Unsafe data root");
+        Config config;
+        require(config.valid(), "Config initialization failed");
+        Global::cfg = &config;
+        require(DB::init(), "Database initialization failed");
+        DB::initStructs();
+        require(Strings::gi().init(), "Strings initialization failed");
+        config.set("dataPath", content);
+        config.set("CurrentVersion", "0.9.0.0");
+        GameManager manager;
+        auto* connector = manager.eventConnector();
+        QObject::connect(connector, &EventConnector::signalHeartbeat,
+                         connector, &EventConnector::onHeartbeatResponse);
+        configureEmbarkWorld(Global::newGameSettings, 10);
+        Global::newGameSettings->setSeed("120531");
+        Global::newGameSettings->setPeaceful(true);
+        std::srand(120531);
+        connector->onStartNewGame();
+        auto* game = manager.game();
+        require(game && game->gm()->gnomes().size() == 10, "Could not start test colony");
+        auto* inv = game->inv();
+        const auto build = [&](const QString& type) {
+            const Position worker = game->gm()->gnomes().first()->getPos();
+            Global::sel->setAction("BuildWorkshop");
+            Global::sel->setItemID(type);
+            QList<QString> materials;
+            for (const auto& part : DB::selectRows("Workshops_Components", "ID", type))
+                if (!part.value("ItemID").toString().isEmpty()) materials.append("any");
+            Global::sel->setMaterials(materials);
+            Position tile;
+            int best = 1000000;
+            for (int y = 2; y < 62; ++y) for (int x = 2; x < 62; ++x) {
+                Position at(x, y, worker.z);
+                if (at.distSquare(worker) >= best) continue;
+                Global::sel->updateSelection(at, false, false);
+                const auto& tiles = Global::sel->getSelection();
+                if (!tiles.isEmpty() && tiles.first().second && game->jm()->getJobAtPos(at).isNull()) {
+                    tile = at;
+                    best = at.distSquare(worker);
+                }
+            }
+            require(!tile.isZero(), "No workshop location");
+            Global::sel->updateSelection(tile, false, false);
+            require(Global::sel->leftClick(tile, false, false), "Workshop placement failed");
+            Global::sel->clear();
+            for (int i = 0; i < 200 && !game->wsm()->workshopAt(tile); ++i) advance(manager, 64);
+            require(game->wsm()->workshopAt(tile), "Workshop was not built");
+            return game->wsm()->workshopAt(tile);
+        };
+        auto* kitchen = build("Kitchen");
+        auto* sawmill = build("Sawmill");
+        auto* distillery = build("Distillery");
+
+        // Nothing is ordered until the player sets a limit.
+        ItemLimits limits;
+        limits.update(game);
+        require(kitchen->jobList().isEmpty() && sawmill->jobList().isEmpty(), "Orders without a limit");
+        const auto choices = limits.choices(game);
+        require(choices.contains("Plank") && choices.contains("Bread") && !choices.contains("RawWood"),
+                "Wrong list of limited items");
+        for (int i = 0; i <= choices.size() && limits.selected != "Plank"; ++i) limits.browse(game, 1);
+        require(limits.selected == "Plank", "Could not browse to planks");
+        const auto until = [&](auto done, const char* message) {
+            for (int i = 0; i < 400 && !done(); ++i) { limits.update(game); advance(manager, 60); }
+            require(done(), message);
+        };
+        const auto count = [&](const char* item) { return int(inv->itemCount(item, "any")); };
+
+        const int planks = count("Plank");
+        while (limits.minimums.value("Plank") <= planks) limits.adjust(1);
+        const int wanted = limits.minimums.value("Plank");
+        until([&] { return count("Plank") >= wanted; }, "Planks never reached the limit");
+        std::printf("Planks %d -> %d for limit %d\n", planks, count("Plank"), wanted);
+        advance(manager, 2000); // Let outstanding batches finish, then confirm it stops.
+        const int settled = count("Plank");
+        for (int i = 0; i < 10; ++i) { limits.update(game); advance(manager, 120); }
+        require(count("Plank") == settled && sawmill->jobList().isEmpty(), "Kept producing above the limit");
+
+        // Bread needs flour, and the caravan only carries grain.
+        limits.minimums = {};
+        require(count("Flour") == 0 && count("Grain") > 0, "Unexpected starting ingredients");
+        const int bread = count("Bread");
+        limits.minimums["Bread"] = bread + 3;
+        limits.nextCheck = 0;
+        limits.update(game);
+        require(kitchen->jobList().size() == 1 && kitchen->jobList().first().craftID == "FlourKitchen",
+                "Missing ingredient was not ordered first");
+        limits.nextCheck = 0;
+        limits.update(game);
+        require(kitchen->jobList().size() == 1, "Duplicated an order in progress");
+        until([&] { return count("Bread") >= bread + 3; }, "Bread never reached the limit");
+        std::printf("Bread %d -> %d through milled flour\n", bread, count("Bread"));
+
+        // An impossible limit explains itself and queues nothing.
+        limits.minimums = {{"Sausage", 1}};
+        limits.nextCheck = 0;
+        limits.update(game);
+        std::printf("Sausage: %s\n", qPrintable(limits.notes.value("Sausage")));
+        require(limits.notes.value("Sausage").startsWith("Needs "), "Missing ingredient was not reported");
+        limits.minimums = {};
+        advance(manager, 2000);
+
+        // Food and drink minimums: survive the switch, then drive the distillery.
+        ColonyWorkOrders orders;
+        while (orders.needs.foodMinimum(10) > 0) orders.adjust(game, true, -1);
+        const int drinks = ColonyWorkOrders::stock(inv).drink;
+        while (orders.needs.drinkMinimum(10) > 0) orders.adjust(game, false, -1);
+        while (orders.needs.drinkMinimum(10) <= drinks) orders.adjust(game, false, 1);
+        const int target = orders.needs.drinkMinimum(10);
+        orders.update(game);
+        require(distillery->jobList().isEmpty(), "Orders placed while switched off");
+        orders.toggle();
+        require(orders.needs.drinkMinimum(10) == target && orders.needs.foodMinimum(10) == 0,
+                "Switch discarded the player's minimums");
+        orders.update(game);
+        require(distillery->jobList().size() == 1 && kitchen->jobList().isEmpty(), "Drink minimum queued the wrong work");
+        const auto brewed = distillery->jobList().first().craftID;
+        for (int i = 0; i < 200 && !distillery->jobList().isEmpty(); ++i) advance(manager, 60);
+        require(distillery->jobList().isEmpty(), "Drink order never completed");
+        std::printf("Drink minimum %d with %d in stock ordered %s\n", target, drinks, qPrintable(brewed));
+
+        connector->onEndGame();
+        Global::cfg = nullptr;
+        qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+        std::puts("PASS: item limits and food/drink minimums queued and completed work.");
+        return 0;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Item limits: %s\n", error.what());
+        std::fflush(stderr);
+        std::_Exit(1);
+    }
+}

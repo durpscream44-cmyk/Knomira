@@ -177,6 +177,17 @@ int main(int argc, char** argv) {
                     hud->SetProperty("display", "block");
                     element("history_panel")->SetProperty("display", "block");
                     element("history_entries")->SetInnerRML("Y1 Spring 4 12:00 A raid arrived.<br/>A worker fell.");
+                    element("need_food_label")->SetInnerRML("Food: 990 / keep at least 990");
+                    element("need_food_fill")->SetProperty("width", "50%");
+                    context->Update();
+                    {
+                        auto* fill = element("need_food_fill");
+                        const float track = fill->GetParentNode()->GetClientWidth();
+                        if (track < 100.f || std::fabs(fill->GetOffsetWidth() - track / 2.f) > 2.f) {
+                            std::fprintf(stderr, "Need bar fill %.1f of track %.1f\n", fill->GetOffsetWidth(), track);
+                            status = 15;
+                        }
+                    }
                     element("recipe_title")->SetInnerRML("Kitchen 13/27 | Shepherds Pie");
                     element("recipe_inputs")->SetInnerRML("Makes 1 Shepherds Pie<br/>&gt; Vegetable (Carrot) 2/1"
                         "<br/>Vegetable (Carrot) 1/1<br/>Vegetable (Potato) 1/1<br/>Meat (Chicken) 1/1");
@@ -184,7 +195,7 @@ int main(int argc, char** argv) {
                     for (auto size : {Rml::Vector2i(1280, 800), Rml::Vector2i(1024, 600)}) {
                         context->SetDimensions(size);
                         context->Update();
-                        for (auto id : {"auto_orders", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
                                         "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }

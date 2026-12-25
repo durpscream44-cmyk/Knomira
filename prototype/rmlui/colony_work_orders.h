@@ -1,5 +1,6 @@
 #pragma once
 #include "workshop_orders.h"
+#include "colony_needs.h"
 #include "../../src/base/logger.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/game/game.h"
@@ -11,17 +12,45 @@
 // Session preference. Only one finite order per idle production line.
 // Player queues, farm switches and building placement remain under player control.
 struct ColonyWorkOrders {
-    bool enabled = false, brewing = false;
+    bool enabled = false;
+    ColonyNeeds needs;
     quint64 nextCheck = 0;
     QString kitchenStatus, drinkStatus, warning;
     int stalledChecks = 0, lastRipe = 0, lastFruit = 0;
 
     void toggle() {
         const bool start = !enabled;
+        const auto kept = needs; // The switch must not discard the player's minimums.
         *this = {};
+        needs = kept;
+        needs.brewing = false;
         enabled = start;
         Global::logger().log(LogType::COLONY, enabled ? "Automatic food and drink orders enabled."
                                                      : "Automatic orders off. Existing jobs kept.", 0);
+    }
+
+    // Everything edible or drinkable counts, not just what this manager can make.
+    static ColonyNeeds::Stock stock(Inventory* inv) {
+        static const auto listed = [](const char* column) {
+            QStringList ids;
+            for (const auto& row : DB::selectRows("Items"))
+                if (row.value(column).toInt() > 0) ids.append(row.value("ID").toString());
+            return ids;
+        };
+        static const QStringList food = listed("EatValue"), drink = listed("DrinkValue");
+        ColonyNeeds::Stock s;
+        for (const auto& id : food) s.food += int(inv->itemCount(id,"any"));
+        for (const auto& id : drink) s.drink += int(inv->itemCount(id,"any"));
+        s.flour = int(inv->itemCount("Flour","any"));
+        s.grain = int(inv->itemCount("Grain","any"));
+        s.fruit = int(inv->itemCount("Fruit","any"));
+        return s;
+    }
+
+    void adjust(Game* game, bool food, int direction) {
+        const int n = game ? int(game->gm()->gnomes().size()) : 0;
+        if (food) needs.adjustFood(n,direction); else needs.adjustDrink(n,direction);
+        nextCheck = 0;
     }
 
     void update(Game* game) {
@@ -30,18 +59,14 @@ struct ColonyWorkOrders {
         const int n = int(game->gm()->gnomes().size());
         if (!n) return;
         auto* inv = game->inv();
-        const int fruit = inv->itemCount("Fruit","Strawberry");
-        const int bread = inv->itemCount("Bread","Wheat");
-        const int flour = inv->itemCount("Flour","Wheat");
-        const int grain = inv->itemCount("Grain","Wheat");
-        const int drinks = inv->itemCount("Wine","Apple") + inv->itemCount("Wine","Strawberry")
-                         + inv->itemCount("Beer","Wheat");
+        const auto have = stock(inv);
+        const int foodMinimum = needs.foodMinimum(n), drinkMinimum = needs.drinkMinimum(n);
         const auto report = [](QString& previous, const QString& state, const QString& detail) {
             if (state == previous) return;
             previous = state;
             if (!detail.isEmpty()) Global::logger().log(LogType::COLONY, detail, 0);
         };
-        const auto queue = [&](QString& state, const QString& recipe, const QString& material, QString reason) {
+        const auto queue = [&](QString& state, const QString& recipe, QString reason) {
             Workshop* idle = nullptr;
             bool found = false;
             for (auto* shop : game->wsm()->workshops()) {
@@ -55,22 +80,24 @@ struct ColonyWorkOrders {
                 report(state,"waiting"+recipe,recipe + (found ? " waiting for an idle workshop." : " needs a workshop."));
                 return;
             }
-            if (WorkshopOrder::queue(idle,inv,recipe,{{0,material}},false) != WorkshopOrder::Result::Queued) {
+            if (WorkshopOrder::queue(idle,inv,recipe,{},false) != WorkshopOrder::Result::Queued) {
                 report(state,"missing"+recipe,recipe+" needs available ingredients.");
                 return;
             }
             report(state,recipe,"Queued "+recipe+" "+reason);
         };
-        if (bread < 12*n && (flour || grain))
-            queue(kitchenStatus,flour ? "Bread" : "FlourKitchen","Wheat",
-                  QString("with %1 bread and %2 grain available.").arg(bread).arg(grain));
-        else report(kitchenStatus,"idle",{});
-        if (drinks >= 24*n || fruit <= (drinks < 4*n ? 1 : 6)*n) brewing = false;
-        else if (drinks < 21*n && fruit > (drinks < 4*n ? 1 : 7)*n) brewing = true;
-        if (brewing)
-            queue(drinkStatus,"FruitWine","Strawberry",
-                  QString("with %1 drinks and %2 berries available.").arg(drinks).arg(fruit));
-        else report(drinkStatus,"idle",{});
+        const auto food = needs.nextFood(n,have);
+        if (food == ColonyNeeds::Food::Bake || food == ColonyNeeds::Food::Mill)
+            queue(kitchenStatus,food == ColonyNeeds::Food::Bake ? "Bread" : "FlourKitchen",
+                  QString("with %1 of %2 food available.").arg(have.food).arg(foodMinimum));
+        else report(kitchenStatus,food == ColonyNeeds::Food::Enough ? "idle" : "empty",
+                    food == ColonyNeeds::Food::Enough ? QString() : QString("Food is below the minimum with no grain or flour."));
+        const auto drink = needs.nextDrink(n,have);
+        if (drink == ColonyNeeds::Drink::Wine || drink == ColonyNeeds::Drink::Beer)
+            queue(drinkStatus,drink == ColonyNeeds::Drink::Wine ? "FruitWine" : "Beer",
+                  QString("with %1 of %2 drinks available.").arg(have.drink).arg(drinkMinimum));
+        else report(drinkStatus,drink == ColonyNeeds::Drink::Enough ? "idle" : "empty",
+                    drink == ColonyNeeds::Drink::Enough ? QString() : QString("Drinks are below the minimum with no fruit or grain to spare."));
 
         int ripe = 0;
         for (auto* farm : game->fm()->allFarms()) {
@@ -78,15 +105,15 @@ struct ColonyWorkOrders {
             farm->getInfo(total,tilled,planted,ready);
             ripe += ready;
         }
-        stalledChecks = ripe && ripe >= lastRipe && fruit <= lastFruit ? stalledChecks+1 : 0;
-        lastFruit = fruit;
+        stalledChecks = ripe && ripe >= lastRipe && have.fruit <= lastFruit ? stalledChecks+1 : 0;
+        lastFruit = have.fruit;
         lastRipe = ripe;
         QString alert;
-        if (stalledChecks >= 30 && fruit < 7*n)
+        if (stalledChecks >= 30 && have.fruit < 7*n)
             alert = "Ripe crops remain. Check harvest orders and hauling access.";
-        else if (drinks < 4*n && fruit <= n)
+        else if (have.drink < 4*n && have.fruit <= n)
             alert = "Low drinks. Gather more fruit or order another drink.";
-        else if (bread+fruit < 3*n && !grain && !flour)
+        else if (have.food < 3*n && !have.grain && !have.flour)
             alert = "Low food. Check farms and available workers.";
         report(warning,alert,alert);
     }
