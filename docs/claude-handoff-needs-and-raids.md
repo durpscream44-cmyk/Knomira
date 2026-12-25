@@ -36,6 +36,8 @@ Squads take their target list from species already seen, so the starting squad c
 
 The seal runs were cut off by an environment restart. They did **not** complete ten years and must not be reported as a pass. Those militia and seal runs predate the T121 combat fixes.
 
+Militia repeated with T121: all lost at tick 2,494,432 (120531) and 2,367,240 (120532). No clear change. Unarmed settlers cannot hold against yearly raid growth.
+
 The seal plan reopens one lane when a settler has been shut out for 600 ticks, then closes it again. Stragglers returned each time. It is a test strategy, not a player control. Raiders never leave, so more than 200 gathered outside and the simulation slowed noticeably.
 
 Still open: `AlarmTree` runs before `CriticalNeeds`, so recalled workers should not eat or drink (not reproduced). Doors need a carpenter and chisel that the starting kit cannot supply, and the shell has no door controls.
