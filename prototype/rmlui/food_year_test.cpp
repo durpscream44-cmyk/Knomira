@@ -1,5 +1,6 @@
 // Disposable accelerated multi-year food/drink test. Supports one, four or ten
-// settlers to compare per-colony throughput. No drinks are supplied.
+// settlers in prepared colonies. Default caravan runs retain bundled supplies.
+#include "embark_world.h"
 #include <QPointer>
 #include "stockpile_defaults.h"
 #include "../../src/base/config.h"
@@ -38,6 +39,8 @@
 #include <QSet>
 #include <QMap>
 #include <QRect>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
@@ -105,32 +108,157 @@ int main(int argc, char** argv) {
         require(Strings::gi().init(), "Strings initialization failed");
         config.set("dataPath", content);
         config.set("CurrentVersion", "0.9.0.0");
+        // Stage the bundled caravan before constructing the game manager.
+        const bool defaultCaravan = qEnvironmentVariableIntValue("KNOMIRA_DEFAULT_CARAVAN") == 1;
+        if (defaultCaravan) {
+            const QString bundled = qEnvironmentVariable("KNOMIRA_DEFAULT_NEWGAME_FILE");
+            QFile input(bundled);
+            require(QDir::isAbsolutePath(bundled) && input.open(QIODevice::ReadOnly), "Bundled settings unavailable");
+            const auto bytes = input.readAll();
+            const auto doc = QJsonDocument::fromJson(bytes);
+            require(doc.isObject() && doc.object().value("numGnomes").toInt() == 10,
+                    "Bundled caravan must contain ten gnomes");
+            require(QDir().mkpath(root.filePath("settings")), "Could not create isolated settings directory");
+            QFile staged(root.filePath("settings/newgame.json"));
+            require(staged.open(QIODevice::WriteOnly | QIODevice::Truncate) && staged.write(bytes) == bytes.size(),
+                    "Could not stage bundled defaults in isolated root");
+            staged.close();
+        }
         GameManager manager;
         auto* connector = manager.eventConnector();
         QObject::connect(connector, &EventConnector::signalHeartbeat,
                          connector, &EventConnector::onHeartbeatResponse);
         auto* settings = Global::newGameSettings;
+        // Fix the map seed for comparisons. Preserve supplies and world parameters.
         settings->setSeed("120531");
-        settings->setKingdomName("Food Production");
-        settings->setWorldSize(64);
-        settings->setZLevels(130);
-        settings->setGround(100);
-        settings->setNumGnomes(requestedSettlers);
-        settings->setPeaceful(true);
-        settings->setOceanSize(0);
-        settings->setRivers(0);
-        for (const auto& item : settings->startingItems())
-            if (DB::select("DrinkValue", "Items", item.itemSID).toInt() > 0)
-                settings->removeStartingItem(item.itemSID + "_" + item.mat1 + "_" + item.mat2);
-        // The default embark supplies fixed bread and grain reserves. Scale
-        // these inputs for the capacity experiment. No drinks are supplied.
-        if (requestedSettlers > 1) {
-            settings->addStartingItem("Bread", "Wheat", {}, 32 * (requestedSettlers - 1));
-            settings->addStartingItem("Grain", "Wheat", {}, 32 * (requestedSettlers - 1));
+        if (defaultCaravan && qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1)
+            configureEmbarkWorld(settings, settings->numGnomes());
+        if (!defaultCaravan) {
+            settings->setKingdomName("Food Production");
+            settings->setWorldSize(64);
+            settings->setZLevels(130);
+            settings->setGround(100);
+            settings->setNumGnomes(requestedSettlers);
+            settings->setPeaceful(true);
+            settings->setOceanSize(0);
+            settings->setRivers(0);
+            for (const auto& item : settings->startingItems())
+                if (DB::select("DrinkValue", "Items", item.itemSID).toInt() > 0)
+                    settings->removeStartingItem(item.itemSID + "_" + item.mat1 + "_" + item.mat2);
+            // The default embark supplies fixed bread and grain reserves. Scale
+            // these inputs for the capacity experiment. No drinks are supplied.
+            if (requestedSettlers > 1) {
+                settings->addStartingItem("Bread", "Wheat", {}, 32 * (requestedSettlers - 1));
+                settings->addStartingItem("Grain", "Wheat", {}, 32 * (requestedSettlers - 1));
+            }
         }
         std::srand(120531);
         connector->onStartNewGame();
         auto* game = manager.game();
+        if (defaultCaravan) {
+            require(game && game->gm()->gnomes().size() == 10, "Default caravan did not spawn ten gnomes");
+            if (qEnvironmentVariableIntValue("KNOMIRA_DEFAULT_FORAGE") == 1) {
+                const Position worker = game->gm()->gnomes().first()->getPos();
+                const int x0 = qMax(1, worker.x - 20), y0 = qMax(1, worker.y - 20);
+                const int x1 = qMin(Global::dimX - 2, worker.x + 20);
+                const int y1 = qMin(Global::dimY - 2, worker.y + 20);
+                Position first(x0, y0, worker.z), last(x1, y1, worker.z);
+                Global::sel->setAction("Forage");
+                Global::sel->updateSelection(first, false, false);
+                require(!Global::sel->leftClick(first, false, false), "Forage first corner failed");
+                Global::sel->updateSelection(last, false, false);
+                require(Global::sel->leftClick(last, false, false), "Forage selection failed");
+                Global::sel->clear();
+                std::printf("Default caravan requested forage within 20 tiles of spawn\n");
+                std::fflush(stdout);
+            }
+            if (qEnvironmentVariableIntValue("KNOMIRA_DEFAULT_FARM_SETUP") == 1) {
+                // Issue ordinary farm commands using only the caravan's seeds.
+                // No items, workers, priorities or buildings are injected.
+                const Position worker = game->gm()->gnomes().first()->getPos();
+                const int seeds = int(game->inv()->itemCount("Seed", "Strawberry"));
+                require(seeds > 0, "Default caravan has no strawberry seeds");
+                for (int n = 0; n < seeds; ++n) {
+                    Global::sel->setAction("CreateFarm");
+                    Position tile;
+                    int best = 1000000;
+                    bool found = false;
+                    for (int y = 1; y < Global::dimY - 1; ++y)
+                        for (int x = 1; x < Global::dimX - 1; ++x) {
+                            Position candidate(x, y, worker.z);
+                            if (candidate.distSquare(worker) >= best || game->fm()->getFarmAtPos(candidate) ||
+                                game->w()->plants().contains(candidate.toInt())) continue;
+                            Global::sel->updateSelection(candidate, false, false);
+                            const auto& selection = Global::sel->getSelection();
+                            if (!selection.isEmpty() && selection.first().second) {
+                                tile = candidate;
+                                best = candidate.distSquare(worker);
+                                found = true;
+                            }
+                        }
+                    require(found, "No valid default farm tile");
+                    Global::sel->updateSelection(tile, false, false);
+                    require(!Global::sel->leftClick(tile, false, false), "Farm first corner failed");
+                    Global::sel->updateSelection(tile, false, false);
+                    require(Global::sel->leftClick(tile, false, false), "Farm second corner failed");
+                    auto* farm = game->fm()->getFarmAtPos(tile);
+                    require(farm, "Default farm missing");
+                    farm->setPlantType("Strawberry");
+                    Global::sel->clear();
+                }
+                std::printf("Default caravan queued %d strawberry farm tiles\n", seeds);
+                std::fflush(stdout);
+            }
+            const auto printSupplies = [&]() {
+                std::printf("Default supplies tick %llu living %lld bread %lld fruit %lld wine %lld grain %lld seeds %lld\n",
+                            static_cast<unsigned long long>(GameState::tick),
+                            static_cast<long long>(game->gm()->gnomes().size()),
+                            static_cast<long long>(game->inv()->itemCount("Bread", "Wheat")),
+                            static_cast<long long>(game->inv()->itemCount("Fruit", "Strawberry")),
+                            static_cast<long long>(game->inv()->itemCount("Wine", "Apple")),
+                            static_cast<long long>(game->inv()->itemCount("Grain", "Wheat")),
+                            static_cast<long long>(game->inv()->itemCount("Seed", "Strawberry")));
+                std::fflush(stdout);
+            };
+            printSupplies();
+            QSet<unsigned int> original;
+            QMap<unsigned int, QPair<float, float>> lastNeeds;
+            for (const auto& gnome : game->gm()->gnomes()) original.insert(gnome->id());
+            Global::util->ticksPerMinute = 1;
+            Global::util->ticksPerDay = Global::util->minutesPerHour * Global::util->hoursPerDay;
+            const int startYear = GameState::year;
+            const int yearTicks = 4 * DB::select("NumDays", "Seasons", QString("Spring")).toInt() * Global::util->ticksPerDay;
+            require(yearTicks > 0, "Invalid year length");
+            const auto startTick = GameState::tick;
+            auto nextReport = startTick + Global::util->ticksPerDay;
+            while (GameState::tick - startTick < quint64(yearTicks) * years) {
+                for (const auto& gnome : game->gm()->gnomes())
+                    lastNeeds[gnome->id()] = {gnome->need("Hunger"), gnome->need("Thirst")};
+                advance(manager, 64);
+                QSet<unsigned int> living;
+                for (const auto& gnome : game->gm()->gnomes()) living.insert(gnome->id());
+                if (!living.contains(original)) {
+                    for (auto id : original) if (!living.contains(id)) {
+                        const auto needs = lastNeeds.value(id);
+                        std::printf("Default caravan loss tick %llu year %d gnome %u last hunger %.1f thirst %.1f\n",
+                                    static_cast<unsigned long long>(GameState::tick), int(GameState::year),
+                                    id, double(needs.first), double(needs.second));
+                    }
+                    std::fflush(stdout);
+                    printSupplies();
+                    throw std::runtime_error("Default caravan lost a gnome during simulation");
+                }
+                if (GameState::tick >= nextReport) {
+                    printSupplies();
+                    nextReport += Global::util->ticksPerDay;
+                }
+            }
+            require(GameState::year >= startYear + years, "Calendar did not advance");
+            connector->onEndGame();
+            Global::cfg = nullptr;
+            qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+            return 0;
+        }
         require(game && game->gm()->gnomes().size() == requestedSettlers, "Could not start test colony");
         const bool assignFoodRoles = qEnvironmentVariableIntValue("KNOMIRA_FOOD_ASSIGN_ROLES") == 1;
         if (assignFoodRoles && requestedSettlers >= 4) {
