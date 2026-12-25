@@ -149,6 +149,43 @@
     #world_hud .need_fill { width: 0%; height: 14px; background-color: #7fae6a; }
     #world_hud .need_low { background-color: #d08a3c; }
     #world_hud .need_critical { background-color: #c24b3f; }
+    /* Sized to the window: the page has no height while the menu is hidden.
+       Covers the world so clicks and the wheel never reach the map behind it. */
+    #jobs_screen { display: none; position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh;
+                   background-color: #081119d8; }
+    #jobs_panel { display: block; position: absolute; left: 10px; right: 10px; top: 10px; max-height: 96vh;
+                  padding: 12px; background-color: #1d2b33; border: 2px #bc9760; }
+    #jobs_panel h2 { font-size: 24px; margin: 0px 0px 2px 0px; }
+    #jobs_help, #jobs_detail { display: block; margin: 0px 0px 6px 0px; font-size: 14px; color: #d1d9d5; }
+    #jobs_detail { min-height: 20px; margin-top: 8px; font-size: 16px; color: #f4d395; }
+    #jobs_header, .jobs_row { display: flex; flex-direction: row; flex-wrap: nowrap; width: 100%; }
+    #jobs_header { height: 152px; }
+    #jobs_header div, .jobs_row div { display: block; flex-shrink: 0; box-sizing: border-box; }
+    .jobs_corner { width: 252px; padding-top: 128px; font-size: 14px; color: #d5b178; }
+    .jobs_head { position: relative; height: 152px; cursor: pointer; }
+    .jobs_head p { display: block; position: absolute; left: 0px; bottom: 4px; width: 146px; margin: 0px;
+                   transform-origin: 0% 100%; white-space: nowrap; text-align: left; color: #d1d9d5; }
+    .jobs_head:hover p, .jobs_head.jobs_column p { color: #fff1b0; }
+    #jobs_header .jobs_cursor { background-color: #665338; border-width: 0px; }
+    #jobs_body { display: block; width: 100%; max-height: 50vh; overflow-y: auto; }
+    #jobs_body scrollbarvertical { width: 10px; }
+    #jobs_body scrollbarvertical slidertrack { width: 10px; background-color: #101b20; }
+    #jobs_body scrollbarvertical sliderbar { width: 10px; min-height: 30px; background-color: #bc9760; }
+    .jobs_row:hover { background-color: #2b3d47; }
+    .jobs_name { width: 140px; font-size: 16px; white-space: nowrap; overflow: hidden; color: #faf0dd; }
+    .jobs_job { width: 112px; font-size: 14px; padding-left: 6px; white-space: nowrap; overflow: hidden;
+                border: 1px #53666b; background-color: #314854; color: #f6ecda; cursor: pointer; }
+    .jobs_cell { text-align: center; border: 1px #2a3a42; cursor: pointer; color: #fff4df; }
+    .jobs_never { background-color: #141e24; }
+    .jobs_low { background-color: #2f4148; color: #b9c8c4; }
+    .jobs_mid { background-color: #3d5a52; }
+    .jobs_high { background-color: #5d7a45; }
+    .jobs_top { background-color: #a07c2f; color: #ffffff; }
+    .jobs_best { border-color: #d5b178; }
+    .jobs_cell:hover, .jobs_job:hover { border-color: #e4bd78; }
+    .jobs_cell.jobs_cursor, .jobs_job.jobs_cursor { border: 2px #fff1b0; }
+    #jobs_footer { display: flex; flex-direction: row; width: 100%; }
+    #jobs_footer button { display: block; width: 220px; min-height: 40px; margin: 4px 10px 0px 0px; padding: 6px; font-size: 16px; }
     #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
 </head>
@@ -272,25 +309,8 @@
     <button id="shelter_gate">Mark gate at selected tile</button>
     <button id="shelter_toggle">Call home and close gates</button>
     <p class="eyebrow">JOBS</p>
-    <p class="need_label" id="work_settler">No settler selected.</p>
-    <div>
-      <button class="recipe_control" id="work_prev">Previous settler</button>
-      <button class="recipe_control" id="work_next">Next settler</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="work_job">Change job</button>
-      <button class="recipe_control" id="work_save_job">Save custom job</button>
-    </div>
-    <p class="need_label" id="work_skill">Importance runs from 10 to 1. 0 is never.</p>
-    <div>
-      <button class="recipe_control" id="work_skill_prev">Previous work</button>
-      <button class="recipe_control" id="work_skill_next">Next work</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="work_less">Less important</button>
-      <button class="recipe_control" id="work_more">More important</button>
-    </div>
-    <p class="need_label" id="work_status"></p>
+    <p class="need_label" id="work_status">Choose who does what, and what comes first.</p>
+    <button id="work_open">Open jobs screen (J)</button>
     <p class="eyebrow">ITEM LIMITS</p>
     <p class="need_label" id="need_limit_label">Build a workshop to set item limits.</p>
     <div class="need_track"><div class="need_fill" id="need_limit_fill"></div></div>
@@ -391,6 +411,20 @@
     </div>
     <p id="squad_result">Select a settler to change assignments.</p>
     <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
+  </div>
+  <div id="jobs_screen">
+    <div id="jobs_panel">
+      <h2>Jobs</h2>
+      <p id="jobs_help">10 is done first, 1 last, blank never. Ties go left to right. Gold outline: most skilled.<br/>Click raises, right-click lowers. Click a heading to change everyone. Or use the arrow keys and type a number.</p>
+      <div id="jobs_header"></div>
+      <div id="jobs_body"></div>
+      <p id="jobs_detail"></p>
+      <div id="jobs_footer">
+        <button id="jobs_save">Save as custom job</button>
+        <button id="jobs_forget">Delete custom job</button>
+        <button id="jobs_close">Close (Esc)</button>
+      </div>
+    </div>
   </div>
 </body>
 </rml>

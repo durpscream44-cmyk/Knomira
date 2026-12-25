@@ -14,15 +14,15 @@ struct WorkPriorities {
 
     QMap<unsigned int,Plan> plans; // Settlers without a plan keep the engine's order.
     QMap<QString,Levels> custom;
-    unsigned int settler = 0;
-    QString skill = "Farming", message;
 
     static const QStringList& skills() {
-        static const QStringList all{"Farming","Horticulture","Cooking","Brewing","Hauling","Construction","Mining",
-            "Woodcutting","Carpentry","Woodcarving","Masonry","Stonecarving","AnimalHusbandry","Butchery","Fishing",
+        // Same order as the engine's default profession: ties are settled left to right,
+        // so equal numbers behave like a settler without a plan.
+        static const QStringList all{"Mining","Masonry","Stonecarving","Woodcutting","Carpentry","Woodcarving",
             "Smelting","Blacksmithing","Metalworking","WeaponCrafting","ArmorCrafting","Gemcutting","JewelryMaking",
-            "GlassMaking","Weaving","Tailoring","Dyeing","Pottery","Leatherworking","Bonecarving","Prospecting",
-            "Tinkering","Machining","Engineering","Mechanic"};
+            "Weaving","Tailoring","Dyeing","Pottery","Leatherworking","Bonecarving","Prospecting",
+            "Tinkering","Machining","Engineering","Mechanic","AnimalHusbandry","Butchery","Fishing","Horticulture",
+            "Farming","Cooking","Brewing","Construction","Hauling","GlassMaking"};
         return all;
     }
 
@@ -57,10 +57,10 @@ struct WorkPriorities {
         return plan;
     }
 
-    // Highest number first. Equal numbers keep the order the settler already had.
+    // Highest number first, ties in column order. Skills outside the grid stay last.
     static QStringList ordered(const Levels& levels, const QStringList& previous) {
         QStringList list;
-        for (const auto& id : previous + skills())
+        for (const auto& id : skills() + previous)
             if (!list.contains(id) && (levels.contains(id) ? levels.value(id) > 0 : previous.contains(id))) list.append(id);
         std::stable_sort(list.begin(),list.end(),[&](const QString& a, const QString& b) {
             return levels.value(a,0) > levels.value(b,0);
@@ -75,62 +75,46 @@ struct WorkPriorities {
         plans[gnome->id()] = plan;
     }
 
-    Gnome* selected(Game* game) {
-        if (!game || game->gm()->gnomes().isEmpty()) return nullptr;
-        for (auto* gnome : game->gm()->gnomes()) if (gnome->id() == settler) return gnome;
-        auto* first = game->gm()->gnomes().first();
-        settler = first->id();
-        return first;
-    }
-
-    void act(Game* game, const std::string& action) {
-        auto* gnome = selected(game);
-        if (!gnome) return;
-        message.clear();
-        const auto& crew = game->gm()->gnomes();
-        const int at = int(crew.indexOf(gnome)), step = action.find("next") != std::string::npos ? 1 : -1;
-        const auto cycle = [](int from, int by, int size) { return (from + by + size) % size; };
-        if (action == "work_prev" || action == "work_next") {
-            settler = crew.at(cycle(at,step,int(crew.size())))->id();
-            return;
-        }
-        if (action == "work_skill_prev" || action == "work_skill_next") {
-            skill = skills().at(cycle(int(skills().indexOf(skill)),step,int(skills().size())));
-            return;
-        }
+    void setLevel(Game* game, Gnome* gnome, const QString& skill, int level) {
         auto plan = planFor(gnome);
-        if (action == "work_job") {
-            const auto list = jobs();
-            plan.job = list.at((int(list.indexOf(plan.job)) + 1) % list.size());
-            plan.levels = custom.contains(plan.job) ? custom.value(plan.job) : preset(plan.job);
-            assign(gnome,plan);
-        } else if (action == "work_less" || action == "work_more") {
-            plan.levels[skill] = qBound(0,plan.levels.value(skill) + (action == "work_more" ? 1 : -1),Highest);
-            if (plan.job != "Personal") plan.job = "Personal";
-            assign(gnome,plan);
-        } else if (action == "work_save_job") {
-            QString name;
-            for (int i = 1; i <= MaxCustom && name.isEmpty(); ++i)
-                if (const auto id = QString("Custom %1").arg(i); !custom.contains(id)) name = id;
-            if (name.isEmpty()) { message = "All five custom jobs are in use."; return; }
-            custom.insert(name,plan.levels);
-            plan.job = name;
-            plans[gnome->id()] = plan;
-            message = "Saved as " + name + ". Give it to anyone with Change job.";
-        }
+        level = qBound(0,level,Highest);
+        if (plan.levels.value(skill) == level) return;
+        plan.levels[skill] = level;
+        plan.job = "Personal";
+        assign(gnome,plan);
         save(game);
     }
 
-    // Short enough for the panel: what comes first and what is switched off.
-    static QString summary(const Levels& levels) {
-        QStringList first, never;
-        for (int level = Highest; level > Usual && first.size() < 4; --level)
-            for (const auto& id : skills())
-                if (levels.value(id) == level && first.size() < 4) first.append(QString("%1 %2").arg(id).arg(level));
-        for (const auto& id : skills()) if (!levels.value(id)) never.append(id);
-        QString text = first.isEmpty() ? "No work stands out." : "First: " + first.join(", ") + ".";
-        if (!never.isEmpty()) text += never.size() > 4 ? QString(" Never: %1 kinds.").arg(never.size()) : " Never: " + never.join(", ") + ".";
-        return text;
+    void changeJob(Game* game, Gnome* gnome, int step) {
+        const auto list = jobs();
+        const int at = int(list.indexOf(planFor(gnome).job)), size = int(list.size());
+        const auto job = list.at(at < 0 ? (step > 0 ? 0 : size - 1) : (at + step + size) % size);
+        assign(gnome,{job,custom.contains(job) ? custom.value(job) : preset(job)});
+        save(game);
+    }
+
+    // Returns what to tell the player.
+    QString saveJob(Game* game, Gnome* gnome) {
+        auto plan = planFor(gnome);
+        for (int i = 1; i <= MaxCustom; ++i) {
+            const auto name = QString("Custom %1").arg(i);
+            if (custom.contains(name)) continue;
+            custom.insert(name,plan.levels);
+            plan.job = name;
+            plans[gnome->id()] = plan;
+            save(game);
+            return "Saved as " + name + ". Give it to anyone with their job button.";
+        }
+        return "All five custom jobs are in use. Delete one first.";
+    }
+
+    // Settlers who had the job keep their numbers.
+    QString forgetJob(Game* game, Gnome* gnome) {
+        const auto job = planFor(gnome).job;
+        if (!custom.remove(job)) return gnome->name() + " does not have a custom job.";
+        for (auto& plan : plans) if (plan.job == job) plan.job = "Personal";
+        save(game);
+        return job + " deleted. Everyone who had it keeps their numbers.";
     }
 
     static QString meaning(int level) {

@@ -7,6 +7,7 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/RenderInterface.h>
 #include "controls_hit_test.h"
+#include "jobs_grid.h"
 
 #include <cmath>
 
@@ -170,6 +171,78 @@ int main(int argc, char** argv) {
                     status = 8;
                 }
                 element("screen")->SetProperty("display", "none");
+                // Jobs screen: every cell must be on screen, readable and hit itself.
+                {
+                    JobsGrid grid;
+                    for (int i = 0; i < 34; ++i) grid.columns.push_back(i % 2 ? "Animal Husbandry" : "Weapon Crafting");
+                    for (int r = 0; r < 40; ++r) {
+                        JobsGrid::Row row{unsigned(r + 1), "Settler " + std::to_string(r), "Woodcutter", {}, {}};
+                        for (int c = 0; c < 34; ++c) { row.levels.push_back((r + c) % 11); row.skills.push_back(r == c); }
+                        grid.rows.push_back(row);
+                    }
+                    element("jobs_screen")->SetProperty("display", "block");
+                    for (auto size : {Rml::Vector2i(1024, 600), Rml::Vector2i(1280, 800), Rml::Vector2i(1920, 1080)}) {
+                        context->SetDimensions(size);
+                        const int cell = JobsGrid::CellSize(size.x, 34);
+                        element("jobs_header")->SetInnerRML(grid.Header(cell));
+                        element("jobs_body")->SetInnerRML(grid.Body(cell));
+                        grid.Paint(doc);
+                        element("jobs_body")->SetScrollTop(0.f);
+                        context->Update();
+                        const auto hits = [&](const std::string& id, JobsGrid::Target::Kind kind, int r, int c) {
+                            auto* e = doc->GetElementById(id);
+                            if (!e) { std::fprintf(stderr, "Missing %s\n", id.c_str()); status = 16; return; }
+                            const auto at = e->GetAbsoluteOffset(Rml::BoxArea::Border) +
+                                Rml::Vector2f(e->GetOffsetWidth() / 2.f, e->GetOffsetHeight() / 2.f);
+                            const auto t = JobsGrid::Resolve(context->GetElementAtPoint(at));
+                            if (t.kind != kind || t.row != r || t.col != c || at.x > size.x || at.y > size.y || right(e) > size.x) {
+                                auto* under = context->GetElementAtPoint(at);
+                                std::fprintf(stderr, "Jobs %s unreachable at %.0f %.0f in %d x %d, found %s\n", id.c_str(), at.x, at.y,
+                                             size.x, size.y, under ? under->GetAddress().c_str() : "nothing");
+                                status = 16;
+                            }
+                        };
+                        for (int c = 0; c < 34; ++c) {
+                            hits(JobsGrid::Id("head", 0, c), JobsGrid::Target::Head, 0, c);
+                            hits(JobsGrid::Id("cell", 0, c), JobsGrid::Target::Cell, 0, c);
+                        }
+                        hits(JobsGrid::Id("job", 0, 0), JobsGrid::Target::Job, 0, 0);
+                        // The backdrop must cover the whole window so nothing reaches the map.
+                        for (auto corner : {Rml::Vector2f(2.f, 2.f), Rml::Vector2f(size.x - 3.f, size.y - 3.f)}) {
+                            auto* e = context->GetElementAtPoint(corner);
+                            while (e && e->GetId() != "jobs_screen") e = e->GetParentNode();
+                            if (!e) { std::fprintf(stderr, "Jobs backdrop leaves the map exposed\n"); status = 19; }
+                        }
+                        hits("jobs_close", JobsGrid::Target::Close, 0, 0);
+                        hits("jobs_save", JobsGrid::Target::Save, 0, 0);
+                        hits("jobs_forget", JobsGrid::Target::Forget, 0, 0);
+                        // Headings must line up with their column, and the last settler must scroll in.
+                        for (int c : {0, 33})
+                            if (std::fabs(left(doc->GetElementById(JobsGrid::Id("head", 0, c))) -
+                                          left(doc->GetElementById(JobsGrid::Id("cell", 0, c)))) > 1.f) {
+                                std::fprintf(stderr, "Jobs heading %d is not above its column\n", c);
+                                status = 17;
+                            }
+                        Rml::ScrollIntoViewOptions nearest;
+                        nearest.vertical = nearest.horizontal = Rml::ScrollAlignment::Nearest;
+                        doc->GetElementById(JobsGrid::Id("row", 39, 0))->ScrollIntoView(nearest);
+                        context->Update();
+                        hits(JobsGrid::Id("cell", 39, 33), JobsGrid::Target::Cell, 39, 33);
+                    }
+                    // Cursor and typed numbers.
+                    grid.Move(-5, -5);
+                    if (grid.Cursor().kind != JobsGrid::Target::Head || grid.Cursor().col != 0) status = 18;
+                    grid.Move(1, -1);
+                    if (grid.Cursor().kind != JobsGrid::Target::Job) status = 18;
+                    grid.Move(100, 100);
+                    if (grid.row != 39 || grid.col != 33) status = 18;
+                    if (grid.Digit(1, 1000) != 1 || grid.Digit(0, 1500) != 10 || grid.Digit(0, 1600) != 0 ||
+                        grid.Digit(1, 2000) != 1 || grid.Digit(0, 9000) != 0 || grid.Digit(7, 9100) != 7) status = 18;
+                    if (status == 18) std::fprintf(stderr, "Jobs cursor or typed numbers are wrong\n");
+                    element("jobs_screen")->SetProperty("display", "none");
+                    context->SetDimensions({1280, 800});
+                    context->Update();
+                }
                 auto* hud = element("world_hud");
                 if (!hud || !element("recipe_title") || !element("recipe_inputs") || !element("recipe_status")) {
                     status = 11;
@@ -195,7 +268,7 @@ int main(int argc, char** argv) {
                     for (auto size : {Rml::Vector2i(1280, 800), Rml::Vector2i(1024, 600)}) {
                         context->SetDimensions(size);
                         context->Update();
-                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_prev", "work_next", "work_job", "work_save_job", "work_skill_prev", "work_skill_next", "work_less", "work_more", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
                                         "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }

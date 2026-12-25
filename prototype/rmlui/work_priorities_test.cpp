@@ -113,21 +113,31 @@ int main(int argc, char** argv) {
         WorkPriorities work;
         auto* worker = crew.first();
         const auto original = worker->skillPrios();
-        require(work.planFor(worker).job == "Default" && work.selected(game) == worker, "Unexpected starting plan");
-        for (int i = 0; i < 2; ++i) work.act(game, "work_job");
+        require(work.planFor(worker).job == "Default", "Unexpected starting plan");
+        // Equal numbers must keep the engine's own default order.
+        work.changeJob(game, worker, 1);
+        QStringList expected;
+        for (const auto& id : original) if (WorkPriorities::skills().contains(id)) expected.append(id);
+        QStringList kept;
+        for (const auto& id : worker->skillPrios()) if (expected.contains(id)) kept.append(id);
+        require(work.planFor(worker).job == "General" && kept == expected, "Equal numbers changed the default order");
+        work.changeJob(game, worker, 1);
         require(work.planFor(worker).job == "Farmer" && worker->skillPrios().mid(0, 2) == QStringList({"Farming", "Horticulture"}) &&
                 worker->skillPrios().contains("Construction"), "Farmer does not lead with farming");
-        // Lower one kind of work to never, then store it as a custom job for someone else.
-        work.skill = "Mining";
-        for (int i = 0; i < 20; ++i) work.act(game, "work_less");
+        // Never removes the work, and numbers stay in range.
+        work.setLevel(game, worker, "Mining", -5);
         require(!worker->skillPrios().contains("Mining") && work.planFor(worker).job == "Personal", "Never still allows mining");
-        for (int i = 0; i < 20; ++i) work.act(game, "work_more");
-        require(work.planFor(worker).levels.value("Mining") == 10 && worker->skillPrios().contains("Mining"), "Importance left its range");
-        work.act(game, "work_save_job");
-        work.act(game, "work_next");
-        require(work.selected(game) == crew[1], "Settler browsing failed");
-        for (int i = 0; i < 20 && work.planFor(crew[1]).job != "Custom 1"; ++i) work.act(game, "work_job");
+        work.setLevel(game, worker, "Mining", 50);
+        require(work.planFor(worker).levels.value("Mining") == 10 && worker->skillPrios().first() == "Mining", "Importance left its range");
+        // Custom jobs can be shared, are limited, and can be deleted without losing numbers.
+        work.saveJob(game, worker);
+        for (int i = 0; i < 20 && work.planFor(crew[1]).job != "Custom 1"; ++i) work.changeJob(game, crew[1], 1);
         require(work.planFor(crew[1]).levels == work.planFor(worker).levels, "Custom job was not shared");
+        for (int i = 0; i < 6; ++i) work.saveJob(game, crew[1]);
+        require(work.custom.size() == WorkPriorities::MaxCustom, "Custom job limit is wrong");
+        const auto numbers = work.planFor(worker).levels;
+        while (work.custom.size() > 1) work.forgetJob(game, crew[1]), work.changeJob(game, crew[1], -1);
+        require(work.planFor(worker).levels == numbers, "Deleting a job changed someone's numbers");
 
         // Real work: offer the same settler a wall and a tree and see which it takes.
         const auto only = [&](Gnome* gnome, WorkPriorities::Levels levels) {

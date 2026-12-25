@@ -62,6 +62,7 @@
 #include "item_limits.h"
 #include "colony_shelter.h"
 #include "work_priorities.h"
+#include "jobs_grid.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -246,9 +247,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 74> WorldButtonIds{
+constexpr std::array<const char*, 67> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_prev", "work_next", "work_job", "work_save_job", "work_skill_prev", "work_skill_next", "work_less", "work_more", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -353,6 +354,7 @@ public:
         shelter_ = {};
         work_ = {};
         planGame_ = nullptr;
+        CloseJobs();
         historyPage_ = 0;
         historyMode_ = 0;
         historyRefresh_ = 0;
@@ -453,6 +455,162 @@ public:
         work_.restore();
     }
 
+    void OpenJobs() {
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!worldViewActive_ || !document_ || worldIoPending_ || !game || game->gm()->gnomes().isEmpty()) return;
+        RestorePlans(game);
+        jobsOpen_ = true;
+        jobsHover_ = {};
+        jobsMessage_.clear();
+        jobsCell_ = 0; // Rebuild for the current window size.
+        jobs_.row = jobs_.col = 0;
+        worldHudIndex_ = -1;
+        worldPointerPressed_ = false;
+        if (auto* screen = document_->GetElementById("jobs_screen")) screen->SetProperty("display","block");
+        RefreshJobs();
+        requestUpdate();
+    }
+
+    void CloseJobs() {
+        jobsOpen_ = false;
+        if (document_)
+            if (auto* screen = document_->GetElementById("jobs_screen")) screen->SetProperty("display","none");
+        requestUpdate();
+    }
+
+    Gnome* JobsGnome(Game* game, int row) const {
+        if (!game || row < 0 || row >= int(jobs_.rows.size())) return nullptr;
+        for (auto* gnome : game->gm()->gnomes()) if (gnome->id() == jobs_.rows[size_t(row)].id) return gnome;
+        return nullptr;
+    }
+
+    void RefreshJobs() {
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!jobsOpen_ || !document_ || !context_) return;
+        if (!game || game->gm()->gnomes().isEmpty()) { CloseJobs(); return; }
+        std::vector<JobsGrid::Row> rows;
+        for (auto* gnome : game->gm()->gnomes()) {
+            const auto plan = work_.planFor(gnome);
+            JobsGrid::Row row{gnome->id(),EscapeRmlText(gnome->name()),EscapeRmlText(plan.job),{},{}};
+            for (const auto& skill : WorkPriorities::skills()) {
+                row.levels.push_back(plan.levels.value(skill));
+                row.skills.push_back(gnome->getSkillLevel(skill));
+            }
+            rows.push_back(std::move(row));
+        }
+        const int cell = JobsGrid::CellSize(context_->GetDimensions().x,int(WorkPriorities::skills().size()));
+        // Rebuild when settlers arrive, leave or the window changes. Otherwise repaint.
+        const bool rebuild = cell != jobsCell_ || !(rows == jobs_.rows);
+        jobs_.rows = std::move(rows);
+        if (rebuild) {
+            jobsCell_ = cell;
+            jobs_.columns.clear();
+            for (const auto& skill : WorkPriorities::skills()) jobs_.columns.push_back(EscapeRmlText(RecipeLabel(skill)));
+            jobs_.Move(0,0); // Keep the cursor on a settler who still exists.
+            jobsHover_ = {};
+            if (auto* header = document_->GetElementById("jobs_header")) header->SetInnerRML(jobs_.Header(cell));
+            if (auto* body = document_->GetElementById("jobs_body")) body->SetInnerRML(jobs_.Body(cell));
+        }
+        jobs_.Paint(document_);
+        if (auto* detail = document_->GetElementById("jobs_detail")) {
+            const auto text = jobsMessage_.empty() ? JobsDetail(game) : jobsMessage_;
+            if (detail->GetInnerRML() != text) detail->SetInnerRML(text);
+        }
+    }
+
+    std::string JobsDetail(Game* game) const {
+        const auto at = jobsHover_.kind == JobsGrid::Target::None ? jobs_.Cursor() : jobsHover_;
+        if (at.kind == JobsGrid::Target::Head && at.col < int(jobs_.columns.size()))
+            return jobs_.columns[size_t(at.col)] + " for everyone";
+        auto* gnome = JobsGnome(game,at.row);
+        if (!gnome) return {};
+        const auto plan = work_.planFor(gnome);
+        if (at.kind == JobsGrid::Target::Job) return EscapeRmlText(gnome->name() + ": " + plan.job + ". Click for the next job, right-click for the previous one.");
+        if (at.kind != JobsGrid::Target::Cell || at.col >= int(jobs_.columns.size())) return {};
+        const auto& skill = WorkPriorities::skills().at(at.col);
+        return EscapeRmlText(QString("%1, %2: %3. Skill %4.").arg(gnome->name(),RecipeLabel(skill),
+            WorkPriorities::meaning(plan.levels.value(skill))).arg(gnome->getSkillLevel(skill)));
+    }
+
+    // step raises or lowers. level, when not negative, sets the number directly.
+    void ApplyJobs(const JobsGrid::Target& at, int step, int level = -1) {
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!jobsOpen_ || worldIoPending_ || !game) return;
+        jobsMessage_.clear();
+        const auto set = [&](Gnome* gnome, const QString& skill) {
+            work_.setLevel(game,gnome,skill,level >= 0 ? level : work_.planFor(gnome).levels.value(skill) + step);
+        };
+        switch (at.kind) {
+        case JobsGrid::Target::Close: CloseJobs(); return;
+        case JobsGrid::Target::Head:
+            if (at.col < WorkPriorities::skills().size())
+                for (auto* gnome : game->gm()->gnomes()) set(gnome,WorkPriorities::skills().at(at.col));
+            break;
+        case JobsGrid::Target::Cell:
+            if (auto* gnome = JobsGnome(game,at.row); gnome && at.col < WorkPriorities::skills().size())
+                set(gnome,WorkPriorities::skills().at(at.col));
+            break;
+        case JobsGrid::Target::Job:
+            if (auto* gnome = JobsGnome(game,at.row); gnome && level < 0) work_.changeJob(game,gnome,step);
+            break;
+        case JobsGrid::Target::Save:
+        case JobsGrid::Target::Forget:
+            if (auto* gnome = JobsGnome(game,jobs_.row))
+                jobsMessage_ = EscapeRmlText(at.kind == JobsGrid::Target::Save ? work_.saveJob(game,gnome) : work_.forgetJob(game,gnome));
+            else jobsMessage_ = "Select a settler first.";
+            break;
+        case JobsGrid::Target::None: return;
+        }
+        RefreshJobs();
+        requestUpdate();
+    }
+
+    void MoveJobs(int down, int right) {
+        jobs_.Move(down,right);
+        jobsHover_ = {};
+        jobsMessage_.clear();
+        pendingJobsScroll_ = true;
+        RefreshJobs();
+        requestUpdate();
+    }
+
+    // The open screen owns the keyboard, so map and exit keys cannot fire behind it.
+    void JobsKey(QKeyEvent* event) {
+        const int key = event->key();
+        if (key == Qt::Key_Up) MoveJobs(-1,0);
+        else if (key == Qt::Key_Down) MoveJobs(1,0);
+        else if (key == Qt::Key_Left) MoveJobs(0,-1);
+        else if (key == Qt::Key_Right) MoveJobs(0,1);
+        else if (event->isAutoRepeat()) return;
+        else if (key == Qt::Key_Escape || key == Qt::Key_J) CloseJobs();
+        else if (key >= Qt::Key_0 && key <= Qt::Key_9) {
+            jobsHover_ = {};
+            ApplyJobs(jobs_.Cursor(),0,jobs_.Digit(key - Qt::Key_0,QDateTime::currentMSecsSinceEpoch()));
+        } else if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space || key == Qt::Key_Plus || key == Qt::Key_Equal) {
+            jobsHover_ = {};
+            ApplyJobs(jobs_.Cursor(),1);
+        } else if (key == Qt::Key_Backspace || key == Qt::Key_Minus) {
+            jobsHover_ = {};
+            ApplyJobs(jobs_.Cursor(),-1);
+        } else if (key == Qt::Key_S) ApplyJobs({JobsGrid::Target::Save},0);
+        else if (key == Qt::Key_Delete) ApplyJobs({JobsGrid::Target::Forget},0);
+    }
+
+    // D-pad or left stick moves, A raises, X lowers, Y saves the job, B closes.
+    void JobsPad(const QSet<QString>& held, const QSet<QString>& pressed, qint64 now) {
+        const auto on = [&](const char* a, const char* b) { return held.contains(a) || held.contains(b); };
+        const int direction = on("DPadUp","LSUp") ? 1 : on("DPadDown","LSDown") ? 2 : on("DPadLeft","LSLeft") ? 3 : on("DPadRight","LSRight") ? 4 : 0;
+        if (direction && (direction != jobsPadHeld_ || now >= jobsPadRepeatMs_)) {
+            jobsPadRepeatMs_ = now + (direction == jobsPadHeld_ ? 90 : 300);
+            MoveJobs(direction == 1 ? -1 : direction == 2 ? 1 : 0,direction == 3 ? -1 : direction == 4 ? 1 : 0);
+        }
+        jobsPadHeld_ = direction;
+        if (pressed.contains("A")) ApplyJobs(jobs_.Cursor(),1);
+        else if (pressed.contains("X")) ApplyJobs(jobs_.Cursor(),-1);
+        else if (pressed.contains("Y")) ApplyJobs({JobsGrid::Target::Save},0);
+        else if (pressed.contains("B")) CloseJobs();
+    }
+
     void ColonyHistory(const std::string& action = {}) {
         if (!worldViewActive_ || !document_ || worldIoPending_) return;
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
@@ -460,7 +618,7 @@ public:
         if (action == "auto_orders") orders_.toggle();
         if (action == "shelter_gate") shelter_.toggleGate(game, selectedFarmTile_ ? Position(selectedFarmTile_) : Position());
         if (action == "shelter_toggle") shelter_.toggle(game);
-        if (action.rfind("work_",0) == 0) work_.act(game,action);
+        if (action == "work_open") OpenJobs();
         if (action.rfind("need_",0) == 0)
             orders_.adjust(game,action.rfind("need_food",0) == 0,
                            action.find("_more") != std::string::npos ? 1 : -1);
@@ -507,12 +665,7 @@ public:
                 label("limit_status",EscapeRmlText(QString("%1 limits set. %2").arg(limits_.minimums.size()).arg(note)));
             }
         }
-        if (auto* gnome = work_.selected(game)) {
-            const auto plan = work_.planFor(gnome);
-            label("work_settler",EscapeRmlText(gnome->name() + ": " + plan.job));
-            label("work_skill",EscapeRmlText(RecipeLabel(work_.skill) + ": " + WorkPriorities::meaning(plan.levels.value(work_.skill))));
-            label("work_status",EscapeRmlText(work_.message.isEmpty() ? WorkPriorities::summary(plan.levels) : work_.message));
-        }
+        if (jobsOpen_) RefreshJobs();
         label("shelter_status",EscapeRmlText(shelter_.status));
         label("shelter_toggle",shelter_.active() ? "Open gates" : "Call home and close gates");
         label("history_colony", historyMode_ == 1 ? "Close history" : "History");
@@ -1990,6 +2143,13 @@ protected:
             hasWorldPointerPosition_ = true;
             UpdateProbeMouse(event->position(), event->modifiers());
         }
+        if (jobsOpen_ && context_) {
+            const auto target = JobsTarget(event->position());
+            if (target.kind != jobsHover_.kind || target.row != jobsHover_.row || target.col != jobsHover_.col) {
+                jobsHover_ = target;
+                RefreshJobs();
+            }
+        }
 #endif
         if (context_) {
             const double scale = devicePixelRatio();
@@ -2006,6 +2166,16 @@ protected:
         pendingScrollToFocus_ = false; // Never auto-scroll under a mouse click.
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (jobsOpen_ && context_ && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+            const auto target = JobsTarget(event->position());
+            if (target.kind != JobsGrid::Target::None) {
+                jobs_.Place(target);
+                jobsHover_ = target;
+                ApplyJobs(target,event->button() == Qt::LeftButton ? 1 : -1);
+                event->accept();
+                return;
+            }
+        }
         if (worldViewActive_ && event->button() == Qt::LeftButton) {
             worldHudIndex_ = -1;
             pendingWorldScroll_ = false;
@@ -2318,6 +2488,11 @@ protected:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         // The only in-world UI is the test HUD. Do not navigate/activate
         // controls belonging to the now-hidden main menu.
+        if (worldViewActive_ && jobsOpen_) {
+            JobsKey(event);
+            event->accept();
+            return;
+        }
         if (worldViewActive_) {
             if (!event->isAutoRepeat()) {
                 if (event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab) {
@@ -2335,6 +2510,9 @@ protected:
                 switch (event->key()) {
                 case Qt::Key_Escape:
                     close();
+                    break;
+                case Qt::Key_J:
+                    OpenJobs();
                     break;
                 case Qt::Key_W:
                 case Qt::Key_Up:
@@ -2486,12 +2664,20 @@ protected:
     }
 
 private:
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    JobsGrid::Target JobsTarget(const QPointF& position) const {
+        const double scale = devicePixelRatio();
+        return JobsGrid::Resolve(context_->GetElementAtPoint(
+            Rml::Vector2f(float(std::lround(position.x() * scale)),float(std::lround(position.y() * scale)))));
+    }
+#endif
+
     bool IsWorldHudPointer(const Rml::Vector2f& position) const {
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         if (!context_) return false;
         for (Rml::Element* element = context_->GetElementAtPoint(position);
              element; element = element->GetParentNode()) {
-            if (element->GetId() == "world_hud") return true;
+            if (element->GetId() == "world_hud" || element->GetId() == "jobs_screen") return true;
         }
 #else
         Q_UNUSED(position);
@@ -2673,6 +2859,10 @@ private:
         }
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (worldViewActive_ && jobsOpen_) {
+            JobsPad(held, justPressed, now);
+            return;
+        }
         if (worldViewActive_) {
             int direction = 0;
             if (controls_.padMatches("menu_prev", held)) direction = -1;
@@ -2746,6 +2936,9 @@ private:
         context_->SetDimensions(Rml::Vector2i(pixels.width(), pixels.height()));
         context_->SetDensityIndependentPixelRatio(float(devicePixelRatio()));
         renderer_->SetViewport(pixels.width(), pixels.height());
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        RefreshJobs(); // Columns are sized to the window.
+#endif
     }
 
     bool Initialise() {
@@ -2844,7 +3037,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_prev", "work_next", "work_job", "work_save_job", "work_skill_prev", "work_skill_next", "work_less", "work_more", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -2894,6 +3087,15 @@ private:
                 if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
                     KnomiraInput::ScrollWorldControl(button);
             pendingWorldScroll_ = false;
+        }
+        if (pendingJobsScroll_ && document_) {
+            if (jobsOpen_ && jobs_.row >= 0)
+                if (auto* line = document_->GetElementById(JobsGrid::Id("row",jobs_.row,0))) {
+                    Rml::ScrollIntoViewOptions options;
+                    options.vertical = options.horizontal = Rml::ScrollAlignment::Nearest;
+                    line->ScrollIntoView(options);
+                }
+            pendingJobsScroll_ = false;
         }
 #endif
 #endif
@@ -3017,6 +3219,14 @@ private:
     ItemLimits limits_;
     ColonyShelter shelter_;
     WorkPriorities work_;
+    JobsGrid jobs_;
+    JobsGrid::Target jobsHover_;
+    std::string jobsMessage_;
+    bool jobsOpen_ = false;
+    bool pendingJobsScroll_ = false;
+    int jobsCell_ = 0;
+    int jobsPadHeld_ = 0;
+    qint64 jobsPadRepeatMs_ = 0;
     QPointer<Game> planGame_; // Colony the plans above were restored for.
     int historyMode_ = 0, historyPage_ = 0;
     quint64 historyRefresh_ = 0;

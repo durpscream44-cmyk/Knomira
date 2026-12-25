@@ -79,9 +79,17 @@ Save format: `MinQuality` is added to workshop and job required items. Older sav
 
 Codex: this changes `jobmanager.cpp` near your deferred delivery fix. That fix is kept.
 
-## Jobs and work importance (T124)
+## Jobs and work importance (T124, T125)
 
-`work_priorities.h` gives each settler a number per kind of work: 10 first, 1 last, 0 never. It writes the existing ordered skill list. Built-in jobs lead with their own work and keep everything else at 3. Up to five custom jobs. Settlers without a plan are untouched. `profs.json` said `Dying` where the skill is `Dyeing`; corrected for new installs.
+`work_priorities.h` gives each settler a number per kind of work: 10 first, 1 last, 0 never. It writes the existing ordered skill list. Ties go left to right, and the columns use the engine's default order, so equal numbers match a settler without a plan. Built-in jobs lead with their own work and keep everything else at 3. Up to five custom jobs. Settlers without a plan are untouched. `profs.json` said `Dying` where the skill is `Dyeing`; corrected for new installs.
+
+`jobs_grid.h` is the jobs screen (T125), opened with J or the button in the world panel. It replaces the eight per-settler job buttons. No engine or save-format changes.
+
+- Mouse: click raises, right-click lowers, a heading changes everyone, the job button cycles jobs.
+- Keyboard: arrows, typed numbers (1 then 0 is ten, 0 is never), Enter and Backspace, S saves a custom job, Delete removes it, Esc or J closes.
+- Controller: D-pad or left stick, A raises, X lowers, Y saves, B closes. Compiled on Windows only and not tried on hardware.
+
+The layout test covers 40 settlers by 34 columns at 1024x600, 1280x800 and 1920x1080, and checks that the backdrop covers the map. Mouse and keyboard were also used in the running shell under Xvfb. The body element has no height once the menu is hidden, so size full-window overlays with vw and vh, not percent.
 
 ## Flaky lifecycle test
 
@@ -89,4 +97,4 @@ Codex: this changes `jobmanager.cpp` near your deferred delivery fix. That fix i
 
 ## Suggested split
 
-Claude: raid follow-up and a full work grid screen. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
+Claude: raid follow-up. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
