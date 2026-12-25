@@ -1,3 +1,38 @@
+# Knomira — default caravan and repeatable survival reports
+
+**CP-2026-12-25-01 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 77821b85651710dcee33b856385d5f14430bacdf. Local completion/workshop-output-hauling source bb8f0d914c4e8a5dc660c4057c3bc8f8fcf07d4f had the same seven changed file hashes and a clean worktree. The previous checkpoint 61797fb passed three Windows workflows. See PR #118 for the latest CI.
+
+The playable menu previously selected three and the bridge rejected more than five despite the bundled setting of ten. Both now default to ten, with options from one to ten. The crop selector now includes Strawberry for the starting seeds. Debug world shell and test builds passed. The disposable launch and save/load regression exited 0 including fresh-process import and rejection of 0 and 11. Desktop menu interaction remains unverified.
+
+## Survival failed in the first year
+
+The interrupted bundled-world forage and farms scenario was restarted with seed 120531. A loss was detected at tick 17281 with 29 free apple wine remaining. Log build/default-restart-20261224235207.log.
+
+The following three separate runs used the playable 64×64 map settings, seed 120531 and one tick per minute. Each started with ten gnomes, 32 bread, 32 strawberries, 128 apple wine, 32 grain and 32 strawberry seeds. No items, workshops or priorities were added. Each ten-year target stopped on the first detected loss with exit 1.
+
+| Commands | First loss sample | Living | Wine | Last hunger | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 11073 | 9 | 68 | −99 | 52.43 |
+| 32 strawberry tiles | 14081 | 9 | 48 | −100 | 66.02 |
+| Forage once and 32 strawberry tiles | 17537 | 8 | 28 | −100 for both | 77.21 |
+
+At each loss sample there was no free wheat bread or strawberry fruit and 32 free grain remained. This strongly suggests starvation. Needs are previous samples, up to 64 ticks earlier. No direct death event was captured. Counts exclude carried and claimed items and other foods. The commands use engine selection, not desktop input. Other randomness varies. The two earlier ten-year passes were prepared colonies.
+
+## Reproduce or compare
+
+From the repository root use Python 3.9+ and the built isolated food-year test with runtime libraries on PATH and KNOMIRA_TEST_CONTENT_DIR pointing to authorized assets.
+
+    python prototype/rmlui/tests/caravan_runs.py idle farms forage-farms
+    python prototype/rmlui/tests/caravan_runs.py --summary
+
+Use --bundled-world to compare the bundled map. Each folder in build/caravan-results contains result.json and run.log, plus daily.csv on normal process return. The comparison.csv summary can be regenerated offline. Incomplete runs remain marked incomplete. Runner exit 0 means all passed, 1 indicates a loss and 2 indicates a setup or execution error. Logs and generated reports stay local. No production saves used.
+
+Next check the early kitchen supply chain. The kitchen requires a chair, table and knife, absent from the starting items. Check the availability of those crafts through the playable menu and test milling the 32 grain before the first food gap. Keep PR #118 draft.
+
+---
+
 # Knomira — ten-year resource-separated repeatability
 
 **CP-2026-12-24-06 · draft PR #118**
