@@ -1,3 +1,21 @@
+# Knomira — colony history and optional food orders
+
+**CP-2026-12-25-05 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source f16349dcfe22a9b0aaa133ee1bc3298abeabc0ab. Local completion/packed-workshop-parts clean before this note. Prior 7853509 passed all three Windows jobs. New CI pending publication. No merge. Only disposable colonies, default ten gnomes, separate resource piles, no added supplies or balance edits. See [strategy, reproduction and mod comparison](docs/managed-caravan.md).
+
+History and Battles are session-only. Auto food and drink starts off, uses finite orders at idle kitchens and distilleries, and leaves placed orders alone when disabled. The test harness also places buildings, expands farms and manages harvests. These actions still belong to the player. No live desktop or hardware confirmation of the new controls.
+
+- Initial trials 120531 and 120532 ended at 1,691,976 and 139,776 ticks. On 120532, 32 ripe plots and unused grain coincided with starvation. Stage beds first and expand only as seeds become available. Corrected a regrowth flag after harvest. The targeted regrowth check failed before and passed afterward.
+- Reproduced the wall crash on day 16 and in an accelerated day-one construction case. The stack pointed to JobManager::processJobPhases. Creating haul jobs during traversal could rehash the underlying collection. Deferring insertion fixed the reproducer. The diagnostic closed all exits, trapping three workers who died of thirst. This diagnostic is separate from acceptance. A default squad also attacked the caravan yak in an earlier trial.
+- Revised ten-year attempts in build/managed-120531-20261225012359.log and build/managed-120532-20261225012708.log both failed with exit 1. They used the first automatic order logic, before the separate drink restart threshold, extra route check and per-pile counters. Both retained all ten through year one. The last original died during year three at elapsed tick 1,679,696 or 1,588,256. Last free fruit and drink samples were 504 and 136, then 499 and 157 respectively. All twenty deaths had same-gnome combat entries on the same tick, nineteen reporting damage and one a dodge. Both final deaths immediately followed goblin hits. Use deaths.csv for correlation, events.csv for context.
+- Latest five-day Release wall regression logs stress-120531-20261225012803 and stress-120532-20261225012816 both exited 0. Ten living each, ten beds each, bread production, 150 and 155 wall positions blocked, four access lanes per map. Stockpile dispatches 476 and 486. Completed and confirmed stored 475 and 483. Canceled 1 and 3. Zero unmatched or active at finish. Every trip assigned one item. No ten-year pass claimed.
+- Debug engine, world, food and layout builds passed. Pointer hit tests passed. Disposable save reload initially crashed in Logger::reset after a failed parallel build left global.obj from Dec 21. Recompiling global.cpp against the current logger layout and relinking restored the save/load regression including fresh-process archive import and cleanup, exit 0. Rebuild all dependents after changing headers.
+
+Next test controlled access and safe recall during raids without trapping workers or targeting friendly animals. Keep both seeds, ordinary priorities and supplies. Verify sustained survival on current source. For hauling, first measure existing container batching against single-item trips. Keep urgent dispatch separate from destination preference. Draft remains blocked.
+
+---
+
 # Knomira — player workshop orders
 
 **CP-2026-12-25-04 · draft PR #118 · completion/ten-gnome-capacity**
