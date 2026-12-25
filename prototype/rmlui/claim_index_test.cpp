@@ -153,9 +153,25 @@ int main(int argc, char** argv) {
         connector->onLoadGame(save + "/" + slots_.first());
         game = manager.game();
         require(game && game->gm()->gnomes().size() == 5 && freeBlocks() < all, "Reload lost the reservation");
+        {
+            // The wall, not its delivery, must own the tile after loading.
+            const auto order = game->jm()->getJobAtPos(tile);
+            require(!order.isNull() && order->type() == "BuildWall", "Loading replaced the wall order with its delivery");
+        }
         const int after = cancel(tile);
+        int deliveries = 0;
+        for (const auto& job : game->jm()->allJobs()) if (job->type() == "HaulToSite") ++deliveries;
+        require(game->jm()->getJobAtPos(tile).isNull() && !deliveries, "Canceled work left an order behind");
         std::printf("Canceled after reload: %d of %d blocks free\n", after, all);
         std::fflush(stdout);
+        if (after != all)
+            for (const auto& item : game->inv()->allItems())
+                if (item.itemSID() == "Block" && !item.isFree()) {
+                    const auto job = game->jm()->getJob(item.claimOwner());
+                    std::printf("Held block: claim %d owner %u job %s carried by %u\n", int(item.claim()), item.claimOwner(),
+                                job.isNull() ? "missing" : qPrintable(job->type()), item.isHeldBy());
+                    std::fflush(stdout);
+                }
         require(after == all, "A canceled wall kept its block reserved after a reload");
 
         // A claim that moved on must not be released through its old owner.
