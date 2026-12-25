@@ -463,7 +463,17 @@ void CreatureManager::forceMoveAnimals( const Position& from, const Position& to
  */
 QList<QString> CreatureManager::types()
 {
-	return m_countPerType.keys();
+	// Raiders have not spawned when the first squads are created. List every
+	// monster species so a squad can be told to engage them before a raid.
+	auto types = m_countPerType.keys();
+	for ( const auto& id : DB::ids( "Monsters" ) )
+	{
+		if ( !types.contains( id ) )
+		{
+			types.append( id );
+		}
+	}
+	return types;
 }
 
 	

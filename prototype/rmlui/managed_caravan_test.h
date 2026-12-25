@@ -1,5 +1,7 @@
 #pragma once
 #include "colony_work_orders.h"
+#include "../../src/game/militarymanager.h"
+#include "../../src/game/creaturemanager.h"
 
 // Only existing player orders. No item creation, simulated need resets, profession
 // overrides or changes to clock speed. The deadline includes construction time.
@@ -140,6 +142,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     Global::sel->clear();
     QList<Position> wall;
     int best=1000000;
+    QRect inside;
     for(int x=7;x<=12;++x) for(int y=7;y<=12;++y)
     for(int right=51;right<=56;++right) for(int bottom=51;bottom<=56;++bottom) {
         QList<Position> tiles;
@@ -151,9 +154,45 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         for(int i=x;i<=right;++i) { add(Position(i,y,home.z)); add(Position(i,bottom,home.z)); }
         for(int i=y+1;i<bottom;++i) { add(Position(x,i,home.z)); add(Position(right,i,home.z)); }
         const int score=gaps*1000+int(tiles.size());
-        if (tiles.size()<=192 && score<best) { wall=tiles; best=score; }
+        if (tiles.size()<=192 && score<best) { wall=tiles; best=score; inside=QRect(QPoint(x+1,y+1),QPoint(right-1,bottom-1)); }
     }
     bool fortified=false;
+    // Optional raid plans built only from existing player commands.
+    // militia: one squad that hunts goblins and ignores every other creature.
+    // seal: wall the four lanes once everyone is home; reopen one for a straggler.
+    const QString plan = qEnvironmentVariable("KNOMIRA_RAID_PLAN");
+    const bool militia = plan == "militia" || plan == "both", seal = plan == "seal" || plan == "both";
+    require(plan.isEmpty() || militia || seal, "Unknown raid plan");
+    if (militia) {
+        auto* mil = game->mil();
+        const auto squad = mil->squads().first().id;
+        for (auto id : crew) {
+            if (!mil->getSquadForGnome(id)) mil->moveGnomeDown(id);
+            require(mil->getSquadForGnome(id) && mil->getSquadForGnome(id)->id == squad, "Militia assignment failed");
+        }
+        bool goblins = false;
+        for (const auto& prio : mil->squads().first().priorities) goblins |= prio.type == "Goblin";
+        require(goblins, "Goblins are not a squad target type");
+        for (const auto& type : game->cm()->types())
+            mil->onSetAttitude(squad,type,type == "Goblin" ? MilAttitude::HUNT : MilAttitude::FLEE);
+        std::printf("Order %llu militia %d hunts goblins only\n",quint64(GameState::tick),int(crew.size()));
+    }
+    QList<Position> lanes;
+    bool sealed = false;
+    quint64 strandedSince = 0;
+    int closings = 0, reopenings = 0;
+    const auto placeWall = [&](Position pos) {
+        Global::sel->setAction("BuildWall");
+        Global::sel->setItemID("BlockWall");
+        Global::sel->setMaterials({"Granite"});
+        Global::sel->updateSelection(pos,false,false);
+        const auto& sel = Global::sel->getSelection();
+        if (sel.isEmpty() || !sel.first().second || Global::sel->leftClick(pos,false,false)) { Global::sel->clear(); return false; }
+        Global::sel->updateSelection(pos,false,false);
+        const bool placed = Global::sel->leftClick(pos,false,false);
+        Global::sel->clear();
+        return placed;
+    };
     quint64 historyCursor = 0;
     const auto recordEvents = [&]() {
         for (const auto& e : Global::logger().since(historyCursor))
@@ -213,6 +252,32 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                         now,ordered,int(wall.size()),best/1000);
             fortified=true;
         }
+        if (seal && fortified) {
+            if (lanes.isEmpty()) for (auto pos : wall) if (pos.x == 32 || pos.y == 32) lanes.append(pos);
+            int open = 0, outside = 0;
+            for (auto pos : wall) if (game->w()->isWalkableGnome(pos)) ++open;
+            for (const auto& g : game->gm()->gnomes())
+                if (!inside.contains(g->getPos().x,g->getPos().y)) ++outside;
+            if (!sealed && open <= lanes.size() && !outside) {
+                int placed = 0;
+                for (auto pos : lanes) if (game->w()->isWalkableGnome(pos) && game->jm()->getJobAtPos(pos).isNull()) placed += placeWall(pos);
+                sealed = true;
+                ++closings;
+                std::printf("Order %llu close %d lanes with everyone inside\n",now,placed);
+            } else if (sealed && !open && outside) {
+                if (!strandedSince) strandedSince = now;
+                if (now - strandedSince >= 600) {
+                    std::printf("Order %llu %d outside closed walls\n",now,outside);
+                    Global::sel->setAction("Deconstruct");
+                    Global::sel->updateSelection(lanes.first(),false,false);
+                    Global::sel->leftClick(lanes.first(),false,false);
+                    Global::sel->updateSelection(lanes.first(),false,false);
+                    Global::sel->leftClick(lanes.first(),false,false);
+                    Global::sel->clear();
+                    sealed = false; strandedSince = 0; ++reopenings;
+                }
+            } else strandedSince = 0;
+        }
         QSet<unsigned int> missing = crew;
         int hungry = 200, thirsty = 200;
         for (const auto& g : game->gm()->gnomes()) {
@@ -268,6 +333,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     }
     recordEvents();
     reportHauls();
+    if (seal) std::printf("Lanes closings %d reopenings %d\n",closings,reopenings);
     std::printf("UnmatchedHauls %d\n",unmatched);
     require(!unmatched,"Unmatched stockpile dispatch or return");
     if (stress) {
