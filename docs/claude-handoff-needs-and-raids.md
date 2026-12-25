@@ -1,6 +1,6 @@
-# Claude handoff: needs manager, item limits and raid findings
+# Claude handoff: needs, raids, combat and part quality
 
-Branch `completion/T118-needs-manager`, based on c53e52e. Kept outside CURRENT_CHECKPOINT.md to avoid overlapping Codex's edits. No production saves were accessed and there are no save-format changes.
+All work is based on c53e52e. Kept outside CURRENT_CHECKPOINT.md to avoid overlapping Codex's edits. No production saves were accessed and T118, T119 and T121 make no save-format changes.
 
 ## Added
 
@@ -18,20 +18,46 @@ Limits last for the session only. They do not mine, fell trees or plant. Not yet
 | Layout and pointer hit test with the eight new buttons | pass |
 | `item_limits_test`, ten settlers, `KNOMIRA_RUN_ITEM_LIMITS=1` | pass: planks 128 to 130 then stopped; bread 32 to 36 through milled flour; beer ordered for the drink minimum |
 | World shell under Xvfb with software OpenGL | needs buttons and the switch responded to mouse clicks |
-| Managed ten-year runs, both seeds | still fail to raids, as before; no starvation or thirst deaths, zero unmatched hauls |
+| Managed ten-year runs with T118 only, both seeds | still fail to raids, as before; no starvation or thirst deaths, zero unmatched hauls |
 
-Not run: Windows build or CI, controller, real GPU, item limit buttons on a live workshop. The placeholder art and local build files are not in this branch.
+T118 passed the Windows Game Shell workflow (run 51762515605). Not run: controller, real GPU, item limit buttons on a live workshop. The placeholder art and local build files are not in this branch.
 
-## Priority 1 raids: reproduced, not fixed
+## Priority 1 raids (T119)
 
-Unmodified c53e52e lost all ten on both seeds, after 1,070,456 ticks (120531) and 1,575,472 ticks (120532). First losses followed the first raid. Food and drink remained.
+Squads take their target list from species already seen, so the starting squad could never be told to engage goblins. `CreatureManager::types()` now lists every monster species. Older saves gain them with the FLEE attitude, as before for any missing type.
 
-Source findings:
+`KNOMIRA_RAID_PLAN` adds opt-in plans to the managed test. Unset keeps the previous behavior.
 
-1. Raid size is year + 1 per goblin kingdom, and there are five such kingdoms. Raiders path to the nearest reachable gnome and never leave.
-2. The engine already has a recall. `GameState::alarm == 2` sends civilians to `alarmRoomID`. The Noesis-free shell does not expose it, and it needs a dining room with an alarm bell.
-3. `AlarmTree` runs before `CriticalNeeds` in `gnome_standard.xml`. Workers held by a long alarm therefore should not eat or drink. Not yet reproduced. Fix this before using recall.
-4. Doors have a `blockMonsters` flag checked in `Creature::moveOnPath`. The shell has no door controls. Region connectivity ignores the flag, so raiders may keep choosing targets behind a closed door.
+| Plan | 120531 | 120532 |
+| --- | --- | --- |
+| none, c53e52e | all lost, tick 1,070,456 | all lost, tick 1,575,472 |
+| militia: one squad hunts goblins only | all lost, tick 2,322,176 | all lost, tick 2,468,216 |
+| seal: wall the four lanes in granite once everyone is home | ten alive on day 439 of 480 | ten alive on day 435 of 480 |
+
+The seal runs were cut off by an environment restart. They did **not** complete ten years and must not be reported as a pass. Those militia and seal runs predate the T121 combat fixes.
+
+The seal plan reopens one lane when a settler has been shut out for 600 ticks, then closes it again. Stragglers returned each time. It is a test strategy, not a player control. Raiders never leave, so more than 200 gathered outside and the simulation slowed noticeably.
+
+Still open: `AlarmTree` runs before `CriticalNeeds`, so recalled workers should not eat or drink (not reproduced). Doors need a carpenter and chisel that the starting kit cannot supply, and the shell has no door controls.
+
+## Combat damage (T121, first two reported by Codex)
+
+- Armor could heal: damage below the reduction went negative. Now clamped at zero.
+- Empty hands used Unarmed skill as damage after a tool was dropped. Now Strength, matching new settlers. Automatons have no Strength and keep using skill.
+- A hit on a destroyed part copied its parent over it, so the part recovered and the parent took no damage.
+- Loading overwrote weapon damage with the punch value while the settler stayed armed.
+
+`combat_damage_test` (`KNOMIRA_RUN_COMBAT=1`) fails on c53e52e and passes here.
+
+## Part quality (T120)
+
+Workshop orders take a minimum quality for crafted ingredients, default Any. Raw resources have no quality and always pass. Ingredient quality previously had no effect. Now an average of Excellent or better raises the result one step and Legendary raises it two; steps beyond Legendary add 25 percent base value each. Ordinary parts never lower a result.
+
+Save format: `MinQuality` is added to workshop and job required items. Older saves read as Any. Orders with a limit do not auto-generate ingredients. This is a balance change for the owner to confirm.
+
+## Branches
+
+`completion/T118-needs-manager`, `completion/T119-raid-shelter`, `completion/T120-material-quality` (on T118), `completion/T121-combat-damage`. `completion/claude-integration` merges all four.
 
 ## Separate defect found by source review, not reproduced
 
@@ -41,6 +67,6 @@ Source findings:
 
 ## Suggested split
 
-Claude: raid recall and entrances, then ownership indexes. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
+Claude: player controls for recall and entrances, then ownership indexes. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
 
 Player request to queue next: assign professions and per-settler work priorities on a 1 to 10 scale. The engine has professions and an ordered skill list, neither exposed in the shell.
