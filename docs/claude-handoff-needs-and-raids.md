@@ -1,6 +1,6 @@
 # Claude handoff: needs, raids, combat and part quality
 
-All work is based on c53e52e. Kept outside CURRENT_CHECKPOINT.md to avoid overlapping Codex's edits. No production saves were accessed and T118, T119 and T121 make no save-format changes.
+All work is based on c53e52e. Kept outside CURRENT_CHECKPOINT.md to avoid overlapping Codex's edits. No production saves were accessed and Save-format additions are listed under T120 and T122 and are optional.
 
 ## Added
 
@@ -8,7 +8,7 @@ All work is based on c53e52e. Kept outside CURRENT_CHECKPOINT.md to avoid overla
 - Behaviour change to the existing switch: bread is now ordered from total food, not bread alone. Wine uses any fruit, and flour and bread use any grain. Beer is brewed when fruit is short and the food minimum is already met.
 - **Item limits.** "Keep at least" any item a built workshop can make. One finite batch at a time at an idle workshop. Orders a missing ingredient first when a workshop can make it. Setting a limit starts it; zero removes it. Player queues are left alone.
 
-Limits last for the session only. They do not mine, fell trees or plant. Not yet stored with a colony.
+Limits do not mine, fell trees or plant. Since T122 they are stored with the colony.
 
 ## Tested on Linux (GCC 13, Qt 6.4.2, blank placeholder tilesheets)
 
@@ -40,7 +40,7 @@ Militia repeated with T121: all lost at tick 2,494,432 (120531) and 2,367,240 (1
 
 The seal plan reopens one lane when a settler has been shut out for 600 ticks, then closes it again. Stragglers returned each time. It is a test strategy, not a player control. Raiders never leave, so more than 200 gathered outside and the simulation slowed noticeably.
 
-Still open: `AlarmTree` runs before `CriticalNeeds`, so recalled workers should not eat or drink (not reproduced). Doors need a carpenter and chisel that the starting kit cannot supply, and the shell has no door controls.
+Still open: doors need a carpenter and chisel that the starting kit cannot supply, and the shell has no door controls.
 
 ## Combat damage (T121, first two reported by Codex)
 
@@ -59,16 +59,28 @@ Save format: `MinQuality` is added to workshop and job required items. Older sav
 
 ## Branches
 
-`completion/T118-needs-manager`, `completion/T119-raid-shelter`, `completion/T120-material-quality` (on T118), `completion/T121-combat-damage`. `completion/claude-integration` merges all four.
+`completion/T118-needs-manager`, `completion/T119-raid-shelter`, `completion/T120-material-quality` (on T118), `completion/T121-combat-damage`. `completion/T122-shelter-control`, `completion/T123-claim-indexes` and `completion/T124-work-priorities` follow in a stack. `completion/claude-integration` contains everything.
 
-## Separate defect found by source review, not reproduced
+## Shelter control (T122)
 
-`Inventory::addObject` does not rebuild `m_byClaimOwner` or `m_byLocationOwner` after load. Example: order a wall, let materials be claimed, save, reload, cancel the wall. `freeAllClaimedBy` then finds nothing and the blocks stay reserved until another reload. Related: `setInJob` and `setIsUsedBy` leave stale index entries when a claim changes type. Relevant tickets: T03 and T04.
+`colony_shelter.h` adds "Mark gate" and "Call home and close gates". It uses the alarm recall, normal wall orders and deconstruction. It refuses to start without a dorm, gates, materials or a closed wall. Shut-out settlers are let back in through one gate. Closing four gates took about 1,000 ticks from the call, so close them before raiders arrive. `KNOMIRA_RAID_PLAN=shelter` runs the managed test through this control.
 
-`content/JSON/profs.json` lists the skill `Dying`, but the engine skill is `Dyeing`, so the default Gnomad profession appears unable to dye.
+- Recall gives way when hunger or thirst is below 10, sleep is below 0, or an attacker is adjacent.
+- `GameState::init()` now clears the alarm. A new colony could inherit the previous recall.
+- `colonyPlan` is a new optional key in game.json. It stores gates, needs, item limits and work importance. Older saves have none.
+
+## Orders and claims after a reload (T123, reproduced and fixed)
+
+1. Item owner indexes were not rebuilt on load, so canceling an order did not release its materials.
+2. A delivery and its parent order share a tile. On load either could take it. When the delivery won, cancel missed the parent, which stayed forever and was not requeued. This made the test fail 6 of 8 times after fix 1 alone. It passed 12 of 12 with both.
+3. Canceling an order now also ends its deliveries. An old owner can no longer release an item that has a new owner.
+
+Codex: this changes `jobmanager.cpp` near your deferred delivery fix. That fix is kept.
+
+## Jobs and work importance (T124)
+
+`work_priorities.h` gives each settler a number per kind of work: 10 first, 1 last, 0 never. It writes the existing ordered skill list. Built-in jobs lead with their own work and keep everything else at 3. Up to five custom jobs. Settlers without a plan are untouched. `profs.json` said `Dying` where the skill is `Dyeing`; corrected for new installs.
 
 ## Suggested split
 
-Claude: player controls for recall and entrances, then ownership indexes. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
-
-Player request to queue next: assign professions and per-settler work priorities on a 1 to 10 scale. The engine has professions and an ordered skill list, neither exposed in the shell.
+Claude: raid follow-up and a full work grid screen. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
