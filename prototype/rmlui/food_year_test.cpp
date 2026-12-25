@@ -73,6 +73,7 @@ static void advance(GameManager& manager, int ticks) {
 }
 
 #include "workshop_recipes_test.h"
+#include "managed_caravan_test.h"
 
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -134,7 +135,13 @@ int main(int argc, char** argv) {
                          connector, &EventConnector::onHeartbeatResponse);
         auto* settings = Global::newGameSettings;
         // Fix the map seed for comparisons. Preserve supplies and world parameters.
-        settings->setSeed("120531");
+        const bool managed = qEnvironmentVariableIntValue("KNOMIRA_MANAGED_CARAVAN") == 1;
+        const int mapSeed = managed ? qEnvironmentVariableIntValue("KNOMIRA_MANAGED_SEED") : 120531;
+        if (managed) require(defaultCaravan && mapSeed > 0 && years == 10 &&
+            qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1 &&
+            !qEnvironmentVariableIntValue("KNOMIRA_TEST_RECIPES") &&
+            !qEnvironmentVariableIntValue("KNOMIRA_REGROWTH_CHECK"), "Managed run configuration invalid");
+        settings->setSeed(QString::number(mapSeed));
         if (defaultCaravan && qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1)
             configureEmbarkWorld(settings, settings->numGnomes());
         const bool recipes = qEnvironmentVariableIntValue("KNOMIRA_TEST_RECIPES") == 1;
@@ -164,7 +171,7 @@ int main(int argc, char** argv) {
                 settings->addStartingItem("Grain", "Wheat", {}, 32 * (requestedSettlers - 1));
             }
         }
-        std::srand(120531);
+        std::srand(mapSeed);
         connector->onStartNewGame();
         auto* game = manager.game();
         const auto buildWorkshop = [&](const QString& type) -> Workshop* {
@@ -225,6 +232,7 @@ int main(int argc, char** argv) {
                 return passed ? 0 : 1;
             }
             const auto plantStrawberries = [&](int limit) {
+                Position firstPlot;
                 // Issue ordinary farm commands using only the caravan's seeds.
                 const Position worker = game->gm()->gnomes().first()->getPos();
                 const int seeds = qMin(limit, int(game->inv()->itemCount("Seed", "Strawberry")));
@@ -256,18 +264,53 @@ int main(int argc, char** argv) {
                     auto* farm = game->fm()->getFarmAtPos(tile);
                     require(farm, "Default farm missing");
                     farm->setPlantType("Strawberry");
+                    if (!n) firstPlot = tile;
                     Global::sel->clear();
                 }
                 std::printf("Default caravan queued %d strawberry farm tiles\n", seeds);
                 std::fflush(stdout);
+                return firstPlot;
             };
-            if (qEnvironmentVariableIntValue("KNOMIRA_WORKSHOP_KITS") == 1) {
+            if (qEnvironmentVariableIntValue("KNOMIRA_REGROWTH_CHECK") == 1) {
+                Global::util->ticksPerMinute = 1;
+                Global::util->ticksPerDay = Global::util->minutesPerHour * Global::util->hoursPerDay;
+                const auto origin = plantStrawberries(1);
+                bool harvested = false, ready = false;
+                for (int batch = 0; batch < 500; ++batch) {
+                    advance(manager, 32);
+                    auto it = game->w()->plants().find(origin.toInt());
+                    if (it == game->w()->plants().end()) continue;
+                    if (it.value().harvestable()) {
+                        if (harvested) break;
+                        ready = true;
+                    } else if (ready) {
+                        harvested = true;
+                        const auto data = it.value().serialize().toMap();
+                        require(!data.value("FullyGrown").toBool(), "Harvested strawberry still marked fully grown");
+                    }
+                }
+                require(harvested && game->w()->plants().find(origin.toInt()) != game->w()->plants().end() && game->w()->plants().find(origin.toInt()).value().harvestable(), "No second strawberry crop");
+                std::printf("Strawberry regrew after normal harvest\n");
+                connector->onEndGame();
+                Global::cfg = nullptr;
+                qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+                return 0;
+            }
+            if (managed || qEnvironmentVariableIntValue("KNOMIRA_WORKSHOP_KITS") == 1) {
                 require(qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1, "Kits require playable settings");
                 QSet<unsigned int> crew;
                 for (const auto& g : game->gm()->gnomes()) crew.insert(g->id());
+                const auto embarkTick = GameState::tick;
+                const int embarkYear = GameState::year;
+                if (managed) {
+                    config.set("DaysToNextAutoSave", 100000);
+                    std::printf("Managed seed %d ten gnomes tick %llu year %d ticksPerMinute %d\n",
+                        mapSeed, quint64(embarkTick), embarkYear, Global::util->ticksPerMinute);
+                    std::fflush(stdout);
+                }
                 auto* kitchen = buildWorkshop("Kitchen");
                 auto* distillery = buildWorkshop("Distillery");
-                auto* sawmill = buildWorkshop("Sawmill");
+                auto* sawmill = managed ? nullptr : buildWorkshop("Sawmill");
                 std::printf("Workshop kits assembled tick %llu\n", static_cast<unsigned long long>(GameState::tick));
                 std::fflush(stdout);
                 require(game->inv()->itemCount("Bed", "Pine") == 10 &&
@@ -313,6 +356,14 @@ int main(int argc, char** argv) {
                     require(Global::sel->leftClick(tile, false, false) &&
                             !game->jm()->getJobAtPos(tile).isNull(), "Bed placement failed");
                     Global::sel->clear();
+                }
+                if (managed) {
+                    const bool success = runManagedCaravan(manager, crew, kitchen, distillery, dorm,
+                                                           worker, embarkTick, embarkYear);
+                    connector->onEndGame();
+                    Global::cfg = nullptr;
+                    qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+                    return success ? 0 : 1;
                 }
                 plantStrawberries(8);
                 // Build a short demonstration wall clear of beds, crops and workshop entrances.

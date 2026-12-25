@@ -2067,7 +2067,9 @@ protected:
                             for (const auto id : game->spm()->allStockpiles()) {
                                 if (!stockpilesBefore.contains(id)) {
                                     if (auto* stockpile = game->spm()->getStockpile(id)) {
-                                        const QStringList choices{"General storage", "Food and drinks", "Farm goods"};
+                                        QStringList choices{"General storage", "Food and drinks", "Farm goods"};
+                                        const int firstResource = choices.size();
+                                        for (const auto& resource : ShellResources) choices.append(resource.label);
                                         const bool wasPaused = engineProbe_->paused();
                                         worldIoPending_ = true;
                                         engineProbe_->setPaused(true);
@@ -2079,7 +2081,10 @@ protected:
                                             ? QStringList{}
                                             : preset == choices.at(1) ? QStringList{"Food", "Drinks"}
                                             : QStringList{"Grown"};
-                                        configureNewShellStockpile(*stockpile, *game->inv(), categories);
+                                        const auto index = choices.indexOf(preset);
+                                        if (accepted && index >= firstResource)
+                                            configureResourceStockpile(*stockpile, *game->inv(), ShellResources[index - firstResource]);
+                                        else configureNewShellStockpile(*stockpile, *game->inv(), categories);
                                         engineProbe_->setPaused(wasPaused);
                                         worldIoPending_ = false;
                                         RefreshSimulationStatus();
