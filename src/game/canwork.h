@@ -80,6 +80,7 @@ protected:
 
 	bool dropEquippedItem();
 	void equipHand( unsigned int item, QString side );
+	int unarmedDamage() const;
 
 	void gainTech( QVariant techGain, QSharedPointer<Job> job );
 	void gainSkill( QVariant skillGain, QSharedPointer<Job> job );
