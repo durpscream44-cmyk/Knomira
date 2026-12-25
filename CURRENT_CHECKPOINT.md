@@ -1,3 +1,27 @@
+# Knomira — managed opening and full starter workshop recipe tests
+
+**CP-2026-12-25-03 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 2529049bc9320dd1bce10ef75ae79ff72d7c4bc1 includes the prerequisite playable opening 638a0e8. Local completion/packed-workshop-parts clean before this note. Prior cdde064 passed RmlUi and Qt-hosted Windows jobs, Game Shell still running at check-in. See PR #118 for new CI after publication.
+
+## Managed start
+
+New playable caravans bring a pine bed per settler, 64 pine logs, 128 pine planks and 64 granite blocks in addition to the three workshop kits. Added shared dorm, bed and granite wall controls and registered the four missing distillery buttons for clicks and controller navigation. The player still assigns jobs. No production saves touched.
+
+Debug world build, action routing, layout and disposable save/reload including fresh-process import passed locally on the opening change. The final database bootstrap passed. Run python prototype/rmlui/tests/caravan_runs.py kits with the environment below. Final run 20261225T072506086597Z-kits exited 0. The original ten assembled all workshops by tick 833, installed ten individually claimable dorm beds, planted eight strawberry tiles, built a granite wall and produced flour, bread, beer and a plank. No test supplies or need overrides in this scenario. Bed claims tested via room manager, not a full night of sleep.
+
+## Recipe evidence
+
+Run python prototype/rmlui/tests/caravan_runs.py recipes recipes after staging the current content/db/ingnomia.db.sql beside the executable under content/db. Only this isolated recipe scenario replaces overlapping supplies, provides ingredients per batch and sets needs for consumption tests. Uses workshop orders directly. The three types have 27 kitchen, five distillery and one sawmill recipes. One sample material combination per recipe. One filtered pile per output item type, shared by the Wine variants.
+
+Initial run 24/33 exposed insufficient test pile capacity, five storage filter mismatches and missing downstream use checks. Corrected sandwich, three omelettes, honey wine and mushroom materials, matched smoking fuel to actual coal and explicitly set 21 missing skill gains to their existing fallback of one. Second run 32/33 timed out on DropCandy. Both final runs used two sugar spaces and waited for two stored units before ordering. The prior timing issue remains unproven.
+
+Local build/caravan-results/20261225T072304297669Z-recipes and 20261225T072401160941Z-recipes contain recipes.csv, result.json and run.log. Both exited 0 with all 33 unique database recipes and 35 items produced and stored per run. Gnomes consumed the food and drinks with improved needs. Stored flour fed bread, vinegar fed pickled eggs and a plank built a wall. No ERR000 diagnostics. SQLite integrity passed. Test reports match database SHA256 e7d6247d9f1c94ff4717cffd72a2a1abc6cd363b03995d7a8a110eefcf9efc0b.
+
+Keep draft. Desktop clicks and controller behavior remain unverified. Most recipes still need player-facing order controls. Next expose ingredient-aware recipe orders, then test managed long-term farming, milling and brewing with separate piles and no test inputs. Idle loss alone is not a gameplay failure.
+
+---
+
 # Knomira — packed workshop parts
 
 **CP-2026-12-25-02 · draft PR #118 · completion/ten-gnome-capacity**
