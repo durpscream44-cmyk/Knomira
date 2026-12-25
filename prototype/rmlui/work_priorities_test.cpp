@@ -1,0 +1,208 @@
+// Work importance regressions: numbers decide what a settler does first, last and never.
+#include <QPointer>
+#include "embark_world.h"
+#include "work_priorities.h"
+#include "../../src/base/config.h"
+#include "../../src/base/selection.h"
+#include "../../src/game/stockpilemanager.h"
+#include "../../src/game/stockpile.h"
+#include "../../src/game/farm.h"
+#include "../../src/game/farmingmanager.h"
+#include "../../src/game/plant.h"
+#include "../../src/game/world.h"
+#include "../../src/game/job.h"
+#include "../../src/game/jobmanager.h"
+#include "../../src/game/workshop.h"
+#include "../../src/game/workshopmanager.h"
+#include "../../src/base/db.h"
+#include "../../src/base/global.h"
+#include "../../src/base/gamestate.h"
+#include "../../src/base/io.h"
+#include "../../src/base/io_data_root.h"
+#include "../../src/base/util.h"
+#include "../../src/game/game.h"
+#include "../../src/game/gamemanager.h"
+#include "../../src/game/anatomy.h"
+#include "../../src/game/gnome.h"
+#include "../../src/game/gnomemanager.h"
+#include "../../src/game/inventory.h"
+#include "../../src/game/newgamesettings.h"
+#include "../../src/gui/eventconnector.h"
+#include "../../src/gui/strings.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+
+#ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
+#error Work test requires the isolated data root
+#endif
+
+static void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+static void advance(GameManager& manager, int ticks) {
+    auto* game = manager.game();
+    require(game, "No active game");
+    manager.setPaused(false);
+    // Drive the real loop directly without also delivering its timer.
+    for (auto* timer : game->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly))
+        timer->stop();
+    const auto start = GameState::tick;
+    for (int i = 0; i < ticks; ++i) {
+        game->loop();
+        if (i % 64 == 63) QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    }
+    manager.setPaused(true);
+    require(GameState::tick == start + ticks, "Simulation failed to advance every tick");
+}
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("ALSOFT_DRIVERS", "null");
+    QApplication app(argc, argv);
+    const QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
+    if (qEnvironmentVariableIntValue("KNOMIRA_RUN_WORK") != 1 || content.isEmpty()) {
+        qInfo("SKIP: set KNOMIRA_RUN_WORK=1 and authorized KNOMIRA_TEST_CONTENT_DIR");
+        return 77;
+    }
+    try {
+        require(QDir::isAbsolutePath(content) && QFileInfo::exists(content + "/tilesheet/default.png"),
+                "Invalid authorized content directory");
+        QTemporaryDir root;
+        require(root.isValid(), "Could not allocate temporary root");
+        QFile marker(root.filePath(".knomira-isolated-test-root"));
+        require(marker.open(QIODevice::WriteOnly) && marker.write("work\n") > 0,
+                "Could not mark temporary root");
+        marker.close();
+        const QString canonical = QDir(root.path()).canonicalPath();
+        qputenv("KNOMIRA_TEST_DATA_ROOT", canonical.toLocal8Bit());
+        require(Knomira::DataPaths::validateIsolatedTestRoot(canonical) == canonical &&
+                IO::getDataFolder() == canonical, "Unsafe data root");
+        Config config;
+        require(config.valid(), "Config initialization failed");
+        Global::cfg = &config;
+        require(DB::init(), "Database initialization failed");
+        DB::initStructs();
+        require(Strings::gi().init(), "Strings initialization failed");
+        config.set("dataPath", content);
+        config.set("CurrentVersion", "0.9.0.0");
+        GameManager manager;
+        auto* connector = manager.eventConnector();
+        QObject::connect(connector, &EventConnector::signalHeartbeat,
+                         connector, &EventConnector::onHeartbeatResponse);
+        configureEmbarkWorld(Global::newGameSettings, 5);
+        Global::newGameSettings->setSeed("120531");
+        Global::newGameSettings->setKingdomName("Work");
+        Global::newGameSettings->setPeaceful(true);
+        std::srand(120531);
+        connector->onStartNewGame();
+        auto* game = manager.game();
+        require(game && game->gm()->gnomes().size() == 5, "Could not start test colony");
+
+        const auto& crew = game->gm()->gnomes();
+        WorkPriorities work;
+        auto* worker = crew.first();
+        const auto original = worker->skillPrios();
+        require(work.planFor(worker).job == "Default" && work.selected(game) == worker, "Unexpected starting plan");
+        for (int i = 0; i < 2; ++i) work.act(game, "work_job");
+        require(work.planFor(worker).job == "Farmer" && worker->skillPrios().mid(0, 2) == QStringList({"Farming", "Horticulture"}) &&
+                worker->skillPrios().contains("Construction"), "Farmer does not lead with farming");
+        // Lower one kind of work to never, then store it as a custom job for someone else.
+        work.skill = "Mining";
+        for (int i = 0; i < 20; ++i) work.act(game, "work_less");
+        require(!worker->skillPrios().contains("Mining") && work.planFor(worker).job == "Personal", "Never still allows mining");
+        for (int i = 0; i < 20; ++i) work.act(game, "work_more");
+        require(work.planFor(worker).levels.value("Mining") == 10 && worker->skillPrios().contains("Mining"), "Importance left its range");
+        work.act(game, "work_save_job");
+        work.act(game, "work_next");
+        require(work.selected(game) == crew[1], "Settler browsing failed");
+        for (int i = 0; i < 20 && work.planFor(crew[1]).job != "Custom 1"; ++i) work.act(game, "work_job");
+        require(work.planFor(crew[1]).levels == work.planFor(worker).levels, "Custom job was not shared");
+
+        // Real work: offer the same settler a wall and a tree and see which it takes.
+        const auto only = [&](Gnome* gnome, WorkPriorities::Levels levels) {
+            for (const auto& id : WorkPriorities::skills()) if (!levels.contains(id)) levels[id] = 0;
+            work.assign(gnome, {"Personal", levels});
+        };
+        const auto offer = [&](const QString& action) {
+            const Position from = worker->getPos();
+            Global::sel->setAction(action);
+            if (action == "BuildWall") { Global::sel->setItemID("BlockWall"); Global::sel->setMaterials({"Granite"}); }
+            Position tile;
+            int best = 1000000;
+            for (int x = 3; x < 60; ++x) for (int y = 3; y < 60; ++y) {
+                Position at(x, y, from.z);
+                if (at.distSquare(from) >= best || at.distSquare(from) < 9 || !game->jm()->getJobAtPos(at).isNull()) continue;
+                Global::sel->updateSelection(at, false, false);
+                const auto& tiles = Global::sel->getSelection();
+                if (!tiles.isEmpty() && tiles.first().second) { tile = at; best = at.distSquare(from); }
+            }
+            require(!tile.isZero(), "Nowhere to place an order");
+            Global::sel->updateSelection(tile, false, false);
+            if (!Global::sel->leftClick(tile, false, false)) Global::sel->leftClick(tile, false, false);
+            Global::sel->clear();
+            const auto job = game->jm()->getJobAtPos(tile);
+            require(!job.isNull(), "Order was not placed");
+            return job->id();
+        };
+        const auto exists = [&](unsigned int id) { return !game->jm()->getJob(id).isNull(); };
+        for (auto* gnome : crew) only(gnome, {});
+        // Nobody may work, so nothing happens.
+        auto tree = offer("FellTree"), wall = offer("BuildWall");
+        advance(manager, 3000);
+        require(exists(tree) && exists(wall), "Work was done by settlers set to never");
+        // Hauling carries the block. The two orders are only separated by importance.
+        const auto first = [&](const QString& lead) {
+            only(worker, {{"Woodcutting", lead == "Woodcutting" ? 10 : 2}, {"Construction", lead == "Construction" ? 10 : 3},
+                          {"Hauling", lead == "Construction" ? 9 : 1}});
+            for (int i = 0; i < 400 && exists(tree) && exists(wall); ++i) advance(manager, 50);
+            const QString done = exists(tree) && exists(wall) ? "nothing" : exists(wall) ? "tree" : "wall";
+            for (int i = 0; i < 400 && (exists(tree) || exists(wall)); ++i) advance(manager, 50);
+            require(!exists(tree) && !exists(wall), "Less important work was never done");
+            return done;
+        };
+        const auto a = first("Woodcutting");
+        tree = offer("FellTree"); wall = offer("BuildWall");
+        const auto b = first("Construction");
+        std::printf("Woodcutting 10 finished the %s first, Construction 10 the %s first\n", qPrintable(a), qPrintable(b));
+        std::fflush(stdout);
+        require(a == "tree" && b == "wall", "Importance did not decide the order");
+
+        // Reload through a real save: the numbers and the engine order both return.
+        work.save(game);
+        const auto plan = work.planFor(worker).levels;
+        const auto order = worker->skillPrios();
+        const auto id = worker->id();
+        connector->onSaveGame();
+        const QString save = root.path() + "/save/Work";
+        const auto found = QDir(save).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+        require(!found.isEmpty(), "No save was written");
+        GameState::colonyPlan.clear();
+        connector->onLoadGame(save + "/" + found.first());
+        game = manager.game();
+        WorkPriorities again;
+        again.restore();
+        auto* back = game->gm()->gnome(id);
+        require(back && back->skillPrios() == order && again.planFor(back).levels == plan && again.custom.size() == 1,
+                "Work importance did not survive a reload");
+        connector->onEndGame();
+        Global::cfg = nullptr;
+        qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+        std::puts("PASS: work importance regressions.");
+        return 0;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Work: %s\n", error.what());
+        std::fflush(stderr);
+        std::_Exit(1);
+    }
+}

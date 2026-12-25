@@ -271,6 +271,26 @@
     <p class="need_label" id="shelter_status">Mark a gate in your wall to use the shelter.</p>
     <button id="shelter_gate">Mark gate at selected tile</button>
     <button id="shelter_toggle">Call home and close gates</button>
+    <p class="eyebrow">JOBS</p>
+    <p class="need_label" id="work_settler">No settler selected.</p>
+    <div>
+      <button class="recipe_control" id="work_prev">Previous settler</button>
+      <button class="recipe_control" id="work_next">Next settler</button>
+    </div>
+    <div>
+      <button class="recipe_control" id="work_job">Change job</button>
+      <button class="recipe_control" id="work_save_job">Save custom job</button>
+    </div>
+    <p class="need_label" id="work_skill">Importance runs from 10 to 1. 0 is never.</p>
+    <div>
+      <button class="recipe_control" id="work_skill_prev">Previous work</button>
+      <button class="recipe_control" id="work_skill_next">Next work</button>
+    </div>
+    <div>
+      <button class="recipe_control" id="work_less">Less important</button>
+      <button class="recipe_control" id="work_more">More important</button>
+    </div>
+    <p class="need_label" id="work_status"></p>
     <p class="eyebrow">ITEM LIMITS</p>
     <p class="need_label" id="need_limit_label">Build a workshop to set item limits.</p>
     <div class="need_track"><div class="need_fill" id="need_limit_fill"></div></div>
