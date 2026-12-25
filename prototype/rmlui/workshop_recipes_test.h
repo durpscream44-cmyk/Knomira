@@ -67,8 +67,8 @@ static bool testWorkshopRecipes(GameManager& manager, QList<Workshop*> shops) {
             require(recipe == expectedRecipe, "Menu skipped a recipe");
             ++tried;
             for (const auto& g : game->gm()->gnomes()) {
-                g->addNeed("Hunger", 100);
-                g->addNeed("Thirst", 100);
+                g->addNeed("Hunger", 140);
+                g->addNeed("Thirst", 140);
                 g->addNeed("Sleep", 100);
             }
             const auto row = DB::selectRow("Crafts", recipe);
@@ -157,7 +157,11 @@ static bool testWorkshopRecipes(GameManager& manager, QList<Workshop*> shops) {
                     tester->addNeed(need, -10);
                     for (int step = 0; step < 60 && tester->need(need) <= -10; ++step) advance(manager, 16);
                     if (tester->need(need) > -10) ++consumed;
-                    tester->addNeed(need, 100);
+                    // IsFull checks for at least 100 on a later behavior tick.
+                    // Leave room for decay and finish the meal before providing
+                    // the next recipe's edible ingredients.
+                    tester->addNeed(need, 140);
+                    advance(manager, 64);
                 }
                 used = consumed == expected;
                 for (auto id : products) used &= !inv->itemExists(id);
