@@ -1,3 +1,16 @@
+# Knomira — drink reserves and completed hauling
+
+**CP-2026-12-24-05 · draft PR #118**
+
+- Branch completion/ten-gnome-capacity. Source head c6182063f426a0e7e1c4c220a4616587018330aa. Added runtime stockpile dispatch/end signals and opt-in test observations for completed and canceled jobs, item origins, and dispatch-to-end time. No save format, gameplay balance or production saves changed.
+- Windows Debug engine and three test targets built. Food production and colony lifecycle exited 0. The engine emitted an existing missing-return warning in StockpileManager::getJob(unsigned int).
+- The isolated five-year, ten-gnome run used a 50-by-50 storage selection, 160 wheat plots, 10 kitchens and 10 distilleries. No drinks were supplied. All 10 survived. Strict sustainability exited 0, with post-startup bread +1,152 and beer +59. This is one run, and the previous large-storage run had beer −44.
+- In years 3–6, beer production was 358, 358, 366 and 359. Inferred removals were 343, 350, 340 and 351. Removals are production minus inventory change, not a direct count of drinking. Sampled thirst stayed at least 20. The database gives beer 50 thirst and a gnome thirst decay of 0.025 per minute, about 346 beers per 48-day year for 10 gnomes before other effects.
+- Years 2–6 recorded 5,429 completed and 1,056 canceled stockpile jobs. Completed jobs totaled 716,098 dispatch-to-end ticks, about 132 per job. This includes waiting, movement and work. The test observed 942 beer items stored from workshop positions in years 3–6. These are delivery events, not necessarily distinct items.
+- Log: build/drink-haul-five.log. Prior sampling of JobManager::allJobs did not include stockpile-owned jobs, so its absence of haul samples was not evidence of no hauling.
+- Keep the PR draft. Next repeat the strict test to assess variability and measure travel separately if needed. Windows CI for the checkpoint head is pending.
+
+---
 # Knomira — storage capacity and bread verification
 
 **CP-2026-12-24-04 · draft PR #118 follow-up**
