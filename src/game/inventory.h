@@ -258,6 +258,9 @@ private:
 
 	Item* getItem( unsigned int itemUID );
 
+	void indexClaim( Item* item, unsigned int oldOwner );
+	void removeFromIndex( QHash<unsigned int, QSet<unsigned int>>& index, unsigned int owner, unsigned int id );
+
 	int m_wealth = 0;
 
 	bool m_itemsChanged = false; //flag is used for updating the stock overview

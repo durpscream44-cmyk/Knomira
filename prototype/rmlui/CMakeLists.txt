@@ -483,6 +483,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_test(NAME knomira_item_limits_test COMMAND knomira_item_limits_test)
     set_tests_properties(knomira_item_limits_test PROPERTIES
         TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    add_test(NAME knomira_claim_index_test COMMAND knomira_claim_index_test)
+    set_tests_properties(knomira_claim_index_test PROPERTIES
+        TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     add_test(NAME knomira_shelter_test COMMAND knomira_shelter_test)
     set_tests_properties(knomira_shelter_test PROPERTIES
         TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")

@@ -383,6 +383,14 @@ void Inventory::addObject( Item& object, const QString& itemID, const QString& m
 	m_items.insert( object.id(), object );
 	Item* item = getItem( object.id() );
 	
+	// Loaded items arrive with owners already set. Index them here, or canceling a
+	// job or losing a gnome after a reload would never release what they hold.
+	if ( item->isHeldBy() )
+	{
+		m_byLocationOwner[item->isHeldBy()].insert( item->id() );
+	}
+	indexClaim( item, 0 );
+
 	Octree* ot = octree( itemID, materialID );
 
 	if ( !item->isHeldBy() )
@@ -438,6 +446,36 @@ void Inventory::addObject( Item& object, const QString& itemID, const QString& m
 	emit signalAddItem( itemID, materialID );
 }
 
+/// @brief Moves an item between claim owners in the index after its claim changed.
+/// @param item The item, already holding its new claim.
+/// @param oldOwner Job or creature that held the claim before, or 0.
+void Inventory::indexClaim( Item* item, unsigned int oldOwner )
+{
+	const unsigned int owner = item->claimOwner();
+	if ( oldOwner && oldOwner != owner )
+	{
+		removeFromIndex( m_byClaimOwner, oldOwner, item->id() );
+	}
+	if ( owner )
+	{
+		m_byClaimOwner[owner].insert( item->id() );
+	}
+}
+
+/// @brief Removes an item from an owner index and drops owners with nothing left.
+void Inventory::removeFromIndex( QHash<unsigned int, QSet<unsigned int>>& index, unsigned int owner, unsigned int id )
+{
+	auto it = index.find( owner );
+	if ( it != index.end() )
+	{
+		it->remove( id );
+		if ( it->isEmpty() )
+		{
+			index.erase( it );
+		}
+	}
+}
+
 void Inventory::destroyObject( unsigned int id )
 {
 	if ( m_items.contains( id ) )
@@ -460,6 +498,9 @@ void Inventory::destroyObject( unsigned int id )
 			}
 
 			item->setInContainer( 0 );
+
+			removeFromIndex( m_byClaimOwner, item->claimOwner(), id );
+			removeFromIndex( m_byLocationOwner, item->isHeldBy(), id );
 
 			QString materialSID = DBH::materialSID( item->materialUID() );
 			QString itemSID     = DBH::itemSID( item->itemUID() );
@@ -877,6 +918,7 @@ unsigned int Inventory::pickUpItem( unsigned int id, unsigned int creatureID )
 	auto item = getItem( id );
 	if ( item )
 	{
+		removeFromIndex( m_byLocationOwner, item->isHeldBy(), id );
 		item->setHeldBy( creatureID );
 		m_byLocationOwner[creatureID].insert( id );
 
@@ -929,7 +971,7 @@ unsigned int Inventory::putDownItem( unsigned int id, const Position& newPos )
 		unsigned int oldOwner = item->isHeldBy();
 		if ( oldOwner != 0 )
 		{
-			m_byLocationOwner[oldOwner].remove( id );
+			removeFromIndex( m_byLocationOwner, oldOwner, id );
 		}
 		item->setHeldBy( 0 );
 		if ( m_positionHash.contains( newPos.toInt() ) )
@@ -1331,17 +1373,10 @@ void Inventory::setInJob( unsigned int id, unsigned int job )
 	auto item = getItem( id );
 	if ( item )
 	{
-		// Update claim index
-		unsigned int oldJob = item->isInJob();
-		if ( oldJob != 0 )
-		{
-			m_byClaimOwner[oldJob].remove( id );
-		}
+		// An item has one claim, so a job can take over from an equipping creature.
+		const unsigned int oldOwner = item->claimOwner();
 		item->setInJob( job );
-		if ( job != 0 )
-		{
-			m_byClaimOwner[job].insert( id );
-		}
+		indexClaim( item, oldOwner );
 	}
 }
 
@@ -1379,17 +1414,9 @@ void Inventory::setIsUsedBy( unsigned int id, unsigned int creatureID )
 	auto item = getItem( id );
 	if ( item )
 	{
-		// Update claim index
-		unsigned int oldOwner = item->isUsedBy();
-		if ( oldOwner != 0 )
-		{
-			m_byClaimOwner[oldOwner].remove( id );
-		}
+		const unsigned int oldOwner = item->claimOwner();
 		item->setUsedBy( creatureID );
-		if ( creatureID != 0 )
-		{
-			m_byClaimOwner[creatureID].insert( id );
-		}
+		indexClaim( item, oldOwner );
 	}
 }
 
@@ -1744,6 +1771,26 @@ void Inventory::sanityCheck()
 	QElapsedTimer timer;
 	timer.start();
 	// Container sanity check removed — containers are now stockpile field properties
+
+	// The owner indexes must match the items exactly. Rebuild them if they ever drift.
+	QHash<unsigned int, QSet<unsigned int>> claims, carried;
+	for ( auto it = m_items.begin(); it != m_items.end(); ++it )
+	{
+		if ( it->claimOwner() )
+		{
+			claims[it->claimOwner()].insert( it->id() );
+		}
+		if ( it->isHeldBy() )
+		{
+			carried[it->isHeldBy()].insert( it->id() );
+		}
+	}
+	if ( claims != m_byClaimOwner || carried != m_byLocationOwner )
+	{
+		qWarning() << "Inventory owner indexes did not match the items and were rebuilt";
+		m_byClaimOwner    = claims;
+		m_byLocationOwner = carried;
+	}
 	qDebug() << "Sanity check took " << timer.elapsed() << "ms";
 }
 
@@ -1755,7 +1802,7 @@ void Inventory::freeAllClaimedBy( unsigned int ownerID )
 		for ( auto itemID : items )
 		{
 			auto item = getItem( itemID );
-			if ( item )
+			if ( item && item->claimOwner() == ownerID )
 			{
 				item->setInJob( 0 );
 				item->setUsedBy( 0 );

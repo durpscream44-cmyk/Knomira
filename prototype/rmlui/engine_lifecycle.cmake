@@ -90,6 +90,11 @@ target_link_libraries(knomira_shelter_test PRIVATE knomira_lifecycle_engine)
 set_target_properties(knomira_shelter_test PROPERTIES CXX_STANDARD 23)
 add_dependencies(knomira_shelter_test knomira_engine_lifecycle_test)
 
+add_executable(knomira_claim_index_test claim_index_test.cpp)
+target_link_libraries(knomira_claim_index_test PRIVATE knomira_lifecycle_engine)
+set_target_properties(knomira_claim_index_test PROPERTIES CXX_STANDARD 23)
+add_dependencies(knomira_claim_index_test knomira_engine_lifecycle_test)
+
 add_executable(knomira_harvest_test harvest_test.cpp)
 target_link_libraries(knomira_harvest_test PRIVATE knomira_lifecycle_engine)
 set_target_properties(knomira_harvest_test PROPERTIES CXX_STANDARD 23)

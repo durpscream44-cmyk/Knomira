@@ -398,7 +398,7 @@ void IO::sanitize()
 			const auto job = item.isInJob();
 			if ( job && !legacyJobs.count( job ) && !g->jm()->getJob( job ) )
 			{
-				item.setInJob( 0 );
+				g->inv()->setInJob( item.id(), 0 );
 				qWarning() << "item " + QString::number( item.id() ) + " " + item.itemSID() + " had illegal job";
 			}
 			const bool carried = 0 != carriedItems.count( item.id() );
