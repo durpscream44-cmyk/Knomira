@@ -1,3 +1,21 @@
+# Knomira — player workshop orders
+
+**CP-2026-12-25-04 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 0e7f75cf244e007d1af7aaa349c778e5ec0fad4a including 301063d. Local completion/packed-workshop-parts clean before this note. Prior 5135c09 passed both RmlUi Windows jobs while Game Shell remained in progress. Check PR #118 for new runs after publication.
+
+Inspect a completed kitchen, distillery or sawmill and scroll to Workshop Recipes. Browse with Previous and Next. The arrow indicates the ingredient selected for Swap material. Auto select clears fixed materials. Free / needed accounts for earlier allocations in the batch. Queue batch orders one recipe yield. Repeat batch queues the current materials until Stop repeat. Existing shortcuts remain. No save format or balance changes. No production saves accessed.
+
+Windows Debug world, food-year and layout builds passed. A pointer test reproduced a scrollbar intercepting every recipe button. A narrow visible scrollbar restored hits. The layout test now exercises all eight controls with simulated pointer clicks and synthetic activation at 1280 by 800 and 1024 by 600. All 50 world buttons matched the focus list. In-game desktop interaction with a live workshop and physical controller remains unverified.
+
+The ten-gnome recipes fixture now uses the same browser and order resolver as the menu. It checks wraparound, missing supplies, invalid material, wrong workshop, duplicate repeat, cancellation and double allocation of potatoes. First run passed, then 20261225T073715124640Z-recipes scored 30/33. Cheese and milk disappeared before two orders completed and hard cheese failed consumption. Possible meal carryover, exact cause unconfirmed. Only the isolated test now leaves 64 ticks between tastings with hunger and thirst above the fullness threshold.
+
+Final command python prototype/rmlui/tests/caravan_runs.py recipes recipes kits with the authorized asset directory and runtime dependencies. Exit 0. Both supplied runs 20261225T073915622737Z-recipes and 20261225T074027175808Z-recipes verified 33 distinct recipes each against the database, 35 items produced and stored each, all downstream use checks passed and no ERR000. One sample combination per recipe. Separate normal start 20261225T074139139212Z-kits completed all three workshops by tick 769, ten claimable beds, eight strawberry plots, granite wall and four production checks by tick 2945 with all ten present. Logs and CSV under build/caravan-results.
+
+Next verify live menu interaction and run managed long-term survival with separate resource piles, replenishable grain and no injected inputs. Keep draft pending survival.
+
+---
+
 # Knomira — managed opening and full starter workshop recipe tests
 
 **CP-2026-12-25-03 · draft PR #118 · completion/ten-gnome-capacity**
