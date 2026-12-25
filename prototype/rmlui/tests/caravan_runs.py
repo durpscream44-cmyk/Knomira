@@ -52,6 +52,12 @@ def run(args, scenario):
     info.update(seconds=round(time.monotonic() - start, 2), exit_code=result.returncode)
     rows = []
     for line in (folder / "run.log").read_text(errors="replace").splitlines():
+        if match := re.fullmatch(r"Dorm beds (\d+)", line):
+            info["beds"] = int(match[1])
+        if match := re.fullmatch(r"Strawberries planted (\d+)", line):
+            info["planted"] = int(match[1])
+        if line == "Granite wall complete":
+            info["granite_wall"] = True
         if line.startswith("Error: ERR000"):
             info["expression_errors"] += 1
         if match := re.fullmatch(r"Workshop kits assembled tick (\d+)", line):
@@ -73,6 +79,7 @@ def run(args, scenario):
         info.update(initial=rows[0], final=rows[-1])
     if kits:
         complete = (result.returncode == 0 and "assembly_tick" in info and
+                    info.get("beds") == 10 and info.get("planted") == 8 and info.get("granite_wall") and
                     [r["recipe"] for r in info["recipes"]] == ["FlourKitchen", "Bread", "Beer", "Plank"])
         info["status"] = "assembled" if complete else "error"
     elif result.returncode == 1 and info["losses"]:
@@ -82,7 +89,7 @@ def run(args, scenario):
     else:
         info["status"] = "error"
     save(path, info)
-    print(info["status"], info.get("final"), info["seconds"], "seconds", flush=True)
+    print(info["status"], info.get("final", folder.name), info["seconds"], "seconds", flush=True)
     return info["status"]
 
 
@@ -90,7 +97,7 @@ def summarize():
     """Rebuild the comparison without running a simulation or changing past results."""
     columns = ["run", "scenario", "world", "status", "exit_code", "seconds", "years",
                "seed", "first_sample_without_bread_or_strawberries", *FIELDS,
-               "last_hunger", "last_thirst", "assembly_tick", "expression_errors", "executable_sha256", "caravan_sha256"]
+               "last_hunger", "last_thirst", "assembly_tick", "beds", "planted", "granite_wall", "expression_errors", "executable_sha256", "caravan_sha256"]
     RESULTS.mkdir(parents=True, exist_ok=True)
     with (RESULTS / "comparison.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore")

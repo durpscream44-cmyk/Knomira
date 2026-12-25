@@ -242,11 +242,11 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 35> WorldButtonIds{
+constexpr std::array<const char*, 42> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
-    "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
-    "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats",
+    "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
+    "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
@@ -520,12 +520,18 @@ public:
         RefreshDesignationMode();
     }
 
-    void ToggleRoomDesignation() {
+    void ToggleRoomDesignation(const QString& action) {
         if (!worldViewActive_ || !Global::sel || !document_) return;
-        const bool turnOff = Global::sel->action() == "CreateRoom" && designationActive_;
+        const bool turnOff = Global::sel->action() == action && designationActive_;
         designationActive_ = !turnOff;
         if (turnOff) Global::sel->clear();
-        else Global::sel->setAction("CreateRoom");
+        else {
+            Global::sel->setAction(action);
+            if (action == "BuildItem") {
+                Global::sel->setItemID("Bed");
+                Global::sel->setMaterials({"Pine"});
+            }
+        }
         RefreshDesignationMode();
     }
 
@@ -706,15 +712,17 @@ public:
         if (status) status->SetInnerRML("Queued one plank.");
     }
 
-    void ToggleWallDesignation() {
+    void ToggleWallDesignation(bool granite = false) {
         if (!worldViewActive_ || !Global::sel || !document_) return;
-        const bool turnOff = Global::sel->action() == "BuildWall" && designationActive_;
+        const QString wallType = granite ? "BlockWall" : "PlankWall";
+        const bool turnOff = Global::sel->action() == "BuildWall" && designationActive_ &&
+                             Global::sel->itemID() == wallType;
         designationActive_ = !turnOff;
         if (turnOff) Global::sel->clear();
         else {
             Global::sel->setAction("BuildWall");
-            Global::sel->setItemID("PlankWall");
-            Global::sel->setMaterials({"Pine"});
+            Global::sel->setItemID(wallType);
+            Global::sel->setMaterials({granite ? "Granite" : "Pine"});
         }
         RefreshDesignationMode();
     }
@@ -737,9 +745,12 @@ public:
         const bool trees = Global::sel && Global::sel->action() == "FellTree";
         const bool stockpile = Global::sel && Global::sel->action() == "CreateStockpile";
         const bool farm = Global::sel && Global::sel->action() == "CreateFarm";
+        const bool dorm = Global::sel && Global::sel->action() == "CreateDorm";
+        const bool bed = Global::sel && Global::sel->action() == "BuildItem";
         const bool room = Global::sel && Global::sel->action() == "CreateRoom";
         const bool floor = Global::sel && Global::sel->action() == "BuildFloor";
         const bool wall = Global::sel && Global::sel->action() == "BuildWall";
+        const bool granite = wall && Global::sel->itemID() == "BlockWall";
         const bool pasture = Global::sel && Global::sel->action() == "CreatePasture";
         const bool workshop = Global::sel && Global::sel->action() == "BuildWorkshop";
         const bool sawmill = workshop && Global::sel->itemID() == "Sawmill";
@@ -755,12 +766,18 @@ public:
             button->SetInnerRML(stockpile && designationActive_ ? "Cancel stockpile" : "Create stockpile");
         if (auto* button = document_->GetElementById("toggle_farm_designation"))
             button->SetInnerRML(farm && designationActive_ ? "Cancel farm" : "Create farm");
+        if (auto* button = document_->GetElementById("toggle_dorm"))
+            button->SetInnerRML(dorm && designationActive_ ? "Cancel dorm" : "Create shared dorm");
+        if (auto* button = document_->GetElementById("toggle_bed"))
+            button->SetInnerRML(bed && designationActive_ ? "Cancel bed" : "Place pine bed");
         if (auto* button = document_->GetElementById("toggle_room_designation"))
             button->SetInnerRML(room && designationActive_ ? "Cancel room" : "Create personal room");
         if (auto* button = document_->GetElementById("toggle_floor_designation"))
             button->SetInnerRML(floor && designationActive_ ? "Cancel floor placement" : "Build plank floor (pine)");
         if (auto* button = document_->GetElementById("toggle_wall_designation"))
-            button->SetInnerRML(wall && designationActive_ ? "Cancel wall placement" : "Build plank wall (pine)");
+            button->SetInnerRML(wall && !granite && designationActive_ ? "Cancel wall placement" : "Build plank wall (pine)");
+        if (auto* button = document_->GetElementById("toggle_granite_wall"))
+            button->SetInnerRML(granite && designationActive_ ? "Cancel granite wall" : "Build granite wall");
         if (auto* button = document_->GetElementById("toggle_pasture_designation"))
             button->SetInnerRML(pasture && designationActive_ ? "Cancel pasture" : "Create pasture");
         if (auto* button = document_->GetElementById("toggle_sawmill"))
@@ -773,9 +790,11 @@ public:
             status->SetInnerRML(distillery ? "Distillery: click a clear area to place the construction job." :
                 kitchen ? "Kitchen: click a clear area to place the construction job." :
                 sawmill ? "Sawmill: click a clear area to place the construction job." :
-                wall ? "Plank wall: click two corners on clear floor." :
+                wall ? "Choose two corners on clear floor to build the wall." :
                 pasture ? "Pasture: click two corners on walkable soil." :
                 floor ? "Plank floor: PageUp to the empty level above ground, then click two corners." :
+                bed ? "Click a clear dorm tile to place a bed." :
+                dorm ? "Choose two corners, then place beds inside the dorm." :
                 room ? "Room: click two corners on clear walkable floor." :
                 farm ? "Farm: click two corners on walkable soil." :
                 stockpile ? "Stockpile: click two corners on walkable floor." :
@@ -1920,7 +1939,9 @@ protected:
                                 ? "Cannot mine this tile. Select a mineable wall."
                                 : orderAction == "FellTree" ? "Cannot fell this tile. Select a tree."
                                 : orderAction == "CreateFarm" ? "Cannot create a farm here. Select walkable soil."
-                                : orderAction == "CreateRoom" ? "Cannot create a room here. Select clear floor."
+                                : orderAction == "BuildItem" ? "Select a clear floor tile for the bed." :
+                                orderAction == "CreateDorm" ? "Select clear floor for the dorm." :
+                                orderAction == "CreateRoom" ? "Cannot create a room here. Select clear floor."
                                 : orderAction == "BuildFloor" ? "Cannot build here. Select a clear floor location."
                                 : orderAction == "BuildWall" ? "Cannot build a wall here. Select clear floor."
                                 : orderAction == "CreatePasture" ? "Cannot create a pasture here. Select walkable soil."
@@ -1977,7 +1998,7 @@ protected:
                         if (!status) return;
                         if (Global::sel->hasFirstClick()) {
                             status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
-                        } else if (orderAction == "CreateRoom") {
+                        } else if (orderAction == "CreateRoom" || orderAction == "CreateDorm") {
                             const int count = game ? game->rm()->allRooms().size() : 0;
                             status->SetInnerRML("Room designation completed | Total rooms: " + std::to_string(count));
                         } else if (orderAction == "CreatePasture") {
@@ -1992,8 +2013,9 @@ protected:
                         } else {
                             const int added = engineProbe_->jobCount() - before;
                             status->SetInnerRML(std::string(orderAction == "Mine" ? "Mining" :
+                                orderAction == "BuildItem" ? "Bed" :
                                 orderAction == "BuildFloor" ? "Plank floor" :
-                                orderAction == "BuildWall" ? "Plank wall" :
+                                orderAction == "BuildWall" ? "Wall" :
                                 orderAction == "BuildWorkshop" ? "Workshop" : "Tree felling") +
                                 " designation | Jobs added: " + std::to_string(added) +
                                 " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
@@ -2605,7 +2627,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
@@ -2841,11 +2863,17 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id == "toggle_farm_designation") {
         window_->ToggleFarmDesignation();
     } else if (id == "toggle_room_designation") {
-        window_->ToggleRoomDesignation();
+        window_->ToggleRoomDesignation("CreateRoom");
+    } else if (id == "toggle_dorm") {
+        window_->ToggleRoomDesignation("CreateDorm");
+    } else if (id == "toggle_bed") {
+        window_->ToggleRoomDesignation("BuildItem");
     } else if (id == "toggle_floor_designation") {
         window_->ToggleFloorDesignation();
     } else if (id == "toggle_wall_designation") {
         window_->ToggleWallDesignation();
+    } else if (id == "toggle_granite_wall") {
+        window_->ToggleWallDesignation(true);
     } else if (id == "toggle_pasture_designation") {
         window_->TogglePastureDesignation();
     } else if (id == "cycle_farm_crop") {

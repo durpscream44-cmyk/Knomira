@@ -20,6 +20,10 @@ inline void configureEmbarkWorld(NewGameSettings* embark, int settlers) {
                 count -= item.amount;
         if (count > 0) embark->addStartingItem(id, material, secondary, count);
     };
+    pack("Bed", settlers, "Pine");
+    pack("RawWood", 64, "Pine");
+    pack("Plank", 128, "Pine");
+    pack("Block", 64, "Granite");
     pack("Chair", 2, "Pine");
     pack("Table", 2, "Pine");
     pack("Barrel", 2, "Pine");

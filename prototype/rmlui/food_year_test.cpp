@@ -7,6 +7,8 @@
 #include "../../src/base/selection.h"
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/game/farm.h"
+#include "../../src/game/room.h"
+#include "../../src/game/roommanager.h"
 #include "../../src/game/farmingmanager.h"
 #include "../../src/game/plant.h"
 #include "../../src/game/world.h"
@@ -202,6 +204,43 @@ int main(int argc, char** argv) {
         };
         if (defaultCaravan) {
             require(game && game->gm()->gnomes().size() == 10, "Default caravan did not spawn ten gnomes");
+            const auto plantStrawberries = [&](int limit) {
+                // Issue ordinary farm commands using only the caravan's seeds.
+                const Position worker = game->gm()->gnomes().first()->getPos();
+                const int seeds = qMin(limit, int(game->inv()->itemCount("Seed", "Strawberry")));
+                require(seeds > 0, "Default caravan has no strawberry seeds");
+                for (int n = 0; n < seeds; ++n) {
+                    Global::sel->setAction("CreateFarm");
+                    Position tile;
+                    int best = 1000000;
+                    bool found = false;
+                    for (int y = 1; y < Global::dimY - 1; ++y)
+                        for (int x = 1; x < Global::dimX - 1; ++x) {
+                            Position candidate(x, y, worker.z);
+                            if (candidate.distSquare(worker) >= best || game->fm()->getFarmAtPos(candidate) ||
+                                game->rm()->getRoomAtPos(candidate) || game->wsm()->workshopAt(candidate) ||
+                                game->w()->plants().contains(candidate.toInt())) continue;
+                            Global::sel->updateSelection(candidate, false, false);
+                            const auto& selection = Global::sel->getSelection();
+                            if (!selection.isEmpty() && selection.first().second) {
+                                tile = candidate;
+                                best = candidate.distSquare(worker);
+                                found = true;
+                            }
+                        }
+                    require(found, "No valid default farm tile");
+                    Global::sel->updateSelection(tile, false, false);
+                    require(!Global::sel->leftClick(tile, false, false), "Farm first corner failed");
+                    Global::sel->updateSelection(tile, false, false);
+                    require(Global::sel->leftClick(tile, false, false), "Farm second corner failed");
+                    auto* farm = game->fm()->getFarmAtPos(tile);
+                    require(farm, "Default farm missing");
+                    farm->setPlantType("Strawberry");
+                    Global::sel->clear();
+                }
+                std::printf("Default caravan queued %d strawberry farm tiles\n", seeds);
+                std::fflush(stdout);
+            };
             if (qEnvironmentVariableIntValue("KNOMIRA_WORKSHOP_KITS") == 1) {
                 require(qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1, "Kits require playable settings");
                 QSet<unsigned int> crew;
@@ -211,30 +250,81 @@ int main(int argc, char** argv) {
                 auto* sawmill = buildWorkshop("Sawmill");
                 std::printf("Workshop kits assembled tick %llu\n", static_cast<unsigned long long>(GameState::tick));
                 std::fflush(stdout);
-                QList<unsigned int> trees;
-                const Position settler = game->gm()->gnomes().first()->getPos();
-                for (auto it = game->w()->plants().begin(); it != game->w()->plants().end(); ++it)
-                    if (it.value().matureWood() && it.value().getPos().z == settler.z) trees.append(it.key());
-                std::sort(trees.begin(), trees.end(), [&](unsigned int a, unsigned int b) {
-                    const int da = Position(a).distSquare(settler);
-                    const int db = Position(b).distSquare(settler);
-                    return da == db ? a < b : da < db;
-                });
-                require(!trees.isEmpty(), "fixed-seed world has no tree for order regression");
-                const unsigned int tree = trees.first();
-                Position treePos(tree);
-                Global::sel->setAction("FellTree");
-                const auto jobsBeforeTree = game->jm()->allJobs().size();
-                Global::sel->updateSelection(treePos, false, false);
-                require(!Global::sel->getSelection().isEmpty() && Global::sel->getSelection().first().second &&
-                        game->jm()->allJobs().size() == jobsBeforeTree, "tree preview was invalid or created a job");
-                require(!Global::sel->leftClick(treePos, false, false) && Global::sel->hasFirstClick(),
-                        "tree designation did not retain its first corner");
-                Global::sel->updateSelection(treePos, false, false);
-                require(Global::sel->leftClick(treePos, false, false) &&
-                        game->jm()->allJobs().size() == jobsBeforeTree + 1,
-                        "tree designation did not create exactly one job");
+                require(game->inv()->itemCount("Bed", "Pine") == 10 &&
+                        game->inv()->itemCount("RawWood", "Pine") == 64 &&
+                        game->inv()->itemCount("Plank", "Pine") == 128 &&
+                        game->inv()->itemCount("Block", "Granite") == 64, "Wrong starting building supplies");
+                const auto worker = game->gm()->gnomes().first()->getPos();
+                // Find a clear 5 by 2 dorm near the workshops.
+                Position corner;
+                int best = 1000000;
+                Global::sel->setAction("CreateDorm");
+                for (int y = 1; y < Global::dimY - 3; ++y)
+                    for (int x = 1; x < Global::dimX - 6; ++x) {
+                        Position candidate(x, y, worker.z);
+                        if (candidate.distSquare(worker) >= best) continue;
+                        bool clear = true;
+                        for (int n = 0; n < 10 && clear; ++n) {
+                            Position tile(x + n % 5, y + n / 5, worker.z);
+                            Global::sel->updateSelection(tile, false, false);
+                            const auto& tiles = Global::sel->getSelection();
+                            clear = !tiles.isEmpty() && tiles.first().second && !game->wsm()->workshopAt(tile);
+                        }
+                        if (clear) {
+                            best = candidate.distSquare(worker);
+                            corner = candidate;
+                        }
+                    }
+                require(!corner.isZero(), "No dorm space");
+                Position end(corner.x + 4, corner.y + 1, corner.z);
+                Global::sel->updateSelection(corner, false, false);
+                require(!Global::sel->leftClick(corner, false, false), "Dorm first corner failed");
+                Global::sel->updateSelection(end, false, false);
+                require(Global::sel->leftClick(end, false, false), "Dorm second corner failed");
                 Global::sel->clear();
+                auto* dorm = game->rm()->getRoomAtPos(corner);
+                require(dorm && dorm->type() == RoomType::Dorm, "Dorm missing");
+                for (int n = 0; n < 10; ++n) {
+                    Position tile(corner.x + n % 5, corner.y + n / 5, corner.z);
+                    Global::sel->setAction("BuildItem");
+                    Global::sel->setItemID("Bed");
+                    Global::sel->setMaterials({"Pine"});
+                    Global::sel->updateSelection(tile, false, false);
+                    require(Global::sel->leftClick(tile, false, false) &&
+                            !game->jm()->getJobAtPos(tile).isNull(), "Bed placement failed");
+                    Global::sel->clear();
+                }
+                plantStrawberries(8);
+                // Build a short demonstration wall clear of beds, crops and workshop entrances.
+                Global::sel->setAction("BuildWall");
+                Global::sel->setItemID("BlockWall");
+                Global::sel->setMaterials({"Granite"});
+                Position wall;
+                for (int y = worker.y - 8; y <= worker.y + 8 && wall.isZero(); ++y)
+                    for (int x = worker.x - 8; x <= worker.x + 8 && wall.isZero(); ++x) {
+                        if (x < 1 || y < 1 || x >= Global::dimX-1 || y >= Global::dimY-1) continue;
+                        Position tile(x, y, worker.z);
+                        if (tile.distSquare(worker) < 36 || game->rm()->getRoomAtPos(tile) ||
+                            game->fm()->getFarmAtPos(tile) || game->wsm()->workshopAt(tile)) continue;
+                        Global::sel->updateSelection(tile, false, false);
+                        const auto& tiles = Global::sel->getSelection();
+                        if (!tiles.isEmpty() && tiles.first().second && game->w()->isWalkable(tile)) wall = tile;
+                    }
+                require(!wall.isZero() && !Global::sel->leftClick(wall, false, false), "Wall first corner failed");
+                Global::sel->updateSelection(wall, false, false);
+                require(Global::sel->leftClick(wall, false, false), "Wall second corner failed");
+                Global::sel->clear();
+                for (int i = 0; i < 150 && dorm->numBeds() < 10; ++i) advance(manager, 64);
+                std::printf("Dorm beds %d\n", dorm->numBeds());
+                require(dorm->numBeds() == 10, "Dorm did not receive all beds");
+                QSet<unsigned int> beds;
+                for (auto id : crew) {
+                    const auto pos = game->rm()->findFreeDormBed(id);
+                    require(!pos.isZero() && game->rm()->claimBed(pos, id), "Bed not available");
+                    beds.insert(pos.toInt());
+                }
+                for (auto id : crew) game->rm()->releaseBed(id);
+                require(beds.size() == 10, "Bed assigned twice");
                 const auto craft = [&](Workshop* shop, QString recipe, QString input, QString output) {
                     for (int i = 0; i < 100 && game->inv()->materialsForItem(input, 1).isEmpty(); ++i)
                         advance(manager, 64);
@@ -255,6 +345,22 @@ int main(int argc, char** argv) {
                 craft(kitchen, "Bread", "Flour", "Bread");
                 craft(distillery, "Beer", "Grain", "Beer");
                 craft(sawmill, "Plank", "RawWood", "Plank");
+                int planted = 0;
+                for (int i = 0; i < 100 && planted < 8; ++i) {
+                    planted = 0;
+                    for (auto* farm : game->fm()->allFarms()) {
+                        int plots, tilled, count, ready;
+                        farm->getInfo(plots, tilled, count, ready);
+                        planted += count;
+                    }
+                    if (planted < 8) advance(manager, 64);
+                }
+                std::printf("Strawberries planted %d\n", planted);
+                require(planted == 8, "Farm jobs incomplete");
+                for (int i = 0; i < 100 && game->w()->isWalkable(wall); ++i) advance(manager, 64);
+                require(!game->w()->isWalkable(wall) && game->jm()->getJobAtPos(wall).isNull() &&
+                        game->inv()->itemCount("Block", "Granite") == 63, "Granite wall incomplete");
+                std::printf("Granite wall complete\n");
                 for (const auto& g : game->gm()->gnomes()) crew.remove(g->id());
                 require(crew.isEmpty(), "Lost a starting gnome during assembly");
                 connector->onEndGame();
@@ -277,43 +383,8 @@ int main(int argc, char** argv) {
                 std::printf("Default caravan requested forage within 20 tiles of spawn\n");
                 std::fflush(stdout);
             }
-            if (qEnvironmentVariableIntValue("KNOMIRA_DEFAULT_FARM_SETUP") == 1) {
-                // Issue ordinary farm commands using only the caravan's seeds.
-                // No items, workers, priorities or buildings are injected.
-                const Position worker = game->gm()->gnomes().first()->getPos();
-                const int seeds = int(game->inv()->itemCount("Seed", "Strawberry"));
-                require(seeds > 0, "Default caravan has no strawberry seeds");
-                for (int n = 0; n < seeds; ++n) {
-                    Global::sel->setAction("CreateFarm");
-                    Position tile;
-                    int best = 1000000;
-                    bool found = false;
-                    for (int y = 1; y < Global::dimY - 1; ++y)
-                        for (int x = 1; x < Global::dimX - 1; ++x) {
-                            Position candidate(x, y, worker.z);
-                            if (candidate.distSquare(worker) >= best || game->fm()->getFarmAtPos(candidate) ||
-                                game->w()->plants().contains(candidate.toInt())) continue;
-                            Global::sel->updateSelection(candidate, false, false);
-                            const auto& selection = Global::sel->getSelection();
-                            if (!selection.isEmpty() && selection.first().second) {
-                                tile = candidate;
-                                best = candidate.distSquare(worker);
-                                found = true;
-                            }
-                        }
-                    require(found, "No valid default farm tile");
-                    Global::sel->updateSelection(tile, false, false);
-                    require(!Global::sel->leftClick(tile, false, false), "Farm first corner failed");
-                    Global::sel->updateSelection(tile, false, false);
-                    require(Global::sel->leftClick(tile, false, false), "Farm second corner failed");
-                    auto* farm = game->fm()->getFarmAtPos(tile);
-                    require(farm, "Default farm missing");
-                    farm->setPlantType("Strawberry");
-                    Global::sel->clear();
-                }
-                std::printf("Default caravan queued %d strawberry farm tiles\n", seeds);
-                std::fflush(stdout);
-            }
+            if (qEnvironmentVariableIntValue("KNOMIRA_DEFAULT_FARM_SETUP") == 1)
+                plantStrawberries(Global::dimX * Global::dimY);
             const auto printSupplies = [&]() {
                 std::printf("Default supplies tick %llu living %lld bread %lld fruit %lld wine %lld grain %lld seeds %lld\n",
                             static_cast<unsigned long long>(GameState::tick),

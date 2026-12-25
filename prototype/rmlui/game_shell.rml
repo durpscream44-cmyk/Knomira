@@ -152,7 +152,7 @@
     <div id="embark_panel" class="panel">
       <p class="eyebrow">NEW COLONY</p>
       <h2>Colony setup</h2>
-      <p>Includes parts for a kitchen, distillery and sawmill.</p>
+      <p>Beds, timber, blocks and kits for a kitchen, distillery and sawmill.</p>
       <button id="embark_name">Colony name</button>
       <button id="embark_seed">New world seed</button>
       <button id="embark_settlers">Starting settlers</button>
@@ -245,8 +245,11 @@
     <button id="toggle_stockpile_designation">Create stockpile</button>
     <button id="toggle_farm_designation">Create farm</button>
     <button id="toggle_room_designation">Create personal room</button>
+    <button id="toggle_dorm">Create shared dorm</button>
+    <button id="toggle_bed">Place pine bed</button>
     <button id="toggle_floor_designation">Build plank floor (pine)</button>
     <button id="toggle_wall_designation">Build plank wall (pine)</button>
+    <button id="toggle_granite_wall">Build granite wall</button>
     <button id="toggle_pasture_designation">Create pasture</button>
     <button id="toggle_sawmill">Build sawmill</button>
     <button id="queue_planks">Queue one plank at selected sawmill</button>
