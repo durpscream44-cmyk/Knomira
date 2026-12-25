@@ -1,4 +1,5 @@
 #pragma once
+#include "colony_work_orders.h"
 
 // Only existing player orders. No item creation, simulated need resets, profession
 // overrides or changes to clock speed. The deadline includes construction time.
@@ -8,44 +9,54 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     auto* inv = game->inv();
     const int day = Global::util->ticksPerDay;
     require(day == 14400 && Global::util->ticksPerMinute == 10, "Unexpected game clock");
-    const auto deadline = start + quint64(480) * day;
+    const bool stress = qEnvironmentVariableIntValue("KNOMIRA_WALL_STRESS") == 1;
+    const auto deadline = start + quint64(stress ? 5 : 480) * day;
     const int opening[] = {32,32,0,128,32,0,32,64,128,64};
     int n = 0;
     for (const auto& r : ShellResources)
         require(inv->itemCountWithInJob(r.item, r.material) == opening[n++], "Unexpected caravan inventory");
 
-    // Establish compact farms before hauling starts. Empty plots wait for
-    // seeds produced by the first plants.
+    // Finish the beds before creating a competing backlog of work.
+    for (int step=0; dorm->numBeds()<10 && step<100; ++step) advance(manager,64);
+    require(dorm->numBeds()==10,"Unfinished beds");
+    std::printf("Order %llu dorm complete at %d %d %d | prepare farms and defense\n",
+        quint64(GameState::tick),home.x,home.y,home.z);
     QList<Position> land;
-    for (int y = 2; y < Global::dimY-2; ++y)
-        for (int x = 2; x < Global::dimX-2; ++x) land.append(Position(x,y,home.z));
+    for (int y=22; y<=41; ++y)
+        for (int x=22; x<=41; ++x) land.append(Position(x,y,home.z));
     std::sort(land.begin(), land.end(), [&](Position a, Position b) {
         const auto da = a.distSquare(home), db = b.distSquare(home);
         return da == db ? a.toInt() < b.toInt() : da < db;
     });
     int plots = 0;
-    for (Position tile : land) {
-        if (game->rm()->getRoomAtPos(tile) || game->wsm()->workshopAt(tile) ||
-            game->w()->plants().contains(tile.toInt())) continue;
-        Global::sel->setAction("CreateFarm");
-        Global::sel->updateSelection(tile, false, false);
-        const auto& sel = Global::sel->getSelection();
-        if (sel.isEmpty() || !sel.first().second) continue;
-        require(!Global::sel->leftClick(tile,false,false), "Farm start");
-        Global::sel->updateSelection(tile,false,false);
-        require(Global::sel->leftClick(tile,false,false), "Farm end");
-        auto* farm = game->fm()->getFarmAtPos(tile);
-        require(farm, "Missing strawberry farm");
-        farm->setPlantType("Strawberry");
-        Global::sel->clear();
-        if (++plots == 144) break;
-    }
-    require(plots == 144, "Not enough farmland");
-    std::printf("Order %llu plant 144 strawberry plots from 32 starting seeds and subsequent harvests\n",quint64(GameState::tick));
-    // Use disjoint strips large enough for winter food and drink reserves.
-    const QRect zones[] = {{1,1,31,28},{1,29,15,20},{32,1,31,17},{32,18,31,10},
-                           {16,29,7,20},{23,29,6,20},{30,29,21,20},
-                           {1,49,16,14},{17,49,30,14},{47,49,16,14}};
+    const auto expand = [&](int available) {
+        const int target = qMin(144,plots+available);
+        const int prior = plots;
+        while (plots < target && !land.isEmpty()) {
+            Position tile = land.takeFirst();
+            if (game->rm()->getRoomAtPos(tile) || game->wsm()->workshopAt(tile) ||
+                game->w()->plants().contains(tile.toInt())) continue;
+            Global::sel->setAction("CreateFarm");
+            Global::sel->updateSelection(tile, false, false);
+            const auto& sel = Global::sel->getSelection();
+            if (sel.isEmpty() || !sel.first().second) continue;
+            require(!Global::sel->leftClick(tile,false,false), "Farm start");
+            Global::sel->updateSelection(tile,false,false);
+            require(Global::sel->leftClick(tile,false,false), "Farm end");
+            auto* farm = game->fm()->getFarmAtPos(tile);
+            require(farm, "Missing strawberry farm");
+            farm->setPlantType("Strawberry");
+            Global::sel->clear();
+            ++plots;
+        }
+        if (plots>prior) std::printf("Order %llu plant %d strawberry plots total %d | free seeds %d\n",
+                                    quint64(GameState::tick),plots-prior,plots,available);
+    };
+    expand(32);
+    // Keep the farms in the central square. Reserve the outer band for walls.
+    const QRect zones[] = {{13,13,38,9},{22,42,8,9},{13,22,9,29},{42,22,9,16},
+                           {42,38,9,4},{42,42,3,9},{30,42,12,9},
+                           {45,42,2,9},{47,42,2,9},{49,42,2,9}};
     QList<unsigned int> piles;
     for (const auto& r : ShellResources) {
         const auto zone = zones[piles.size()];
@@ -74,6 +85,95 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         std::printf("Pile %u %s %s fields %d\n",pile->id(),r.item,r.material,pile->countFields());
     }
     std::fflush(stdout);
+    struct Hauls {
+        int sent = 0, completed = 0, canceled = 0, assignedItems = 0, storedItems = 0;
+        quint64 completedTicks = 0;
+    };
+    struct Trip { unsigned int pile; quint64 tick; QList<unsigned int> items; };
+    QMap<unsigned int, Hauls> counts;
+    QMap<unsigned int, Trip> trips;
+    int unmatched = 0;
+    QObject observer;
+    QObject::connect(game->spm(), &StockpileManager::signalHaulDispatched, &observer,
+        [&](unsigned int id) {
+            auto job = game->spm()->getJob(id);
+            if (!job || !piles.contains(job->stockpile()) || trips.contains(id)) { ++unmatched; return; }
+            auto& trip = trips[id];
+            trip.pile = job->stockpile();
+            trip.tick = GameState::tick;
+            for (auto item : job->itemsToHaul()) trip.items.append(item);
+            ++counts[trip.pile].sent;
+            counts[trip.pile].assignedItems += int(trip.items.size());
+        },Qt::DirectConnection);
+    QObject::connect(game->spm(), &StockpileManager::signalHaulEnded, &observer,
+        [&](unsigned int id, bool completed) {
+            if (!trips.contains(id)) { ++unmatched; return; }
+            auto trip = trips.take(id);
+            auto& stats = counts[trip.pile];
+            if (!completed) { ++stats.canceled; return; }
+            ++stats.completed;
+            stats.completedTicks += GameState::tick - trip.tick;
+            for (auto item : trip.items)
+                if (inv->itemExists(item) && inv->isInStockpile(item) == trip.pile) ++stats.storedItems;
+        },Qt::DirectConnection);
+    const auto reportHauls = [&]() {
+        for (auto id : piles) {
+            const auto& h = counts[id];
+            std::printf("Haul %llu %u sent %d completed %d canceled %d active %d assignedItems %d storedItems %d completedTicks %llu\n",
+                quint64(GameState::tick),id,h.sent,h.completed,h.canceled,h.sent-h.completed-h.canceled,
+                h.assignedItems,h.storedItems,h.completedTicks);
+        }
+    };
+    // Select a continuous buildable perimeter using only the carried materials.
+    // Prefer a tight rectangle with few gaps from obstructed terrain.
+    QSet<unsigned int> buildable;
+    Global::sel->setAction("BuildWall");
+    Global::sel->setItemID("PlankWall");
+    Global::sel->setMaterials({"Pine"});
+    for (int y=7;y<=56;++y) for(int x=7;x<=56;++x) {
+        if (x>12 && x<51 && y>12 && y<51) continue;
+        Position pos(x,y,home.z);
+        Global::sel->updateSelection(pos,false,false);
+        const auto& sel=Global::sel->getSelection();
+        if (!sel.isEmpty() && sel.first().second) buildable.insert(pos.toInt());
+    }
+    Global::sel->clear();
+    QList<Position> wall;
+    int best=1000000;
+    for(int x=7;x<=12;++x) for(int y=7;y<=12;++y)
+    for(int right=51;right<=56;++right) for(int bottom=51;bottom<=56;++bottom) {
+        QList<Position> tiles;
+        int gaps=0;
+        const auto add = [&](Position pos) {
+            if (buildable.contains(pos.toInt())) tiles.append(pos);
+            else if (game->w()->isWalkableGnome(pos)) ++gaps;
+        };
+        for(int i=x;i<=right;++i) { add(Position(i,y,home.z)); add(Position(i,bottom,home.z)); }
+        for(int i=y+1;i<bottom;++i) { add(Position(x,i,home.z)); add(Position(right,i,home.z)); }
+        const int score=gaps*1000+int(tiles.size());
+        if (tiles.size()<=192 && score<best) { wall=tiles; best=score; }
+    }
+    bool fortified=false;
+    quint64 historyCursor = 0;
+    const auto recordEvents = [&]() {
+        for (const auto& e : Global::logger().since(historyCursor))
+            std::printf("Event %llu %u %d %s | %s\n",e.tick,e.source,int(e.type),
+                        qPrintable(e.dateTime),qPrintable(e.message));
+    };
+    ColonyWorkOrders orders;
+    orders.update(game);
+    require(kitchen->jobList().isEmpty() && distillery->jobList().isEmpty(),"Unexpected opening orders");
+    orders.toggle();
+    orders.update(game);
+    require(kitchen->jobList().size()==1 && kitchen->jobList().first().craftID=="FlourKitchen",
+            "Missing first automatic milling order");
+    const auto firstOrder = kitchen->jobList().first().id;
+    orders.toggle();
+    orders.update(game);
+    orders.toggle();
+    orders.update(game);
+    require(kitchen->jobList().size()==1 && kitchen->jobList().first().id==firstOrder,
+            "Automatic orders replaced or duplicated existing work");
     bool harvesting = true;
     QSet<unsigned int> lost;
     QMap<unsigned int,QPair<int,int>> previous;
@@ -81,6 +181,38 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     int lastFruit = -1, lastWine = -1;
     while (GameState::tick < deadline) {
         const auto now = quint64(GameState::tick);
+        recordEvents();
+        if (plots<144) {
+            int planted = 0;
+            for (auto* farm : game->fm()->allFarms()) {
+                int total,tilled,count,ripe;
+                farm->getInfo(total,tilled,count,ripe);
+                planted += count;
+            }
+            if (planted==plots) expand(inv->itemCount("Seed","Strawberry"));
+        }
+        if (!fortified && now >= start + (stress ? 1 : 16)*day) {
+            int ordered=0;
+            for (auto pos : wall) {
+                // Keep a lane open on each side so builders can return home.
+                if (pos.x == 32 || pos.y == 32) continue;
+                const bool wood=ordered<128;
+                Global::sel->setAction("BuildWall");
+                Global::sel->setItemID(wood ? "PlankWall":"BlockWall");
+                Global::sel->setMaterials({wood ? "Pine":"Granite"});
+                Global::sel->updateSelection(pos,false,false);
+                const auto& sel=Global::sel->getSelection();
+                if(sel.isEmpty() || !sel.first().second) continue;
+                require(!Global::sel->leftClick(pos,false,false),"Wall first corner");
+                Global::sel->updateSelection(pos,false,false);
+                require(Global::sel->leftClick(pos,false,false),"Wall last corner");
+                Global::sel->clear();
+                ++ordered;
+            }
+            std::printf("Order %llu wall jobs %d planned %d terrain gaps %d | guard the dorm and farms\n",
+                        now,ordered,int(wall.size()),best/1000);
+            fortified=true;
+        }
         QSet<unsigned int> missing = crew;
         int hungry = 200, thirsty = 200;
         for (const auto& g : game->gm()->gnomes()) {
@@ -98,24 +230,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         if (game->gm()->gnomes().isEmpty()) break;
         const int fruit = inv->itemCount("Fruit","Strawberry");
         const int wine = inv->itemCount("Wine","Apple")+inv->itemCount("Wine","Strawberry");
-        const int bread = inv->itemCount("Bread","Wheat");
-        const int grain = inv->itemCount("Grain","Wheat");
-        const int flour = inv->itemCount("Flour","Wheat");
-        const auto order = [&](Workshop* shop, QString recipe, bool begin, bool stop, const char* reason) {
-            bool active = false;
-            for (const auto& job : shop->jobList()) if (job.craftID == recipe) active = true;
-            if (active && stop) {
-                if (!WorkshopOrder::stopRepeat(shop,recipe)) return;
-            } else if (!active && begin && !stop) {
-                if (WorkshopOrder::queue(shop,inv,recipe,{},true) != WorkshopOrder::Result::Queued) return;
-            } else return;
-            std::printf("Order %llu %s %s fruit %d wine %d bread %d grain %d flour %d | %s\n",
-                now,active ? "stop":"repeat",qPrintable(recipe),fruit,wine,bread,grain,flour,reason);
-        };
-        order(kitchen,"FlourKitchen",grain > 0 && flour < 3,flour >= 8 || (!grain && flour > 0),"mill grain in small batches");
-        order(kitchen,"Bread",flour > 0,false,"convert available flour to food");
-        order(distillery,"FruitWine",(wine < 225 && fruit >= 95) || (wine < 40 && fruit > 12),
-              wine >= 260 || (fruit <= 56 && wine >= 40) || fruit <= 5,"preserve food while building a winter drink reserve");
+        orders.update(game);
         if ((harvesting && fruit > 530) || (!harvesting && fruit < 430)) {
             harvesting = !harvesting;
             for (auto* f : game->fm()->allFarms()) f->setHarvest(harvesting);
@@ -129,6 +244,11 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 f->getInfo(size,tilled,crop,ready);
                 planted += crop; ripe += ready;
             }
+            if (fortified) {
+                int open=0;
+                for (auto pos : wall) if (game->w()->isWalkableGnome(pos)) ++open;
+                std::printf("Perimeter %llu planned %d stillWalkableIncludingEntrances %d\n",now,int(wall.size()),open);
+            }
             std::printf("Day %llu tick %llu year %d %s living %d original %d beds %d planted %d ripe %d hunger %d thirst %d\n",
                 (now-start)/day,now,int(GameState::year),qPrintable(GameState::seasonString),
                 int(game->gm()->gnomes().size()),int(crew.size()-lost.size()),dorm->numBeds(),planted,ripe,hungry,thirsty);
@@ -140,10 +260,22 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     inv->itemCount(r.item,r.material),pile->count(r.item,r.material),pile->countFields(),int(pile->stillHasJobs()));
             }
             std::fflush(stdout);
+            reportHauls();
             report = start + ((now-start)/day + 1)*day;
         }
         lastFruit = fruit; lastWine = wine;
-        advance(manager,int(qMin<quint64>(600,deadline-now)));
+        advance(manager,int(qMin<quint64>(120,deadline-now)));
+    }
+    recordEvents();
+    reportHauls();
+    std::printf("UnmatchedHauls %d\n",unmatched);
+    require(!unmatched,"Unmatched stockpile dispatch or return");
+    if (stress) {
+        int built = 0;
+        for (auto pos : wall) if (!game->w()->isWalkableGnome(pos)) ++built;
+        std::printf("Wall stress only: built %d of %d, beds %d, living %d\n", built,int(wall.size()),dorm->numBeds(),int(game->gm()->gnomes().size()));
+        return GameState::tick == deadline && built >= 100 && dorm->numBeds()==10 && lost.isEmpty()
+            && inv->itemCountWithInJob("Bread","Wheat") > 0;
     }
     QSet<unsigned int> endMissing = crew;
     for (const auto& g : game->gm()->gnomes()) endMissing.remove(g->id());

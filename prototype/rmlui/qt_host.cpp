@@ -58,7 +58,7 @@
 #include "pasture_choices.h"
 #include "auto_snapshot_schedule.h"
 #include "world_probe_actions.h"
-#include "workshop_orders.h"
+#include "colony_work_orders.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -243,9 +243,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 50> WorldButtonIds{
+constexpr std::array<const char*, 55> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
-    "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "auto_orders", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -345,6 +345,10 @@ public:
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void ReleaseWorldRenderer() {
+        orders_ = {};
+        historyPage_ = 0;
+        historyMode_ = 0;
+        historyRefresh_ = 0;
         autoSnapshots_.disable();
         designationActive_ = false;
         selectedFarmTile_ = 0;
@@ -432,8 +436,45 @@ public:
         requestUpdate();
     }
 
+    void ColonyHistory(const std::string& action = {}) {
+        if (!worldViewActive_ || !document_ || worldIoPending_) return;
+        if (action == "auto_orders") orders_.toggle();
+        if (action == "history_colony" || action == "history_battle") {
+            const int mode = action == "history_colony" ? 1 : 2;
+            historyMode_ = historyMode_ == mode ? 0 : mode;
+            historyPage_ = 0;
+        }
+        if (action == "history_newer") --historyPage_;
+        if (action == "history_older") ++historyPage_;
+        if (action.empty() && GameState::tick < historyRefresh_) return;
+        historyRefresh_ = GameState::tick + 60;
+        const auto label = [&](const char* id, const std::string& value) {
+            if (auto* e = document_->GetElementById(id))
+                if (e->GetInnerRML() != value) e->SetInnerRML(value);
+        };
+        label("auto_orders", orders_.enabled ? "Auto food and drink ON" : "Auto food and drink OFF");
+        label("history_colony", historyMode_ == 1 ? "Close history" : "History");
+        label("history_battle", historyMode_ == 2 ? "Close battles" : "Battles");
+        if (auto* panel = document_->GetElementById("history_panel"))
+            panel->SetProperty("display", historyMode_ ? "block" : "none");
+        if (!historyMode_) return;
+        const auto entries = Global::logger().history(historyMode_ == 2);
+        const int pages = std::max(1,(int(entries.size())+3)/4);
+        historyPage_ = std::clamp(historyPage_,0,pages-1);
+        std::string text = entries.empty() ? "No events this session." :
+            "Session " + std::to_string(historyPage_+1) + "/" + std::to_string(pages);
+        for (int i=4*historyPage_; i<std::min(int(entries.size()),4*historyPage_+4); ++i) {
+            const auto& entry = entries[i];
+            text += "<br/>" + EscapeRmlText(entry.dateTime + "  " + entry.message);
+        }
+        label("history_entries",text);
+    }
+
     void RefreshSimulationStatus() {
         if (!document_ || !engineProbe_ || !engineProbe_->hasGame()) return;
+        if (worldViewActive_ && !worldIoPending_ && !engineProbe_->paused() && Global::eventConnector)
+            orders_.update(Global::eventConnector->game());
+        ColonyHistory();
         RefreshSquadStatus();
         if (selectedFarmTile_ || recipeShop_) WorkshopMenu();
         if (auto* status = document_->GetElementById("simulation_status")) {
@@ -930,8 +971,11 @@ public:
     void NavigateWorldHud(int direction) {
         if (!document_ || !direction) return;
         const int count = int(WorldButtonIds.size());
-        worldHudIndex_ = worldHudIndex_ < 0 ? (direction > 0 ? 0 : count - 1)
-            : (worldHudIndex_ + direction + count) % count;
+        do {
+            worldHudIndex_ = worldHudIndex_ < 0 ? (direction > 0 ? 0 : count - 1)
+                : (worldHudIndex_ + direction + count) % count;
+        } while (!historyMode_ && (std::string(WorldButtonIds[size_t(worldHudIndex_)]) == "history_newer"
+                                || std::string(WorldButtonIds[size_t(worldHudIndex_)]) == "history_older"));
         if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
             button->Focus(true);
         pendingWorldScroll_ = true;
@@ -2728,7 +2772,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "auto_orders", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -2896,6 +2940,9 @@ private:
     QPointF worldPressPosition_;
     QPointF lastWorldPanPosition_;
     std::string worldCameraStatus_;
+    ColonyWorkOrders orders_;
+    int historyMode_ = 0, historyPage_ = 0;
+    quint64 historyRefresh_ = 0;
     std::string simulationStatus_;
 #endif
     std::unique_ptr<QOpenGLContext> glContext_;
@@ -2941,6 +2988,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
                                   Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    } else if (id == "auto_orders" || id.rfind("history_",0) == 0) {
+        window_->ColonyHistory(id);
     } else if (id == "world_pause" || id == "world_resume") {
         window_->SetSimulationPaused(id == "world_pause");
     } else if (id == "world_normal" || id == "world_fast") {

@@ -248,6 +248,16 @@
       <button class="sim_control" id="world_normal">Normal speed</button>
       <button class="sim_control" id="world_fast">Fast speed</button>
     </div>
+    <button id="auto_orders">Auto food and drink OFF</button>
+    <div>
+      <button class="recipe_control" id="history_colony">History</button>
+      <button class="recipe_control" id="history_battle">Battles</button>
+    </div>
+    <div id="history_panel" style="display: none;">
+      <p id="history_entries">No events this session.</p>
+      <button class="recipe_control" id="history_newer">Newer</button>
+      <button class="recipe_control" id="history_older">Older</button>
+    </div>
     <button id="toggle_mine_preview">Preview mining</button>
     <button id="toggle_mine_designation">Designate mining</button>
     <button id="toggle_tree_designation">Designate tree felling</button>

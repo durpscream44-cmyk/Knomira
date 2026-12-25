@@ -19,7 +19,8 @@ def export(folder, name, rows):
 def summarize(path):
     folder = path.with_suffix("")
     folder.mkdir(exist_ok=True)
-    days, stock, events = [], [], []
+    hauls, labels = [], {}
+    days, stock, events, history = [], [], [], []
     summary = dict(status="incomplete", log=path.name, losses=[], errors=[])
     for line in path.read_text(encoding="utf8", errors="replace").splitlines():
         parts = line.split()
@@ -38,6 +39,20 @@ def summarize(path):
                                kind=parts[0], decision=" ".join(parts[2:])))
             if parts[0] == "Loss":
                 summary["losses"].append(line)
+        elif parts[0] == "Pile" and len(parts) == 6:
+            labels[parts[1]] = dict(item=parts[2],material=parts[3])
+        elif line.startswith("Wall stress only:"):
+            summary["wall_stress"] = line
+        elif parts[0] == "Haul" and len(parts) == 17:
+            hauls.append(dict(tick=int(parts[1]), pile=parts[2], **labels.get(parts[2], {}),
+                              **dict(zip(parts[3::2], map(int,parts[4::2])))))
+        elif parts[0] == "UnmatchedHauls":
+            summary["unmatched_hauls"] = int(parts[1])
+        elif parts[0] == "Event" and " | " in line:
+            stamp, message = line.split(" | ", 1)
+            history.append(dict(tick=int(parts[1]), source=int(parts[2]), category={
+                "3":"battle", "4":"raid", "5":"death", "6":"colony"
+            }.get(parts[3], parts[3]), date=stamp.split(maxsplit=4)[4], message=message))
         elif parts[0] == "Finish":
             summary.update(dict(zip(parts[1::2], map(int, parts[2::2]))))
         elif parts[0] == "Exit":
@@ -73,6 +88,25 @@ def summarize(path):
                     and summary.get("ticks")==6912000 and summary.get("years")==10)
         summary["status"] = ("passed" if complete and summary.get("originals")==10 and not summary["losses"]
                              and summary["exit"]==0 else "failed")
+    if "wall_stress" in summary and "exit" in summary:
+        summary["status"] = "stress_passed" if summary["exit"] == 0 else "stress_failed"
+    if hauls:
+        latest = {row["pile"]: row for row in hauls}
+        summary["haul_totals"] = {key: sum(row[key] for row in latest.values())
+                                  for key in ("sent","completed","canceled","active","assignedItems","storedItems")}
+    if summary.get("exit", 0) < 0:
+        summary["status"] = "crashed"
+    export(folder,"hauls.csv",hauls)
+    last_combat, deaths = {}, []
+    for event in history:
+        if event["category"] == "battle":
+            last_combat[event["source"]] = event
+        elif event["category"] == "death":
+            previous = last_combat.get(event["source"])
+            deaths.append(dict(**event, prior_combat=previous["message"] if previous else "",
+                               ticks_since_combat=event["tick"]-previous["tick"] if previous else None))
+    export(folder,"deaths.csv",deaths)
+    export(folder,"events.csv",history)
     export(folder,"daily.csv",days)
     export(folder,"stockpiles.csv",stock)
     export(folder,"decisions.csv",events)

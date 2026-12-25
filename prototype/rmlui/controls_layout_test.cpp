@@ -175,6 +175,8 @@ int main(int argc, char** argv) {
                     status = 11;
                 } else {
                     hud->SetProperty("display", "block");
+                    element("history_panel")->SetProperty("display", "block");
+                    element("history_entries")->SetInnerRML("Y1 Spring 4 12:00 A raid arrived.<br/>A worker fell.");
                     element("recipe_title")->SetInnerRML("Kitchen 13/27 | Shepherds Pie");
                     element("recipe_inputs")->SetInnerRML("Makes 1 Shepherds Pie<br/>&gt; Vegetable (Carrot) 2/1"
                         "<br/>Vegetable (Carrot) 1/1<br/>Vegetable (Potato) 1/1<br/>Meat (Chicken) 1/1");
@@ -182,7 +184,7 @@ int main(int argc, char** argv) {
                     for (auto size : {Rml::Vector2i(1280, 800), Rml::Vector2i(1024, 600)}) {
                         context->SetDimensions(size);
                         context->Update();
-                        for (auto id : {"recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                        for (auto id : {"auto_orders", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
                                         "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }
