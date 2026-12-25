@@ -68,6 +68,7 @@ Job::Job( QVariantMap in )
 		ri.materialSID         = rim.value( "MaterialSID" ).toString();
 		ri.materialRestriction = rim.value( "MaterialRestriction" ).toStringList();
 		ri.requireSame         = rim.value( "RequireSame" ).toBool();
+		ri.minQuality          = rim.value( "MinQuality" ).toUInt(); // absent in older saves: any
 		m_requiredItems.append( ri );
 	}
 
@@ -141,6 +142,7 @@ QVariant Job::serialize() const
 		rim.insert( "MaterialSID", ri.materialSID );
 		rim.insert( "MaterialRestriction", ri.materialRestriction );
 		rim.insert( "RequireSame", ri.requireSame );
+		rim.insert( "MinQuality", ri.minQuality );
 		ril.append( rim );
 	}
 	out.insert( "RequiredItems", ril );
@@ -534,7 +536,7 @@ QList<RequiredItem> Job::requiredItems() const
  *  @param material Material SID (or empty for any).
  *  @param materialRestriction List of allowed material types.
  *  @param requireSame Whether all items must share the same material. */
-void Job::addRequiredItem( int count, QString item, QString material, QStringList materialRestriction, bool requireSame )
+void Job::addRequiredItem( int count, QString item, QString material, QStringList materialRestriction, bool requireSame, unsigned char minQuality )
 {
 	RequiredItem ri;
 
@@ -543,6 +545,7 @@ void Job::addRequiredItem( int count, QString item, QString material, QStringLis
 	ri.materialSID         = material;
 	ri.materialRestriction = materialRestriction;
 	ri.requireSame         = requireSame;
+	ri.minQuality          = minQuality;
 
 	m_requiredItems.append( ri );
 }

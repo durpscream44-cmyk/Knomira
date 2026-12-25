@@ -47,6 +47,7 @@ struct InputItem
 	int amount = 0;
 	bool requireSame = false;
 	int avail = 0;
+	unsigned char minQuality = 0; // 0 accepts any quality
 };
 
 /** @brief Defines a single entry in a workshop's crafting queue, including recipe, mode, and required materials. */
@@ -150,7 +151,7 @@ public:
 		return m_properties.type;
 	}
 
-	void addJob( QString craftID, int mode, int number, QStringList mats );
+	void addJob( QString craftID, int mode, int number, QStringList mats, unsigned char minQuality = 0 );
 
 	void checkAutoGenerate( CraftJob cj );
 

@@ -1306,6 +1306,30 @@ bool CanWork::craft()
 		qIndex = qMin( qSize - 1, qIndex + 1 );
 	}
 
+	// Fine crafted ingredients lift the result; ordinary ones never lower it.
+	// Excellent or better on average adds one step, all Legendary adds two.
+	// Steps past the top quality raise the item's value instead.
+	int qualitySum = 0, qualityParts = 0;
+	for ( auto itemID : claimedItems() )
+	{
+		if ( Global::craftable.contains( g->inv()->itemSID( itemID ) ) )
+		{
+			qualitySum += g->inv()->quality( itemID );
+			++qualityParts;
+		}
+	}
+	const int partQuality = qualityParts ? qualitySum / qualityParts : 0;
+	const int topQuality  = qSize - 1;
+	const int raised      = qIndex + ( partQuality >= topQuality ? 2 : partQuality >= 4 ? 1 : 0 );
+	const int extraSteps  = qMax( 0, raised - qMax( qIndex, topQuality ) );
+	qIndex                = qMax( qIndex, qMin( topQuality, raised ) );
+	const auto addValue   = [&]( unsigned int itemID ) {
+		if ( extraSteps )
+		{
+			g->inv()->raiseBaseValue( itemID, 25 * extraSteps );
+		}
+	};
+
 	QString resultMaterial = m_job->material();
 
 	for ( int i = 0; i < m_job->amount(); ++i )
@@ -1334,6 +1358,7 @@ bool CanWork::craft()
 				unsigned int itemID = g->inv()->createItem( m_job->posItemOutput(), m_job->item(), resultMaterial );
 				g->inv()->setMadeBy( itemID, id() );
 				g->inv()->setQuality( itemID, qIndex );
+				addValue( itemID );
 			}
 		}
 		else if ( m_job->conversionMaterial().isEmpty() )
@@ -1346,6 +1371,7 @@ bool CanWork::craft()
 			unsigned int itemID = g->inv()->createItem( m_job->posItemOutput(), m_job->item(), claimedItems() );
 			g->inv()->setMadeBy( itemID, id() );
 			g->inv()->setQuality( itemID, qIndex );
+			addValue( itemID );
 			if ( m_job->item() == "Automaton" )
 			{
 				Automaton* a = new Automaton( m_job->posItemOutput(), itemID, g );
@@ -1414,12 +1440,14 @@ bool CanWork::craft()
 				unsigned int itemID = g->inv()->createItem( m_job->posItemOutput(), m_job->item(), sourceMaterial + "Leather" );
 				g->inv()->setMadeBy( itemID, id() );
 				g->inv()->setQuality( itemID, qIndex );
+				addValue( itemID );
 			}
 			else
 			{
 				unsigned int itemID = g->inv()->createItem( m_job->posItemOutput(), m_job->item(), m_job->conversionMaterial() );
 				g->inv()->setMadeBy( itemID, id() );
 				g->inv()->setQuality( itemID, qIndex );
+				addValue( itemID );
 			}
 		}
 	}

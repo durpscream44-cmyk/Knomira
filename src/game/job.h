@@ -53,6 +53,7 @@ struct RequiredItem
 	QString materialSID;
 	QStringList materialRestriction;
 	bool requireSame = false;
+	unsigned char minQuality = 0; // 0 accepts any quality
 
 	// only reset when 'requiredItemsExist()' is called
 	// only used for GUI info display
@@ -216,7 +217,7 @@ public:
 	bool componentMissing() const;
 
 	QList<RequiredItem> requiredItems() const;
-	void addRequiredItem( int count, QString item, QString material, QStringList materialRestriction, bool requireSame = false );
+	void addRequiredItem( int count, QString item, QString material, QStringList materialRestriction, bool requireSame = false, unsigned char minQuality = 0 );
 
 	int distanceSquare( Position& pos, int zWeight = 1 ) const;
 

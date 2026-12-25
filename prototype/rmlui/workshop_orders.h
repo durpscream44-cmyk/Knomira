@@ -28,7 +28,7 @@ struct WorkshopOrder {
     }
 
     static WorkshopOrder resolve(Workshop* shop, Inventory* inv, const QString& id,
-                                 const QMap<int, QString>& pins = {}) {
+                                 const QMap<int, QString>& pins = {}, int minQuality = 0) {
         WorkshopOrder order;
         if (!shop || !inv || !shop->crafts().contains(id)) return order;
         const auto row = DB::selectRow("Crafts", id);
@@ -42,7 +42,9 @@ struct WorkshopOrder {
             const QString item = part.value("ItemID").toString();
             const auto allowed = part.value("AllowedMaterial").toString().split('|', Qt::SkipEmptyParts);
             const auto types = part.value("AllowedMaterialType").toString().split('|', Qt::SkipEmptyParts);
-            if (!stock.contains(item)) stock.insert(item, inv->materialCountsForItem(item));
+            if (!stock.contains(item)) stock.insert(item, inv->materialCountsForItem(item, false,
+                // Raw resources carry no quality, so a limit applies to crafted parts only.
+                Global::craftable.contains(item) ? minQuality : 0));
             Ingredient input{item, part.value("Amount").toInt(), {}, {},
                              allowed.isEmpty() ? types.join(" or ") : allowed.join(" or ")};
             for (const auto& mat : Global::util->possibleMaterialsForItem(item)) {
@@ -77,6 +79,15 @@ struct WorkshopOrder {
         return order;
     }
 
+    // 0 is Any. The DB ranks tiers from Bad (0) to Legendary.
+    static QString qualityName(int rank) {
+        if (rank > 0)
+            for (const auto& row : DB::selectRows("Quality"))
+                if (row.value("Rank").toInt() == rank)
+                    return row.value("ID").toString() + (rank + 1 < DB::numRows("Quality") ? " or better" : "");
+        return "Any";
+    }
+
     bool ready() const {
         if (output.isEmpty() || yieldCount < 1 || ingredients.isEmpty()) return false;
         for (const auto& input : ingredients)
@@ -86,15 +97,15 @@ struct WorkshopOrder {
 
     enum class Result { Queued, Missing, Repeating };
     static Result queue(Workshop* shop, Inventory* inv, const QString& id,
-                        const QMap<int, QString>& pins, bool repeat) {
-        const auto order = resolve(shop, inv, id, pins);
+                        const QMap<int, QString>& pins, bool repeat, int minQuality = 0) {
+        const auto order = resolve(shop, inv, id, pins, minQuality);
         if (!order.ready()) return Result::Missing;
         if (repeat)
             for (const auto& job : shop->jobList())
                 if (job.craftID == id && job.mode == CraftMode::Repeat) return Result::Repeating;
         QStringList materials;
         for (const auto& input : order.ingredients) materials.append(input.material);
-        shop->addJob(id, int(repeat ? CraftMode::Repeat : CraftMode::CraftNumber), 1, materials);
+        shop->addJob(id, int(repeat ? CraftMode::Repeat : CraftMode::CraftNumber), 1, materials, minQuality);
         return Result::Queued;
     }
 

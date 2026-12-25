@@ -985,6 +985,32 @@ BT_RESULT Gnome::actionClaimItems( bool halt )
 
 			int count        = component.count;
 			int countClaimed = 0;
+			if ( component.minQuality > 0 )
+			{
+				QStringList materials { materialSID };
+				if ( requireSame && materialSID == "any" )
+				{
+					materials = g->inv()->materialsForItem( itemSID, count );
+				}
+				QList<unsigned int> items;
+				for ( const auto& mat : materials )
+				{
+					items = g->inv()->getClosestItems( m_job->pos(), true, itemSID, mat, count, component.minQuality );
+					if ( items.size() >= count )
+					{
+						break;
+					}
+				}
+				if ( items.size() < count )
+				{
+					return BT_RESULT::FAILURE;
+				}
+				for ( int i = 0; i < count; ++i )
+				{
+					addClaimedItem( items[i], m_job->id() );
+				}
+				continue;
+			}
 			// check if item exists in linked stockpile
 			if ( claimFromLinkedStockpile( itemSID, materialSID, count, requireSame, restriction ) )
 			{

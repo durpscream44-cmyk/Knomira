@@ -82,7 +82,7 @@ public:
 	/**
 	* get closest items with connected region check
 	*/
-	QList<unsigned int> getClosestItems( const Position& pos, bool allowInStockpile, QString itemSID, QString materialSID, int count );
+	QList<unsigned int> getClosestItems( const Position& pos, bool allowInStockpile, QString itemSID, QString materialSID, int count, unsigned char minQuality = 0 );
 	bool checkReachableItems( Position pos, bool allowInStockpile, int count, QString itemSID, QString materialSID = "any" );
 	QList<unsigned int> getClosestItemsForStockpile( unsigned int stockpileID, Position& pos, bool allowInStockpile, QSet<QPair<QString, QString>> filter );
 
@@ -106,7 +106,7 @@ public:
 
 	bool isInGroup( QString category, QString group, unsigned int itemUID );
 
-	QMap<QString, int> materialCountsForItem( QString itemID, bool allowInJob = false );
+	QMap<QString, int> materialCountsForItem( QString itemID, bool allowInJob = false, unsigned char minQuality = 0 );
 	unsigned int itemCount( QString itemID, QString materialID );
 	unsigned int itemCountWithInJob( QString itemID, QString materialID );
 	unsigned int itemCountInStockpile( QString itemID, QString materialID );
@@ -153,6 +153,7 @@ public:
 	void setItemPos( unsigned int item, const Position& pos );
 
 	unsigned int value( unsigned int item );
+	void raiseBaseValue( unsigned int id, int percent );
 	void setValue( unsigned int item, unsigned int value );
 	unsigned int madeBy( unsigned int item );
 	void setMadeBy( unsigned int item, unsigned int creatureID );

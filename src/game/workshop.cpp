@@ -145,6 +145,7 @@ CraftJob::CraftJob( QVariantMap& in )
 	{
 		auto vrm = vri.toMap();
 		InputItem ii { vrm.value( "ItemID" ).toString(), vrm.value( "MaterialID" ).toString(), vrm.value( "Amount" ).toInt(), vrm.value( "RequireSame" ).toBool() };
+		ii.minQuality = vrm.value( "MinQuality" ).toUInt(); // absent in older saves: any
 		requiredItems.append( ii );
 	}
 
@@ -194,6 +195,7 @@ void CraftJob::serialize( QVariantMap& out )
 		vmi.insert( "MaterialID", ri.materialSID );
 		vmi.insert( "Amount", ri.amount );
 		vmi.insert( "RequireSame", ri.requireSame );
+		vmi.insert( "MinQuality", ri.minQuality );
 		vReqItems.append( vmi );
 	}
 	out.insert( "RequiredItems", vReqItems );
@@ -514,8 +516,9 @@ bool Workshop::isOnTile( const Position& pos )
  * @param mode Crafting mode (CraftNumber, CraftTo, or Repeat).
  * @param number Number of items to craft or target count.
  * @param mats List of material SIDs, one per component in the recipe.
+ * @param minQuality Lowest accepted quality for crafted ingredients. Raw resources have none and always pass.
  */
-void Workshop::addJob( QString craftID, int mode, int number, QStringList mats )
+void Workshop::addJob( QString craftID, int mode, int number, QStringList mats, unsigned char minQuality )
 {
 	CraftJob cj;
 	cj.id              = GameState::createID();
@@ -546,6 +549,7 @@ void Workshop::addJob( QString craftID, int mode, int number, QStringList mats )
 		ii.amount      = compRow.value( "Amount" ).toInt();
 		ii.materialSID = mats[i];
 		ii.requireSame = compRow.value( "RequireSame" ).toBool();
+		ii.minQuality  = Global::craftable.contains( ii.itemSID ) ? minQuality : 0;
 		cj.requiredItems.append( ii );
 	}
 	m_jobList.append( cj );
@@ -563,6 +567,10 @@ void Workshop::checkAutoGenerate( CraftJob cj )
 	//int numToBuild = jm.value( "CraftNumberValue" ).toInt();
 	for ( auto ri : reqItems )
 	{
+		if ( ri.minQuality > 0 )
+		{
+			continue;
+		}
 		int avail = g->inv()->itemCount( ri.itemSID, ri.materialSID );
 		if ( avail >= ri.amount )
 		{
@@ -912,7 +920,7 @@ bool Workshop::createJobFromCraftJob( CraftJob& cj )
 		job->setCraftJobID( cj.id );
 		for ( auto ri : cj.requiredItems )
 		{
-			job->addRequiredItem( ri.amount, ri.itemSID, ri.materialSID, {}, ri.requireSame );
+			job->addRequiredItem( ri.amount, ri.itemSID, ri.materialSID, {}, ri.requireSame, ri.minQuality );
 		}
 		m_job = job;
 		return true;
@@ -1143,7 +1151,7 @@ bool Workshop::checkItemsAvailable( CraftJob& cj )
 			QList<QString> materials = g->inv()->materialsForItem( itemID, count );
 			for ( auto mat : materials )
 			{
-				items = g->inv()->getClosestItems( m_properties.posIn, true, itemID, mat, count );
+				items = g->inv()->getClosestItems( m_properties.posIn, true, itemID, mat, count, ri.minQuality );
 				if ( items.size() < count )
 				{
 					continue;
@@ -1154,14 +1162,15 @@ bool Workshop::checkItemsAvailable( CraftJob& cj )
 		}
 		else
 		{
-			items = g->inv()->getClosestItems( m_properties.posIn, true, itemID, materialID, count );
+			items = g->inv()->getClosestItems( m_properties.posIn, true, itemID, materialID, count, ri.minQuality );
 			ri.avail = items.size();
 		}
 
 		if( ri.avail < ri.amount )
 		{
 			allFound = false;
-			if( Global::craftable.contains( itemID ) )
+			// More of the same may never satisfy a quality limit, so do not flood the queue.
+			if( ri.minQuality == 0 && Global::craftable.contains( itemID ) )
 			{
 				g->wsm()->autoGenCraftJob( itemID, materialID, count - items.size() );
 			}

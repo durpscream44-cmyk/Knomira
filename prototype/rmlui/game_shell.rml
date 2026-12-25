@@ -312,6 +312,9 @@
       <button class="recipe_control" id="recipe_material">Swap material</button>
     </div>
     <div>
+      <button class="recipe_control" id="recipe_quality">Part quality</button>
+    </div>
+    <div>
       <button class="recipe_control" id="recipe_auto">Auto select</button>
       <button class="recipe_control" id="recipe_once">Queue batch</button>
     </div>

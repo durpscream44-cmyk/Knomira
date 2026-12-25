@@ -190,6 +190,45 @@ int main(int argc, char** argv) {
         limits.minimums = {};
         advance(manager, 2000);
 
+        // Part quality: mark supplied flour, then check selection and results.
+        kitchen->addJob("FlourKitchen", int(CraftMode::CraftNumber), 1, {"Wheat"});
+        for (int i = 0; i < 200 && count("Flour") < 2; ++i) advance(manager, 60);
+        QList<unsigned int> flour;
+        for (auto& item : inv->allItems()) if (item.itemSID() == "Flour" && item.isFree()) flour.append(item.id());
+        require(flour.size() >= 2 && kitchen->jobList().isEmpty(), "Quality check needs two flour");
+        for (auto id : flour) inv->setQuality(id, 0);
+        require(WorkshopOrder::resolve(kitchen, inv, "Bread").ready() &&
+                !WorkshopOrder::resolve(kitchen, inv, "Bread", {}, 6).ready(), "Ordinary flour passed a Legendary limit");
+        // An order kept waiting must not take ordinary parts or flood the queue.
+        kitchen->addJob("Bread", int(CraftMode::CraftNumber), 1, {"Wheat"}, 6);
+        advance(manager, 2000);
+        require(kitchen->jobList().size() == 1 && inv->itemExists(flour[0]) && inv->itemExists(flour[1]),
+                "Limited order used ordinary parts or generated work");
+        QVariantMap saved;
+        kitchen->jobList().first().serialize(saved);
+        require(CraftJob(saved).requiredItems.first().minQuality == 6, "Quality limit was not saved");
+        saved["RequiredItems"] = QVariantList{QVariantMap{{"ItemID", "Flour"}, {"MaterialID", "Wheat"}, {"Amount", 1}}};
+        require(CraftJob(saved).requiredItems.first().minQuality == 0, "Older order did not default to Any");
+        const auto fine = flour.last();
+        inv->setQuality(fine, 6);
+        QSet<unsigned int> before;
+        for (auto& item : inv->allItems()) if (item.itemSID() == "Bread") before.insert(item.id());
+        const auto baked = [&](int& best) {
+            int made = 0;
+            for (auto& item : inv->allItems()) if (item.itemSID() == "Bread" && !before.contains(item.id())) {
+                ++made; best = qMax(best, int(item.quality())); before.insert(item.id());
+            }
+            return made;
+        };
+        int fineQuality = -1, plainQuality = -1;
+        for (int i = 0; i < 200 && !kitchen->jobList().isEmpty(); ++i) advance(manager, 20);
+        require(baked(fineQuality) > 0 && !inv->itemExists(fine) && inv->itemExists(flour[0]), "Did not use the Legendary part");
+        kitchen->addJob("Bread", int(CraftMode::CraftNumber), 1, {"Wheat"});
+        for (int i = 0; i < 200 && !kitchen->jobList().isEmpty(); ++i) advance(manager, 20);
+        require(baked(plainQuality) > 0, "Any quality order did not run");
+        std::printf("Bread from Legendary flour quality %d, from ordinary flour %d\n", fineQuality, plainQuality);
+        require(fineQuality >= 2, "Legendary part did not raise the result");
+
         // Food and drink minimums: survive the switch, then drive the distillery.
         ColonyWorkOrders orders;
         while (orders.needs.foodMinimum(10) > 0) orders.adjust(game, true, -1);

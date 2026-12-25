@@ -110,6 +110,7 @@ public:
 
 	unsigned char stackSize() const;
 	unsigned short value() const;
+	unsigned short baseValue() const { return m_value; }
 	void setValue( unsigned short value );
 	unsigned int madeBy() const;
 	void setMadeBy( unsigned int creatureID );

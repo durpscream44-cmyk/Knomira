@@ -670,14 +670,14 @@ unsigned int Inventory::getItemAtPos( const Position& pos, bool allowInStockpile
 	return 0;
 }
 
-QList<unsigned int> Inventory::getClosestItems( const Position& pos, bool allowInStockpile, QString itemSID, QString materialSID, int count )
+QList<unsigned int> Inventory::getClosestItems( const Position& pos, bool allowInStockpile, QString itemSID, QString materialSID, int count, unsigned char minQuality )
 {
 	QList<unsigned int> out;
 
-	auto predicate = [&out, this, allowInStockpile, pos, count]( unsigned int itemID ) -> bool {
+	auto predicate = [&out, this, allowInStockpile, pos, count, minQuality]( unsigned int itemID ) -> bool {
 		auto item = getItem( itemID );
 
-		if ( item && ( allowInStockpile || !item->isInStockpile() ) && item->isFree() )
+		if ( item && ( allowInStockpile || !item->isInStockpile() ) && item->isFree() && item->quality() >= minQuality )
 		{
 			if ( g->m_world->regionMap().checkConnectedRegions( pos, item->getPos() ) && g->m_world->fluidLevel( item->getPos() ) < 6 )
 			{
@@ -1025,7 +1025,7 @@ bool Inventory::isInGroup( QString category, QString group, unsigned int itemID 
 	return false;
 }
 
-QMap<QString, int> Inventory::materialCountsForItem( QString itemSID, bool allowInJob )
+QMap<QString, int> Inventory::materialCountsForItem( QString itemSID, bool allowInJob, unsigned char minQuality )
 {
 	QMap<QString, int> mats;
 
@@ -1045,7 +1045,7 @@ QMap<QString, int> Inventory::materialCountsForItem( QString itemSID, bool allow
 				for ( auto id : it )
 				{
 					auto item = getItem( id );
-					if ( item && ( !item->isInJob() || allowInJob ) && ( item->isHeldBy() == 0 ) )
+					if ( item && item->quality() >= minQuality && ( !item->isInJob() || allowInJob ) && ( item->isHeldBy() == 0 ) )
 					{
 						mats["any"]++;
 						if ( mats.contains( item->materialSID() ) )
@@ -1401,6 +1401,19 @@ unsigned int Inventory::value( unsigned int id )
 		return item->value();
 	}
 	return 0;
+}
+
+/// @brief Raises an item's stored base value, rounding up so cheap items still gain.
+/// @param id Item to change.
+/// @param percent Percentage added to the base value.
+void Inventory::raiseBaseValue( unsigned int id, int percent )
+{
+	auto item = getItem( id );
+	if ( item )
+	{
+		const int base = item->baseValue();
+		item->setValue( qMin( 65535, base + ( base * percent + 99 ) / 100 ) );
+	}
 }
 
 void Inventory::setValue( unsigned int id, unsigned int value )
