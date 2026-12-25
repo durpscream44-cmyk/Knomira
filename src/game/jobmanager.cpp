@@ -577,13 +577,14 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 						auto job = m_jobList.value( it.value() );
 						if ( job && !job->isWorked() && !job->isCanceled() && job->phase() == JobPhase::READY )
 						{
-							// For haul jobs, check if we can reach the item to pick up
+							// A reachable pickup can still be separated from the build site.
 							auto items = job->itemsToHaul();
 							if ( !items.isEmpty() && g->inv()->itemExists( items.first() ) )
 							{
 								Position itemPos = g->inv()->getItemPos( items.first() );
 								unsigned int itemRegion = g->w()->regionMap().regionID( itemPos );
-								if ( g->w()->regionMap().checkConnectedRegions( regionID, itemRegion ) )
+								if ( g->w()->regionMap().checkConnectedRegions( regionID, itemRegion )
+									&& g->w()->regionMap().checkConnectedRegions( itemPos, job->pos() ) )
 								{
 									return job->id();
 								}
@@ -1326,6 +1327,8 @@ void JobManager::lowerPrio( Position& pos )
  *         and transition to READY. */
 void JobManager::processJobPhases()
 {
+	// Inserting haul jobs can rehash m_jobList and invalidate both it and job.
+	QList<QSharedPointer<Job>> deliveries;
 	for ( auto it = m_jobList.begin(); it != m_jobList.end(); ++it )
 	{
 		auto& job = it.value();
@@ -1346,7 +1349,7 @@ void JobManager::processJobPhases()
 				if ( tryAtomicClaimItems( job, claimedItemIDs ) )
 				{
 					job->setClaimedItemIDs( claimedItemIDs );
-					createHaulSubJobs( job, claimedItemIDs );
+					deliveries.append( job );
 					job->setPhase( JobPhase::HAULING );
 				}
 				// else: stay PENDING, try again next tick
@@ -1368,6 +1371,8 @@ void JobManager::processJobPhases()
 				break;
 		}
 	}
+	for ( const auto& parent : deliveries )
+		createHaulSubJobs( parent, parent->claimedItemIDs() );
 }
 
 /** @brief Attempts to atomically claim all required items for a job. If any item cannot be
