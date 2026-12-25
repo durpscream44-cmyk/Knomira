@@ -58,6 +58,7 @@
 #include "pasture_choices.h"
 #include "auto_snapshot_schedule.h"
 #include "world_probe_actions.h"
+#include "workshop_orders.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -242,11 +243,11 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 42> WorldButtonIds{
+constexpr std::array<const char*, 50> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
-    "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
+    "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
@@ -347,6 +348,7 @@ public:
         autoSnapshots_.disable();
         designationActive_ = false;
         selectedFarmTile_ = 0;
+        recipeShop_ = 0;
         frameChecked_ = false;
         frameCountdown_ = 30;
         if (!worldRenderer_) return;
@@ -433,6 +435,7 @@ public:
     void RefreshSimulationStatus() {
         if (!document_ || !engineProbe_ || !engineProbe_->hasGame()) return;
         RefreshSquadStatus();
+        if (selectedFarmTile_ || recipeShop_) WorkshopMenu();
         if (auto* status = document_->GetElementById("simulation_status")) {
             const std::string text = std::string("Simulation: ") +
                 (engineProbe_->paused() ? "Paused" : "Running") +
@@ -595,6 +598,97 @@ public:
         auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
         if (farm) farm->setHarvest(!farm->harvest());
         RefreshFarmCropStatus();
+    }
+
+    static QString RecipeLabel(const QString& id) {
+        if (id == "FlourKitchen") return "Mill flour";
+        if (id == "Wine") return "Berry wine";
+        QString text;
+        for (const auto c : id) {
+            if (c.isUpper() && !text.isEmpty()) text += ' ';
+            text += c;
+        }
+        return text;
+    }
+
+    void WorkshopMenu(const std::string& action = {}) {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* shop = game && selectedFarmTile_ ? game->wsm()->workshopAt(Position(selectedFarmTile_)) : nullptr;
+        const auto write = [&](const char* id, const std::string& text) {
+            if (auto* element = document_->GetElementById(id))
+                if (element->GetInnerRML() != text) element->SetInnerRML(text);
+        };
+        if (!shop || shop->crafts().isEmpty()) {
+            recipeShop_ = 0;
+            write("recipe_title", "Inspect a kitchen, distillery or sawmill.");
+            write("recipe_inputs", "Choose a workshop to see its ingredients.");
+            write("recipe_status", "");
+            return;
+        }
+        const bool changed = recipeShop_ != shop->id() || !shop->crafts().contains(recipeId_);
+        if (changed || action == "recipe_prev" || action == "recipe_next") {
+            recipeShop_ = shop->id();
+            recipeId_ = WorkshopOrder::browse(shop, changed ? QString() : recipeId_,
+                                              changed ? 0 : action == "recipe_next" ? 1 : -1);
+            recipePins_.clear();
+            ingredientSlot_ = 0;
+            recipeMessage_.clear();
+            if (changed && !action.empty()) { WorkshopMenu(); return; }
+        }
+        if (!action.empty()) recipeMessage_.clear();
+        if (action == "recipe_auto") recipePins_.clear();
+        auto order = WorkshopOrder::resolve(shop, game->inv(), recipeId_, recipePins_);
+        if (order.ingredients.isEmpty()) {
+            write("recipe_title", "Recipe unavailable");
+            write("recipe_inputs", "");
+            write("recipe_status", "Choose another recipe.");
+            return;
+        }
+        if (action == "recipe_slot") ingredientSlot_ = (ingredientSlot_ + 1) % order.ingredients.size();
+        if (action == "recipe_material") {
+            const auto& input = order.ingredients.at(ingredientSlot_);
+            if (!input.choices.isEmpty()) {
+                const int next = (input.choices.indexOf(input.material) + 1) % input.choices.size();
+                recipePins_[ingredientSlot_] = input.choices[next];
+                order = WorkshopOrder::resolve(shop, game->inv(), recipeId_, recipePins_);
+            } else recipeMessage_ = "No suitable material in stock.";
+        } else if (action == "recipe_once" || action == "recipe_repeat") {
+            const bool repeat = action == "recipe_repeat";
+            switch (WorkshopOrder::queue(shop, game->inv(), recipeId_, recipePins_, repeat)) {
+            case WorkshopOrder::Result::Missing: recipeMessage_ = "Missing ingredients."; break;
+            case WorkshopOrder::Result::Repeating: recipeMessage_ = "Already repeating."; break;
+            case WorkshopOrder::Result::Queued:
+                recipeMessage_ = repeat ? "Repeat queued." : "Batch queued.";
+                break;
+            }
+        } else if (action == "recipe_stop") {
+            recipeMessage_ = WorkshopOrder::stopRepeat(shop, recipeId_) ? "Repeat stopped." : "No repeat for this recipe.";
+        }
+        write("recipe_title", EscapeRmlText(QString("%1  %2/%3  |  %4").arg(shop->type())
+              .arg(shop->crafts().indexOf(recipeId_) + 1).arg(shop->crafts().size()).arg(RecipeLabel(recipeId_))));
+        std::string details = EscapeRmlText(QString("Makes %1 %2 | Free / needed").arg(order.yieldCount).arg(RecipeLabel(order.output)));
+        int slot = 0;
+        for (const auto& input : order.ingredients) {
+            details += "<br/>";
+            if (slot == ingredientSlot_) details += "&gt; ";
+            const auto material = input.material.isEmpty()
+                ? (input.requirement.isEmpty() ? QString("any") : input.requirement) : RecipeLabel(input.material);
+            details += EscapeRmlText(QString("%1%2 (%3) %4/%5").arg(RecipeLabel(input.item))
+                .arg(recipePins_.contains(slot) ? " fixed" : "").arg(material)
+                .arg(input.available).arg(input.amount));
+            ++slot;
+        }
+        write("recipe_inputs", details);
+        int batches = 0;
+        bool repeating = false;
+        for (const auto& job : shop->jobList()) if (job.craftID == recipeId_) {
+            if (job.mode == CraftMode::Repeat) repeating = true;
+            else ++batches;
+        }
+        write("recipe_status", EscapeRmlText(QString("%1 | %2 queued%3  %4")
+              .arg(order.ready() ? "Ready" : "Short on supplies").arg(batches)
+              .arg(repeating ? " | Repeating" : "").arg(recipeMessage_)));
     }
 
     void ToggleWorkshop(const QString& type) {
@@ -1007,6 +1101,7 @@ public:
                                  [this](unsigned int tileId) {
                     if (!document_ || !worldViewActive_) return;
                     selectedFarmTile_ = tileId;
+                    WorkshopMenu();
                     RefreshFarmCropStatus();
                     RefreshPastureStatus();
                     if (auto* status = document_->GetElementById("sawmill_status")) {
@@ -1067,6 +1162,7 @@ public:
             }
         }
         worldViewActive_ = true;
+        WorkshopMenu();
         RefreshAutoSnapshotButton();
         showingEmbark_ = false;
         RefreshSquadStatus();
@@ -1819,6 +1915,7 @@ protected:
                 if (event->button() == Qt::RightButton && Global::sel && !Global::sel->hasAction() &&
                     Global::eventConnector) {
                     selectedFarmTile_ = 0;
+                    WorkshopMenu();
                     RefreshFarmCropStatus();
                     RefreshPastureStatus();
                     UpdateProbeMouse(event->position(), event->modifiers());
@@ -2627,7 +2724,7 @@ private:
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
                                "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
@@ -2674,7 +2771,7 @@ private:
         if (pendingWorldScroll_ && document_) {
             if (worldHudIndex_ >= 0)
                 if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
-                    button->ScrollIntoView();
+                    KnomiraInput::ScrollWorldControl(button);
             pendingWorldScroll_ = false;
         }
 #endif
@@ -2779,6 +2876,10 @@ private:
     int frameCountdown_ = 30;
     bool worldViewActive_ = false;
     unsigned int selectedFarmTile_ = 0;
+    unsigned int recipeShop_ = 0;
+    QString recipeId_, recipeMessage_;
+    int ingredientSlot_ = 0;
+    QMap<int, QString> recipePins_;
     bool startPending_ = false;
     bool worldHudConnected_ = false;
     bool worldIoPending_ = false;
@@ -2880,6 +2981,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->CycleFarmCrop();
     } else if (id == "toggle_farm_harvest") {
         window_->ToggleFarmHarvest();
+    } else if (id.rfind("recipe_", 0) == 0) {
+        window_->WorkshopMenu(id);
     } else if (id == "toggle_sawmill") {
         window_->ToggleWorkshop("Sawmill");
     } else if (id == "toggle_kitchen") {
