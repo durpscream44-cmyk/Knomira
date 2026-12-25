@@ -1,3 +1,16 @@
+# Knomira — ten-year resource-separated repeatability
+
+**CP-2026-12-24-06 · draft PR #118**
+
+- Changed the bundled new-game caravan and fallback setting to 10 gnomes. Existing saved settings and games remain unchanged. The bootstrap test checks the bundled default.
+- Added an opt-in ten-year test with exclusive bread, beer, grain and flour stockpiles. Annual reports show each pile's committed contents and whether it has pending jobs. The strict check uses global inventory, including items outside stockpiles.
+- Two isolated ten-year runs with 10 gnomes, 160 wheat plots, 10 kitchens and 10 distilleries exited 0. All 10 survived both runs. Post-startup bread/beer changes were +214/+574 and +313/+582 over nine years.
+- Final stored counts for run 1 were bread 1,237, beer 563, grain 249 and flour 1. Run 2 had bread 1,246, beer 560, grain 250 and flour 1. Bread and beer storage reached or approached capacity. Pending flags are snapshots, and do not identify canceled jobs by resource.
+- The test supplies scaled starting bread and grain, removes starting drinks, constructs workshops and assigns work priorities. It does not establish survival with the untouched default caravan supplies. Engine randomness is not fully controlled by the test seed.
+- Windows Debug targets built and the new-game bootstrap test exited 0 using the updated bundled settings. Logs are build/ten-year-resource-repeat-1.log, build/ten-year-resource-repeat-2.log and build/ten-default-bootstrap.log. No production saves were used.
+- Keep the PR draft. Next test an unmodified ten-gnome caravan through normal player setup and investigate storage saturation. Windows CI for this checkpoint is pending.
+
+---
 # Knomira — drink reserves and completed hauling
 
 **CP-2026-12-24-05 · draft PR #118**
