@@ -573,7 +573,7 @@ public:
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
         if (farm) {
-            constexpr std::array<const char*, 4> crops{"Wheat", "Carrot", "Potato", "Barley"};
+            constexpr std::array<const char*, 5> crops{"Wheat", "Strawberry", "Carrot", "Potato", "Barley"};
             const auto current = std::find_if(crops.begin(), crops.end(), [farm](const char* crop) {
                 return farm->plantType() == QLatin1String(crop);
             });
@@ -1293,7 +1293,7 @@ public:
     void ChangeEmbarkOption(const std::string& id) {
         if (id == "embark_name") embarkNameIndex_ = (embarkNameIndex_ + 1) % int(EmbarkNames.size());
         else if (id == "embark_seed") embarkSeed_ = QString::number(QRandomGenerator::global()->bounded(100000, 1000000));
-        else if (id == "embark_settlers") embarkSettlers_ = embarkSettlers_ == 5 ? 1 : embarkSettlers_ + 2;
+        else if (id == "embark_settlers") embarkSettlers_ = embarkSettlers_ == KnomiraShellEngineProbe::MaxSettlers ? 1 : embarkSettlers_ + 1;
         RefreshEmbarkSetup();
     }
 #endif
@@ -2733,7 +2733,7 @@ private:
     bool pendingWorldScroll_ = false;
     bool showingEmbark_ = false;
     int embarkNameIndex_ = 0;
-    int embarkSettlers_ = 3;
+    int embarkSettlers_ = KnomiraShellEngineProbe::DefaultSettlers;
     QString embarkSeed_ = QStringLiteral("120531");
 #endif
     bool swallowBindingMouseRelease_ = false;
