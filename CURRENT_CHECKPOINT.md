@@ -1,8 +1,17 @@
 # Knomira — colony history and optional food orders
 
+> [!IMPORTANT]
+> **Claude handoff · Priority 1 · Keep PR #118 in draft**
+>
+> Test safe worker recall and controlled entrances during raids in the Noesis-free build. Both ten-year attempts lost all ten gnomes in year three during combat despite remaining food and drink. Sealing every exit stranded three workers who died of thirst.
+>
+> Repeat seeds 120531 and 120532 with ten original gnomes, separate resource stockpiles and no extra supplies. Use disposable saves only. Check History, deaths.csv and hauls.csv. Both five-day wall tests and disposable save/load passed. The latest hauling changes still need long runs.
+
+Local diagnostic only: build/trace-120531-20261225012207.log reached day 345 with seven survivors and was still running at handoff. It uses an older sealed-wall test. Rebuild the Release food-year executable in a separate build directory or after it exits.
+
 **CP-2026-12-25-05 · draft PR #118 · completion/ten-gnome-capacity**
 
-Source f16349dcfe22a9b0aaa133ee1bc3298abeabc0ab. Local completion/packed-workshop-parts clean before this note. Prior 7853509 passed all three Windows jobs. New CI pending publication. No merge. Only disposable colonies, default ten gnomes, separate resource piles, no added supplies or balance edits. See [strategy, reproduction and mod comparison](docs/managed-caravan.md).
+Source f16349dcfe22a9b0aaa133ee1bc3298abeabc0ab. Local completion/packed-workshop-parts clean before this note. Prior 7853509 passed all three Windows jobs. At handoff on e0c18d3, both RmlUi checks passed and Game Shell was running. No merge. Only disposable colonies, default ten gnomes, separate resource piles, no added supplies or balance edits. See [strategy, reproduction and mod comparison](docs/managed-caravan.md).
 
 History and Battles are session-only. Auto food and drink starts off, uses finite orders at idle kitchens and distilleries, and leaves placed orders alone when disabled. The test harness also places buildings, expands farms and manages harvests. These actions still belong to the player. No live desktop or hardware confirmation of the new controls.
 
@@ -62,7 +71,7 @@ Keep draft. Desktop clicks and controller behavior remain unverified. Most recip
 
 **CP-2026-12-25-02 · draft PR #118 · completion/ten-gnome-capacity**
 
-Source 1f8c835bb4011531444933087d31e7e4fdc82519. Local completion/packed-workshop-parts was clean at source commit. Previous head 16e100b passed RmlUi and Qt-hosted Windows checks with Game Shell still running at check-in. New CI pending publication. See PR #118 for current checks.
+Source 1f8c835bb4011531444933087d31e7e4fdc82519. Local completion/packed-workshop-parts was clean at source commit. Previous head 16e100b passed RmlUi and Qt-hosted Windows checks with Game Shell still running at check-in. At handoff on e0c18d3, both RmlUi checks passed and Game Shell was running. See PR #118 for current checks.
 
 New playable colonies carry enough pine furniture, barrels, an iron sawblade and an iron knife with pine handle for one kitchen, distillery and sawmill. Place them using the existing construction buttons. The default is ten gnomes. All supported populations get the same parts. No food, grain, drink, seed, skill or recipe adjustments. No production saves accessed.
 
