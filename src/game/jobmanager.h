@@ -74,6 +74,7 @@ private:
 	void processJobPhases();
 	bool tryAtomicClaimItems( QSharedPointer<Job> job, QList<unsigned int>& claimedItemIDs );
 	void createHaulSubJobs( QSharedPointer<Job> parentJob, const QList<unsigned int>& itemIDs );
+	void cancelDeliveries( QSharedPointer<Job> parent );
 
 public:
 	JobManager() = delete;

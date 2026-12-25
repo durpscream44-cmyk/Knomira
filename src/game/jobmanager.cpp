@@ -324,7 +324,8 @@ void JobManager::removeFromPositionHash( unsigned int jobID )
 	if ( m_jobList.contains( jobID ) )
 	{
 		QSharedPointer<Job> job = m_jobList.value( jobID );
-		if ( m_jobPositions.contains( job->pos() ) )
+		// Another job can own this tile, for example the parent of a delivery.
+		if ( m_jobPositions.value( job->pos() ) == jobID )
 		{
 			m_jobPositions.remove( job->pos() );
 		}
@@ -338,6 +339,14 @@ void JobManager::addLoadedJob( QVariant vals )
 	QSharedPointer<Job> job( new Job( vals.toMap() ) );
 
 	m_jobList.insert( job->id(), job );
+
+	// A delivery shares its tile with the job it serves. Only the parent may own the
+	// tile, or cancel and inspect would reach the delivery and strand the parent.
+	if ( job->type() == "HaulToSite" )
+	{
+		m_jobsPerType[job->type()].insert( job->priority(), job->id() );
+		return;
+	}
 
 	if ( !insertIntoPositionHash( job->id() ) )
 	{
@@ -1115,7 +1124,7 @@ void JobManager::giveBackJob( unsigned int jobID )
 		if ( job->isCanceled() || job->destroyOnAbort() )
 		{
 			job->setIsWorked( false );
-			cancelJob( job->pos() );
+			deleteJob( jobID );
 			return;
 		}
 
@@ -1124,7 +1133,7 @@ void JobManager::giveBackJob( unsigned int jobID )
 			if( job->animal() == 0 )
 			{
 				job->setIsWorked( false );
-				cancelJob( job->pos() );
+				deleteJob( jobID );
 				return;
 			}
 		}
@@ -1182,6 +1191,8 @@ void JobManager::cancelJob( const Position& pos )
 				GameState::alarmRoomID = 0;
 			}
 
+			cancelDeliveries( job );
+
 			// Free any items claimed by this job
 			g->inv()->freeAllClaimedBy( jobID );
 
@@ -1194,6 +1205,28 @@ void JobManager::cancelJob( const Position& pos )
 			}
 			m_jobList.remove( jobID );
 		}
+	}
+}
+
+/** @brief Stops deliveries still under way for a job that is being removed.
+ *         A carried item is put down by its hauler on the next tick.
+ *  @param parent The job whose haul sub-jobs should end. */
+void JobManager::cancelDeliveries( QSharedPointer<Job> parent )
+{
+	for ( auto haulID : parent->haulSubJobs() )
+	{
+		auto haul = m_jobList.value( haulID );
+		if ( !haul )
+		{
+			continue;
+		}
+		if ( haul->isWorked() )
+		{
+			haul->setCanceled();
+			continue;
+		}
+		m_jobsPerType[haul->type()].remove( haul->priority(), haulID );
+		m_jobList.remove( haulID );
 	}
 }
 
@@ -1216,6 +1249,8 @@ void JobManager::deleteJob( unsigned int jobID )
 				GameState::alarm       = 0;
 				GameState::alarmRoomID = 0;
 			}
+
+			cancelDeliveries( job );
 
 			// Free any items claimed by this job
 			g->inv()->freeAllClaimedBy( jobID );
