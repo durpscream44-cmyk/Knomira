@@ -28,11 +28,100 @@
 #include "../game/game.h"
 #include "../game/inventory.h"
 #include "../game/jobmanager.h"
+#include "../game/stockpilemanager.h"
+#include "../game/workshopmanager.h"
 #include "../game/world.h"
 
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QString>
+
+namespace {
+bool isCurrentHaulCandidate( Game* game, unsigned int stockpile, bool pullOthers, unsigned int id )
+{
+	// Item locations are ground or carried, and claims are job or equipment.
+	if ( !game->inv()->itemExists( id ) || game->inv()->isHeldBy( id ) ||
+		 game->inv()->isInJob( id ) || game->inv()->isUsedBy( id ) ) return false;
+	const unsigned int source = game->inv()->isInStockpile( id );
+	return !source || ( source != stockpile && pullOthers &&
+		game->spm()->hasPriority( stockpile, source ) && game->spm()->allowsPull( source ) );
+}
+
+InventoryField* closestEmptyField( Game* game, const QMap<unsigned int, InventoryField*>& fields,
+	unsigned int item, InventoryField* fallback )
+{
+	const Position source = game->inv()->getItemPos( item );
+	InventoryField* best = fallback;
+	int distance = source.distSquare( fallback->pos );
+	for ( auto* field : fields )
+	{
+		if ( field->isFull || field->hasContainer() || !field->items.isEmpty() || !field->reservedItems.isEmpty() ) continue;
+		const int candidateDistance = source.distSquare( field->pos );
+		if ( candidateDistance < distance && game->w()->regionMap().checkConnectedRegions( source, field->pos ) )
+		{
+			best = field;
+			distance = candidateDistance;
+		}
+	}
+	return best;
+}
+
+// Give congested workshop outputs an early chance to be hauled. Keep ordinary
+// stockpile candidates interleaved so a busy workshop cannot monopolize them.
+void prioritizeWorkshopOutputs( QList<unsigned int>& candidates, Game* game )
+{
+	if ( candidates.isEmpty() || !game->wsm()->count() ) return;
+	QSet<unsigned int> congested;
+	for ( auto* workshop : game->wsm()->workshops() )
+	{
+		Position output = workshop->outputPos();
+		if ( game->inv()->countItemsAtPos( output ) >= 16 )
+			congested.insert( output.toInt() );
+	}
+	if ( congested.isEmpty() ) return;
+
+	QList<QList<unsigned int>> outputGroups;
+	QHash<unsigned int, int> groupByPosition;
+	QList<unsigned int> outputs, ordinary;
+	for ( auto item : candidates )
+	{
+		const unsigned int position = game->inv()->getItemPos( item ).toInt();
+		if ( !congested.contains( position ) )
+		{
+			ordinary.append( item );
+			continue;
+		}
+		if ( !groupByPosition.contains( position ) )
+		{
+			groupByPosition.insert( position, outputGroups.size() );
+			outputGroups.append( QList<unsigned int>() );
+		}
+		outputGroups[groupByPosition.value( position )].append( item );
+	}
+	if ( outputGroups.isEmpty() ) return;
+	// Alternate between workshops so one product cannot occupy the whole queue.
+	for ( int offset = 0; ; offset += 4 )
+	{
+		bool added = false;
+		for ( const auto& group : outputGroups )
+			for ( int i = offset; i < group.size() && i < offset + 4; ++i )
+			{
+				outputs.append( group[i] );
+				added = true;
+			}
+		if ( !added ) break;
+	}
+	candidates.clear();
+	int outputIndex = 0, ordinaryIndex = 0;
+	while ( outputIndex < outputs.size() || ordinaryIndex < ordinary.size() )
+	{
+		for ( int n = 0; n < 8 && outputIndex < outputs.size(); ++n )
+			candidates.append( outputs[outputIndex++] );
+		for ( int n = 0; n < 8 && ordinaryIndex < ordinary.size(); ++n )
+			candidates.append( ordinary[ordinaryIndex++] );
+	}
+}
+}
 
 /// @brief Constructs an empty stockpile with no tiles.
 /// @param game Owning Game instance.
@@ -261,8 +350,12 @@ bool Stockpile::onTick( quint64 tick )
 	if ( !m_active )
 		return false;
 	bool lastUpdateLongAgo = ( tick - m_lastUpdateTick ) > 100;
-	if ( m_filterChanged || ( m_possibleItems.empty() && lastUpdateLongAgo ) )
+	// Refresh long queues occasionally so newly produced items are not hidden
+	// behind an old inventory snapshot indefinitely.
+	bool staleQueue = !m_possibleItems.empty() && g->wsm()->count() && ( tick - m_lastUpdateTick ) > 2000;
+	if ( m_filterChanged || ( m_possibleItems.empty() && lastUpdateLongAgo ) || staleQueue )
 	{
+		const bool preservePending = staleQueue && !m_filterChanged;
 		m_filterChanged = false;
 		if ( !m_fields.empty() )
 		{
@@ -284,7 +377,18 @@ bool Stockpile::onTick( quint64 tick )
 				}
 			}
 
-			m_possibleItems = g->inv()->getClosestItemsForStockpile( m_id, m_fields.first()->pos, m_pullOthers, effectiveFilter );
+			auto fresh = g->inv()->getClosestItemsForStockpile( m_id, m_fields.first()->pos, m_pullOthers, effectiveFilter );
+			if ( preservePending )
+			{
+				// Retain the unvisited part of the queue before adding new items.
+				QSet<unsigned int> available( fresh.cbegin(), fresh.cend() );
+				QList<unsigned int> pending;
+				for ( auto id : m_possibleItems ) if ( available.remove( id ) ) pending.append( id );
+				for ( auto id : fresh ) if ( available.remove( id ) ) pending.append( id );
+				m_possibleItems = pending;
+			}
+			else m_possibleItems = fresh;
+			prioritizeWorkshopOutputs( m_possibleItems, g.data() );
 			if ( m_possibleItems.size() > 5000 )
 			{
 				qWarning() << "Excessive number of candidates for stockpile";
@@ -355,6 +459,7 @@ unsigned int Stockpile::getJob()
 	{
 		++itemsChecked;
 		unsigned int item   = m_possibleItems.takeFirst();
+		if ( !isCurrentHaulCandidate( g.data(), m_id, m_pullOthers, item ) ) continue;
 		QString itemSID     = g->inv()->itemSID( item );
 		QString materialSID = g->inv()->materialSID( item );
 		bool suspended      = false;
@@ -453,7 +558,7 @@ unsigned int Stockpile::getJob()
 							if ( !g->inv()->isInJob( item ) && g->inv()->isInStockpile( item ) != m_id )
 							{
 								// create hauling job
-								return createJob( item, infi );
+								return createJob( item, closestEmptyField( g.data(), m_fields, item, infi ) );
 							}
 						}
 						else
@@ -558,17 +663,20 @@ unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi )
 					--freeSpace;
 
 					//auto possibleItems = g->inv()->getClosestItems( infi->pos, false, itemSID, materialSID );
-					// m_possible items are now sorted by item and material
-					//
-					while ( !m_possibleItems.empty() && freeSpace > 0 )
+					// Collect matching items even when other candidates are between
+					// them. Leave those candidates in the queue for later jobs.
+					int inspected = 0;
+					for ( int index = 0; index < m_possibleItems.size() && freeSpace > 0 && inspected < 64; ++inspected )
 					{
-						auto nextItem = m_possibleItems.takeFirst();
+						auto nextItem = m_possibleItems[index];
 						if ( materialSID != g->inv()->materialSID( nextItem ) || itemSID != g->inv()->itemSID( nextItem ) )
 						{
-							break;
+							++index;
+							continue;
 						}
+						m_possibleItems.removeAt( index );
 
-						if ( !g->inv()->isInJob( nextItem ) && g->inv()->isInStockpile( nextItem ) != m_id && g->w()->regionMap().checkConnectedRegions( infi->pos, g->inv()->getItemPos( nextItem ) ) )
+						if ( isCurrentHaulCandidate( g.data(), m_id, m_pullOthers, nextItem ) && g->w()->regionMap().checkConnectedRegions( infi->pos, g->inv()->getItemPos( nextItem ) ) )
 						{
 							job->addItemToHaul( nextItem );
 							infi->reservedItems.insert( nextItem );

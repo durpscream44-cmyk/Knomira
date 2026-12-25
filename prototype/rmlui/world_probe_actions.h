@@ -7,8 +7,8 @@
 // Actions that the world probe forwards to the original selection handler.
 inline bool isWorldProbeDesignation(const QString& action)
 {
-    constexpr std::array<const char*, 9> actions{
-        "Mine", "FellTree", "CreateStockpile", "CreateFarm", "CreateRoom",
+    constexpr std::array<const char*, 11> actions{
+        "Mine", "FellTree", "CreateStockpile", "CreateFarm", "CreateRoom", "CreateDorm", "BuildItem",
         "BuildFloor", "CreatePasture", "BuildWall", "BuildWorkshop"};
     for (const char* candidate : actions)
         if (action == QLatin1String(candidate)) return true;

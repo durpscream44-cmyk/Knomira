@@ -50,7 +50,7 @@
     "groundLevel": 100,
     "maxPerType": 30,
     "numAnimals": 473,
-    "numGnomes": 1,
+    "numGnomes": 10,
     "oceanSize": 5,
     "peaceful": true,
     "plantDensity": 50,

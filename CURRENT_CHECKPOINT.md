@@ -1,3 +1,203 @@
+# Knomira — colony history and optional food orders
+
+> [!IMPORTANT]
+> **Claude handoff · Priority 1 · Keep PR #118 in draft**
+>
+> Test safe worker recall and controlled entrances during raids in the Noesis-free build. Both ten-year attempts lost all ten gnomes in year three during combat despite remaining food and drink. Sealing every exit stranded three workers who died of thirst.
+>
+> Repeat seeds 120531 and 120532 with ten original gnomes, separate resource stockpiles and no extra supplies. Use disposable saves only. Check History, deaths.csv and hauls.csv. Both five-day wall tests and disposable save/load passed. The latest hauling changes still need long runs.
+
+Local diagnostic only: build/trace-120531-20261225012207.log reached day 345 with seven survivors and was still running at handoff. It uses an older sealed-wall test. Rebuild the Release food-year executable in a separate build directory or after it exits.
+
+**CP-2026-12-25-05 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source f16349dcfe22a9b0aaa133ee1bc3298abeabc0ab. Local completion/packed-workshop-parts clean before this note. Prior 7853509 passed all three Windows jobs. At handoff on e0c18d3, both RmlUi checks passed and Game Shell was running. No merge. Only disposable colonies, default ten gnomes, separate resource piles, no added supplies or balance edits. See [strategy, reproduction and mod comparison](docs/managed-caravan.md).
+
+History and Battles are session-only. Auto food and drink starts off, uses finite orders at idle kitchens and distilleries, and leaves placed orders alone when disabled. The test harness also places buildings, expands farms and manages harvests. These actions still belong to the player. No live desktop or hardware confirmation of the new controls.
+
+- Initial trials 120531 and 120532 ended at 1,691,976 and 139,776 ticks. On 120532, 32 ripe plots and unused grain coincided with starvation. Stage beds first and expand only as seeds become available. Corrected a regrowth flag after harvest. The targeted regrowth check failed before and passed afterward.
+- Reproduced the wall crash on day 16 and in an accelerated day-one construction case. The stack pointed to JobManager::processJobPhases. Creating haul jobs during traversal could rehash the underlying collection. Deferring insertion fixed the reproducer. The diagnostic closed all exits, trapping three workers who died of thirst. This diagnostic is separate from acceptance. A default squad also attacked the caravan yak in an earlier trial.
+- Revised ten-year attempts in build/managed-120531-20261225012359.log and build/managed-120532-20261225012708.log both failed with exit 1. They used the first automatic order logic, before the separate drink restart threshold, extra route check and per-pile counters. Both retained all ten through year one. The last original died during year three at elapsed tick 1,679,696 or 1,588,256. Last free fruit and drink samples were 504 and 136, then 499 and 157 respectively. All twenty deaths had same-gnome combat entries on the same tick, nineteen reporting damage and one a dodge. Both final deaths immediately followed goblin hits. Use deaths.csv for correlation, events.csv for context.
+- Latest five-day Release wall regression logs stress-120531-20261225012803 and stress-120532-20261225012816 both exited 0. Ten living each, ten beds each, bread production, 150 and 155 wall positions blocked, four access lanes per map. Stockpile dispatches 476 and 486. Completed and confirmed stored 475 and 483. Canceled 1 and 3. Zero unmatched or active at finish. Every trip assigned one item. No ten-year pass claimed.
+- Debug engine, world, food and layout builds passed. Pointer hit tests passed. Disposable save reload initially crashed in Logger::reset after a failed parallel build left global.obj from Dec 21. Recompiling global.cpp against the current logger layout and relinking restored the save/load regression including fresh-process archive import and cleanup, exit 0. Rebuild all dependents after changing headers.
+
+Next test controlled access and safe recall during raids without trapping workers or targeting friendly animals. Keep both seeds, ordinary priorities and supplies. Verify sustained survival on current source. For hauling, first measure existing container batching against single-item trips. Keep urgent dispatch separate from destination preference. Draft remains blocked.
+
+---
+
+# Knomira — player workshop orders
+
+**CP-2026-12-25-04 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 0e7f75cf244e007d1af7aaa349c778e5ec0fad4a including 301063d. Local completion/packed-workshop-parts clean before this note. Prior 5135c09 passed both RmlUi Windows jobs while Game Shell remained in progress. Check PR #118 for new runs after publication.
+
+Inspect a completed kitchen, distillery or sawmill and scroll to Workshop Recipes. Browse with Previous and Next. The arrow indicates the ingredient selected for Swap material. Auto select clears fixed materials. Free / needed accounts for earlier allocations in the batch. Queue batch orders one recipe yield. Repeat batch queues the current materials until Stop repeat. Existing shortcuts remain. No save format or balance changes. No production saves accessed.
+
+Windows Debug world, food-year and layout builds passed. A pointer test reproduced a scrollbar intercepting every recipe button. A narrow visible scrollbar restored hits. The layout test now exercises all eight controls with simulated pointer clicks and synthetic activation at 1280 by 800 and 1024 by 600. All 50 world buttons matched the focus list. In-game desktop interaction with a live workshop and physical controller remains unverified.
+
+The ten-gnome recipes fixture now uses the same browser and order resolver as the menu. It checks wraparound, missing supplies, invalid material, wrong workshop, duplicate repeat, cancellation and double allocation of potatoes. First run passed, then 20261225T073715124640Z-recipes scored 30/33. Cheese and milk disappeared before two orders completed and hard cheese failed consumption. Possible meal carryover, exact cause unconfirmed. Only the isolated test now leaves 64 ticks between tastings with hunger and thirst above the fullness threshold.
+
+Final command python prototype/rmlui/tests/caravan_runs.py recipes recipes kits with the authorized asset directory and runtime dependencies. Exit 0. Both supplied runs 20261225T073915622737Z-recipes and 20261225T074027175808Z-recipes verified 33 distinct recipes each against the database, 35 items produced and stored each, all downstream use checks passed and no ERR000. One sample combination per recipe. Separate normal start 20261225T074139139212Z-kits completed all three workshops by tick 769, ten claimable beds, eight strawberry plots, granite wall and four production checks by tick 2945 with all ten present. Logs and CSV under build/caravan-results.
+
+Next verify live menu interaction and run managed long-term survival with separate resource piles, replenishable grain and no injected inputs. Keep draft pending survival.
+
+---
+
+# Knomira — managed opening and full starter workshop recipe tests
+
+**CP-2026-12-25-03 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 2529049bc9320dd1bce10ef75ae79ff72d7c4bc1 includes the prerequisite playable opening 638a0e8. Local completion/packed-workshop-parts clean before this note. Prior cdde064 passed RmlUi and Qt-hosted Windows jobs, Game Shell still running at check-in. See PR #118 for new CI after publication.
+
+## Managed start
+
+New playable caravans bring a pine bed per settler, 64 pine logs, 128 pine planks and 64 granite blocks in addition to the three workshop kits. Added shared dorm, bed and granite wall controls and registered the four missing distillery buttons for clicks and controller navigation. The player still assigns jobs. No production saves touched.
+
+Debug world build, action routing, layout and disposable save/reload including fresh-process import passed locally on the opening change. The final database bootstrap passed. Run python prototype/rmlui/tests/caravan_runs.py kits with the environment below. Final run 20261225T072506086597Z-kits exited 0. The original ten assembled all workshops by tick 833, installed ten individually claimable dorm beds, planted eight strawberry tiles, built a granite wall and produced flour, bread, beer and a plank. No test supplies or need overrides in this scenario. Bed claims tested via room manager, not a full night of sleep.
+
+## Recipe evidence
+
+Run python prototype/rmlui/tests/caravan_runs.py recipes recipes after staging the current content/db/ingnomia.db.sql beside the executable under content/db. Only this isolated recipe scenario replaces overlapping supplies, provides ingredients per batch and sets needs for consumption tests. Uses workshop orders directly. The three types have 27 kitchen, five distillery and one sawmill recipes. One sample material combination per recipe. One filtered pile per output item type, shared by the Wine variants.
+
+Initial run 24/33 exposed insufficient test pile capacity, five storage filter mismatches and missing downstream use checks. Corrected sandwich, three omelettes, honey wine and mushroom materials, matched smoking fuel to actual coal and explicitly set 21 missing skill gains to their existing fallback of one. Second run 32/33 timed out on DropCandy. Both final runs used two sugar spaces and waited for two stored units before ordering. The prior timing issue remains unproven.
+
+Local build/caravan-results/20261225T072304297669Z-recipes and 20261225T072401160941Z-recipes contain recipes.csv, result.json and run.log. Both exited 0 with all 33 unique database recipes and 35 items produced and stored per run. Gnomes consumed the food and drinks with improved needs. Stored flour fed bread, vinegar fed pickled eggs and a plank built a wall. No ERR000 diagnostics. SQLite integrity passed. Test reports match database SHA256 e7d6247d9f1c94ff4717cffd72a2a1abc6cd363b03995d7a8a110eefcf9efc0b.
+
+Keep draft. Desktop clicks and controller behavior remain unverified. Most recipes still need player-facing order controls. Next expose ingredient-aware recipe orders, then test managed long-term farming, milling and brewing with separate piles and no test inputs. Idle loss alone is not a gameplay failure.
+
+---
+
+# Knomira — packed workshop parts
+
+**CP-2026-12-25-02 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 1f8c835bb4011531444933087d31e7e4fdc82519. Local completion/packed-workshop-parts was clean at source commit. Previous head 16e100b passed RmlUi and Qt-hosted Windows checks with Game Shell still running at check-in. At handoff on e0c18d3, both RmlUi checks passed and Game Shell was running. See PR #118 for current checks.
+
+New playable colonies carry enough pine furniture, barrels, an iron sawblade and an iron knife with pine handle for one kitchen, distillery and sawmill. Place them using the existing construction buttons. The default is ten gnomes. All supported populations get the same parts. No food, grain, drink, seed, skill or recipe adjustments. No production saves accessed.
+
+Debug world shell, controls layout, disposable save/load including fresh-process import, and food-year target built successfully. Layout and roundtrip returned 0. No desktop interaction verified.
+
+Run python prototype/rmlui/tests/caravan_runs.py kits kits with the local runtime and authorized test content as below. Two isolated playable starts on seed 120531 assembled all three through construction jobs at ticks 833 and 769. Both crews retained all ten original gnomes through the final plank at ticks 2593 and 2577. Each observed flour 0 to 2, bread 32 to 34, beer 0 to 1 and planks 0 to 1 using caravan grain and a felled tree. No test injection or priority edits. Both exited 0 with one existing ERR000 empty-expression diagnostic from CanWork::parseGain. FlourKitchen lacks a Crafts_SkillGain row in the SQL, a possible cause. Local evidence under build/caravan-results/20261225T071115925572Z-kits and 20261225T071139868713Z-kits.
+
+Keep draft. Assembly is separate from survival. Next test the kit with ordinary farming, separate resource stockpiles, repeat production and no supplemental supplies. Track grain allocated to milling vs brewing and check that a player can replenish wheat. The historical survival results below predate the kit.
+
+---
+
+# Knomira — default caravan and repeatable survival reports
+
+**CP-2026-12-25-01 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 77821b85651710dcee33b856385d5f14430bacdf. Local completion/workshop-output-hauling source bb8f0d914c4e8a5dc660c4057c3bc8f8fcf07d4f had the same seven changed file hashes and a clean worktree. The previous checkpoint 61797fb passed three Windows workflows. See PR #118 for the latest CI.
+
+The playable menu previously selected three and the bridge rejected more than five despite the bundled setting of ten. Both now default to ten, with options from one to ten. The crop selector now includes Strawberry for the starting seeds. Debug world shell and test builds passed. The disposable launch and save/load regression exited 0 including fresh-process import and rejection of 0 and 11. Desktop menu interaction remains unverified.
+
+## Survival failed in the first year
+
+The interrupted bundled-world forage and farms scenario was restarted with seed 120531. A loss was detected at tick 17281 with 29 free apple wine remaining. Log build/default-restart-20261224235207.log.
+
+The following three separate runs used the playable 64×64 map settings, seed 120531 and one tick per minute. Each started with ten gnomes, 32 bread, 32 strawberries, 128 apple wine, 32 grain and 32 strawberry seeds. No items, workshops or priorities were added. Each ten-year target stopped on the first detected loss with exit 1.
+
+| Commands | First loss sample | Living | Wine | Last hunger | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 11073 | 9 | 68 | −99 | 52.43 |
+| 32 strawberry tiles | 14081 | 9 | 48 | −100 | 66.02 |
+| Forage once and 32 strawberry tiles | 17537 | 8 | 28 | −100 for both | 77.21 |
+
+At each loss sample there was no free wheat bread or strawberry fruit and 32 free grain remained. This strongly suggests starvation. Needs are previous samples, up to 64 ticks earlier. No direct death event was captured. Counts exclude carried and claimed items and other foods. The commands use engine selection, not desktop input. Other randomness varies. The two earlier ten-year passes were prepared colonies.
+
+## Reproduce or compare
+
+From the repository root use Python 3.9+ and the built isolated food-year test with runtime libraries on PATH and KNOMIRA_TEST_CONTENT_DIR pointing to authorized assets.
+
+    python prototype/rmlui/tests/caravan_runs.py idle farms forage-farms
+    python prototype/rmlui/tests/caravan_runs.py --summary
+
+Use --bundled-world to compare the bundled map. Each folder in build/caravan-results contains result.json and run.log, plus daily.csv on normal process return. The comparison.csv summary can be regenerated offline. Incomplete runs remain marked incomplete. Runner exit 0 means all passed, 1 indicates a loss and 2 indicates a setup or execution error. Logs and generated reports stay local. No production saves used.
+
+Next check the early kitchen supply chain. The kitchen requires a chair, table and knife, absent from the starting items. Check the availability of those crafts through the playable menu and test milling the 32 grain before the first food gap. Keep PR #118 draft.
+
+---
+
+# Knomira — ten-year resource-separated repeatability
+
+**CP-2026-12-24-06 · draft PR #118**
+
+- Changed the bundled new-game caravan and fallback setting to 10 gnomes. Existing saved settings and games remain unchanged. The bootstrap test checks the bundled default.
+- Added an opt-in ten-year test with exclusive bread, beer, grain and flour stockpiles. Annual reports show each pile's committed contents and whether it has pending jobs. The strict check uses global inventory, including items outside stockpiles.
+- Two isolated ten-year runs with 10 gnomes, 160 wheat plots, 10 kitchens and 10 distilleries exited 0. All 10 survived both runs. Post-startup bread/beer changes were +214/+574 and +313/+582 over nine years.
+- Final stored counts for run 1 were bread 1,237, beer 563, grain 249 and flour 1. Run 2 had bread 1,246, beer 560, grain 250 and flour 1. Bread and beer storage reached or approached capacity. Pending flags are snapshots, and do not identify canceled jobs by resource.
+- The test supplies scaled starting bread and grain, removes starting drinks, constructs workshops and assigns work priorities. It does not establish survival with the untouched default caravan supplies. Engine randomness is not fully controlled by the test seed.
+- Windows Debug targets built and the new-game bootstrap test exited 0 using the updated bundled settings. Logs are build/ten-year-resource-repeat-1.log, build/ten-year-resource-repeat-2.log and build/ten-default-bootstrap.log. No production saves were used.
+- Keep the PR draft. Next test an unmodified ten-gnome caravan through normal player setup and investigate storage saturation. Windows CI for this checkpoint is pending.
+
+---
+# Knomira — drink reserves and completed hauling
+
+**CP-2026-12-24-05 · draft PR #118**
+
+- Branch completion/ten-gnome-capacity. Source head c6182063f426a0e7e1c4c220a4616587018330aa. Added runtime stockpile dispatch/end signals and opt-in test observations for completed and canceled jobs, item origins, and dispatch-to-end time. No save format, gameplay balance or production saves changed.
+- Windows Debug engine and three test targets built. Food production and colony lifecycle exited 0. The engine emitted an existing missing-return warning in StockpileManager::getJob(unsigned int).
+- The isolated five-year, ten-gnome run used a 50-by-50 storage selection, 160 wheat plots, 10 kitchens and 10 distilleries. No drinks were supplied. All 10 survived. Strict sustainability exited 0, with post-startup bread +1,152 and beer +59. This is one run, and the previous large-storage run had beer −44.
+- In years 3–6, beer production was 358, 358, 366 and 359. Inferred removals were 343, 350, 340 and 351. Removals are production minus inventory change, not a direct count of drinking. Sampled thirst stayed at least 20. The database gives beer 50 thirst and a gnome thirst decay of 0.025 per minute, about 346 beers per 48-day year for 10 gnomes before other effects.
+- Years 2–6 recorded 5,429 completed and 1,056 canceled stockpile jobs. Completed jobs totaled 716,098 dispatch-to-end ticks, about 132 per job. This includes waiting, movement and work. The test observed 942 beer items stored from workshop positions in years 3–6. These are delivery events, not necessarily distinct items.
+- Log: build/drink-haul-five.log. Prior sampling of JobManager::allJobs did not include stockpile-owned jobs, so its absence of haul samples was not evidence of no hauling.
+- Keep the PR draft. Next repeat the strict test to assess variability and measure travel separately if needed. Windows CI for the checkpoint head is pending.
+
+---
+# Knomira — storage capacity and bread verification
+
+**CP-2026-12-24-04 · draft PR #118 follow-up**
+
+- A work-profile run showed the original 20-by-20 test stockpile had 384 of 385 fields occupied at the first annual sample. Three stockpiles reached 1,054 of 1,054 fields by the second annual sample. The fixture had insufficient storage for this experiment.
+- Added opt-in KNOMIRA_FOOD_STORAGE_SIZE (20–50) to size the disposable test stockpile. The default remains 20. The 50-by-50 selection yielded 2,245 valid fields.
+- In the five-year 10-gnome run with the larger area, all 10 survived. Post-startup bread reserves rose 438 over four years. Years 3–6 baked 844, 808, 800 and 764 bread. Beer reserves fell 44, so the combined strict sustainability check exited 1. Minimum sampled thirst was 21–22.
+- The original-size run had bread down 95 and beer up 28. The three-stockpile run had bread down 19 and beer up 206. Both exited 1. These are separate randomized runs and do not isolate the effect of the hauling code. The large-area run demonstrates bread growth under the tested conditions only.
+- The profile counts stockpile jobs at annual snapshots, not completed hauls. Workshop outputs still reached their limit in some samples. Direct measurement of completed hauls and travel time remains open. No gameplay balance or production saves changed.
+- Windows Debug builds and the food production and colony lifecycle regressions passed. The three Windows workflows passed on source head fc1fad556228eaed8b065c3e5ce04438002ab399 before this test-fixture update.
+- Logs: build/ten-workshop-hauling-storage-three-five.log and build/ten-workshop-hauling-storage-large-five.log. A six-stockpile placement attempt failed during setup and was not a simulation result. Keep PR #118 draft pending the remaining drink-reserve issue.
+
+---
+# Knomira — workshop output hauling
+
+**CP-2026-12-24-03 · draft PR #118 follow-up**
+
+- Stockpile hauling now gives congested workshop outputs a turn alongside ordinary items, refreshes stale candidate queues while retaining pending items, and considers nearby connected empty storage fields. Multi-item hauling can collect matching items across intervening candidates. These changes affect hauling behavior only. No recipes, quantities, work times, nutrition or production saves changed.
+- Added opt-in diagnostics for the types of items at workshop outputs. Windows Debug builds succeeded. Food production and colony lifecycle regressions exited 0.
+- The isolated five-year test used 10 gnomes, 160 wheat plots, 10 kitchens and 10 distilleries, three cooking priorities, two brewing priorities and one hauling priority. No drinks were supplied. All 10 survived. Post-startup bread reserves fell 95 and beer rose 28 over four years. Strict sustainability exited 1.
+- Years 3–6 baked 678, 682, 646 and 664 bread. Kitchen outputs still contained roughly 200 bread at annual samples. The change has not established sustained bread reserves. Random simulation runs limit comparisons.
+- Logs: build/ten-workshop-hauling-nearest-five.log, build/hauling-food-production.log and build/hauling-colony-lifecycle.log. Existing empty-expression and missing audio warnings appeared in the test logs.
+- Next inspect why hauling does not clear workshop outputs and measure completed haul jobs and travel time. Keep this draft until the sustainability check passes. All tests used isolated roots.
+
+---
+# Knomira — kitchen throughput and drink access
+
+**CP-2026-12-24-02 · diagnostic follow-up to draft PR #118**
+
+- Added opt-in `KNOMIRA_FOOD_DIAGNOSTICS=1` to the disposable test. It samples output blocking, queued work, reachable drinks, thirst and need replenishments. Replenishment counts are inferred from changes between samples. Stockpiled counts include only free items. No gameplay balance or production saves changed.
+- The default setup delayed all orders until every workshop was built. A run ended with 8 of 10 alive at tick 13441, minimum sampled thirst −99 and 40 critical samples without a reachable drink. Both missing gnomes had last sampled thirst −99 and no observed drink. This strongly suggests thirst, but no death event was captured.
+- Added opt-in `KNOMIRA_FOOD_EARLY_ORDERS=1` to queue each workshop's orders as it opens. With default priorities, all 10 survived three years. After startup bread changed +1 and beer −7, failing the strict reserve check. The fixture's setup timing contributed to the earlier failure.
+- The late-order run with three cooking and two brewing priorities had all 10 alive, minimum sampled thirst 24–25. In years 2 and 3, kitchens were at the output limit in 154/170 and 149/170 samples. Bread fell 42 and beer rose 22 after startup. Samples are not elapsed work time.
+- Moving hauling first for all 10 caused a thirst loss in year 1. With three cooking priorities, two brewing priorities and one hauling priority, all 10 survived three years. Bread fell 55 and beer rose 15 after startup. Free stockpiled beer was 83 and 89 at the first two annual boundaries. The strict reserve check still failed.
+- Windows Debug build succeeded. All runs used isolated roots, no supplied drinks, 160 wheat plots, 10 kitchens and 10 distilleries. Logs are `build/ten-default-diagnostics.log`, `build/ten-prioritized-diagnostics.log`, `build/ten-early-default.log`, `build/ten-early-haul-first.log` and `build/ten-early-one-hauler.log`. Runs exited 1 for survival or reserve failures. Randomness and setup differences limit comparisons.
+- Next investigate how to keep workshop output moving without starving production. Measure hauling and workshop work over time and verify a targeted change against repeated runs. No sustainable configuration is established yet.
+
+---
+
+# Knomira — ten gnome food and drink capacity
+
+**CP-2026-12-24-01 · local diagnostic**
+
+- Branch `completion/ten-gnome-capacity`, based on the source of merged PR #117 (merge commit `46038b1c3429ab4f36055f33b97ffc001acba982`). Changes are limited to the disposable food test and this checkpoint. No production saves were accessed.
+- The test now supports 10 settlers, optional cooking priorities and progress output. The fixture supplies construction materials, initial bread and grain, 160 wheat plots, 10 kitchens and 10 distilleries. It supplies no drinks. These are capacity experiments, not default embark conditions.
+- Two default-priority runs failed in year 1 at ticks 13121 and 13505 with 9 and 8 survivors respectively. Both had over 360 bread, grain available and no stored beer. Seven and eleven beer had been brewed. The exact causes of death were not captured.
+- With two cooking and two brewing priorities, all 10 survived five years. Bread fell 73 and beer rose 49 between the first and final annual samples. The strict reserve check failed.
+- With three cooking and two brewing priorities, all 10 survived five years. Bread fell 2 and beer rose 1 after startup. The strict reserve check failed. With four cooking and two brewing priorities, all 10 survived, bread fell 36 and beer rose 19. The strict check also failed.
+- Windows Debug builds succeeded. Each run used an isolated temporary data root. Priorities are preferences and do not guarantee exclusive jobs. Results vary between runs, and the test has not established a reliable sustainable configuration. Grain accumulated by roughly 700 per year in the later runs.
+- Local logs are in `build/ten-gnome-food-test.log`, `build/ten-gnome-food-diagnostic.log`, `build/ten-gnome-three-cooks.log`, `build/ten-gnome-four-cooks.log` and `build/ten-gnome-roles-progress.log`. They contain repeated preexisting empty-expression warnings. Runs exited 1 for the reported failure.
+- Next measure actual kitchen job time, output blocking and bread consumption across annual boundaries. Check whether brewing startup or access causes early thirst losses. Avoid changing balance based on priority counts alone.
+
+---
+
 # Knomira — sustained food cycle and storage presets
 
 **CP-2026-12-23-07 · T117 · source 0222910f025fe74afc09c9975ba45edc8c2d4742**

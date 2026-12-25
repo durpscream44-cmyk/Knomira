@@ -574,6 +574,7 @@ bool Plant::harvest( Position& pos )
 		}
 		else if ( action == "StateOneBack" )
 		{
+			m_fullyGrown  = false;
 			m_harvestable = false;
 			m_state       = qMax( 0, m_state - 1 );
 			setGrowTime();

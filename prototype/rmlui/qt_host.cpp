@@ -58,6 +58,7 @@
 #include "pasture_choices.h"
 #include "auto_snapshot_schedule.h"
 #include "world_probe_actions.h"
+#include "colony_work_orders.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -242,11 +243,11 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 35> WorldButtonIds{
+constexpr std::array<const char*, 55> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
-    "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
-    "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation",
-    "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats",
+    "auto_orders", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
+    "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
     "squad_next", "squad_remove", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
@@ -344,9 +345,14 @@ public:
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
     void ReleaseWorldRenderer() {
+        orders_ = {};
+        historyPage_ = 0;
+        historyMode_ = 0;
+        historyRefresh_ = 0;
         autoSnapshots_.disable();
         designationActive_ = false;
         selectedFarmTile_ = 0;
+        recipeShop_ = 0;
         frameChecked_ = false;
         frameCountdown_ = 30;
         if (!worldRenderer_) return;
@@ -430,9 +436,47 @@ public:
         requestUpdate();
     }
 
+    void ColonyHistory(const std::string& action = {}) {
+        if (!worldViewActive_ || !document_ || worldIoPending_) return;
+        if (action == "auto_orders") orders_.toggle();
+        if (action == "history_colony" || action == "history_battle") {
+            const int mode = action == "history_colony" ? 1 : 2;
+            historyMode_ = historyMode_ == mode ? 0 : mode;
+            historyPage_ = 0;
+        }
+        if (action == "history_newer") --historyPage_;
+        if (action == "history_older") ++historyPage_;
+        if (action.empty() && GameState::tick < historyRefresh_) return;
+        historyRefresh_ = GameState::tick + 60;
+        const auto label = [&](const char* id, const std::string& value) {
+            if (auto* e = document_->GetElementById(id))
+                if (e->GetInnerRML() != value) e->SetInnerRML(value);
+        };
+        label("auto_orders", orders_.enabled ? "Auto food and drink ON" : "Auto food and drink OFF");
+        label("history_colony", historyMode_ == 1 ? "Close history" : "History");
+        label("history_battle", historyMode_ == 2 ? "Close battles" : "Battles");
+        if (auto* panel = document_->GetElementById("history_panel"))
+            panel->SetProperty("display", historyMode_ ? "block" : "none");
+        if (!historyMode_) return;
+        const auto entries = Global::logger().history(historyMode_ == 2);
+        const int pages = std::max(1,(int(entries.size())+3)/4);
+        historyPage_ = std::clamp(historyPage_,0,pages-1);
+        std::string text = entries.empty() ? "No events this session." :
+            "Session " + std::to_string(historyPage_+1) + "/" + std::to_string(pages);
+        for (int i=4*historyPage_; i<std::min(int(entries.size()),4*historyPage_+4); ++i) {
+            const auto& entry = entries[i];
+            text += "<br/>" + EscapeRmlText(entry.dateTime + "  " + entry.message);
+        }
+        label("history_entries",text);
+    }
+
     void RefreshSimulationStatus() {
         if (!document_ || !engineProbe_ || !engineProbe_->hasGame()) return;
+        if (worldViewActive_ && !worldIoPending_ && !engineProbe_->paused() && Global::eventConnector)
+            orders_.update(Global::eventConnector->game());
+        ColonyHistory();
         RefreshSquadStatus();
+        if (selectedFarmTile_ || recipeShop_) WorkshopMenu();
         if (auto* status = document_->GetElementById("simulation_status")) {
             const std::string text = std::string("Simulation: ") +
                 (engineProbe_->paused() ? "Paused" : "Running") +
@@ -520,12 +564,18 @@ public:
         RefreshDesignationMode();
     }
 
-    void ToggleRoomDesignation() {
+    void ToggleRoomDesignation(const QString& action) {
         if (!worldViewActive_ || !Global::sel || !document_) return;
-        const bool turnOff = Global::sel->action() == "CreateRoom" && designationActive_;
+        const bool turnOff = Global::sel->action() == action && designationActive_;
         designationActive_ = !turnOff;
         if (turnOff) Global::sel->clear();
-        else Global::sel->setAction("CreateRoom");
+        else {
+            Global::sel->setAction(action);
+            if (action == "BuildItem") {
+                Global::sel->setItemID("Bed");
+                Global::sel->setMaterials({"Pine"});
+            }
+        }
         RefreshDesignationMode();
     }
 
@@ -573,7 +623,7 @@ public:
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
         if (farm) {
-            constexpr std::array<const char*, 4> crops{"Wheat", "Carrot", "Potato", "Barley"};
+            constexpr std::array<const char*, 5> crops{"Wheat", "Strawberry", "Carrot", "Potato", "Barley"};
             const auto current = std::find_if(crops.begin(), crops.end(), [farm](const char* crop) {
                 return farm->plantType() == QLatin1String(crop);
             });
@@ -589,6 +639,97 @@ public:
         auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
         if (farm) farm->setHarvest(!farm->harvest());
         RefreshFarmCropStatus();
+    }
+
+    static QString RecipeLabel(const QString& id) {
+        if (id == "FlourKitchen") return "Mill flour";
+        if (id == "Wine") return "Berry wine";
+        QString text;
+        for (const auto c : id) {
+            if (c.isUpper() && !text.isEmpty()) text += ' ';
+            text += c;
+        }
+        return text;
+    }
+
+    void WorkshopMenu(const std::string& action = {}) {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        auto* shop = game && selectedFarmTile_ ? game->wsm()->workshopAt(Position(selectedFarmTile_)) : nullptr;
+        const auto write = [&](const char* id, const std::string& text) {
+            if (auto* element = document_->GetElementById(id))
+                if (element->GetInnerRML() != text) element->SetInnerRML(text);
+        };
+        if (!shop || shop->crafts().isEmpty()) {
+            recipeShop_ = 0;
+            write("recipe_title", "Inspect a kitchen, distillery or sawmill.");
+            write("recipe_inputs", "Choose a workshop to see its ingredients.");
+            write("recipe_status", "");
+            return;
+        }
+        const bool changed = recipeShop_ != shop->id() || !shop->crafts().contains(recipeId_);
+        if (changed || action == "recipe_prev" || action == "recipe_next") {
+            recipeShop_ = shop->id();
+            recipeId_ = WorkshopOrder::browse(shop, changed ? QString() : recipeId_,
+                                              changed ? 0 : action == "recipe_next" ? 1 : -1);
+            recipePins_.clear();
+            ingredientSlot_ = 0;
+            recipeMessage_.clear();
+            if (changed && !action.empty()) { WorkshopMenu(); return; }
+        }
+        if (!action.empty()) recipeMessage_.clear();
+        if (action == "recipe_auto") recipePins_.clear();
+        auto order = WorkshopOrder::resolve(shop, game->inv(), recipeId_, recipePins_);
+        if (order.ingredients.isEmpty()) {
+            write("recipe_title", "Recipe unavailable");
+            write("recipe_inputs", "");
+            write("recipe_status", "Choose another recipe.");
+            return;
+        }
+        if (action == "recipe_slot") ingredientSlot_ = (ingredientSlot_ + 1) % order.ingredients.size();
+        if (action == "recipe_material") {
+            const auto& input = order.ingredients.at(ingredientSlot_);
+            if (!input.choices.isEmpty()) {
+                const int next = (input.choices.indexOf(input.material) + 1) % input.choices.size();
+                recipePins_[ingredientSlot_] = input.choices[next];
+                order = WorkshopOrder::resolve(shop, game->inv(), recipeId_, recipePins_);
+            } else recipeMessage_ = "No suitable material in stock.";
+        } else if (action == "recipe_once" || action == "recipe_repeat") {
+            const bool repeat = action == "recipe_repeat";
+            switch (WorkshopOrder::queue(shop, game->inv(), recipeId_, recipePins_, repeat)) {
+            case WorkshopOrder::Result::Missing: recipeMessage_ = "Missing ingredients."; break;
+            case WorkshopOrder::Result::Repeating: recipeMessage_ = "Already repeating."; break;
+            case WorkshopOrder::Result::Queued:
+                recipeMessage_ = repeat ? "Repeat queued." : "Batch queued.";
+                break;
+            }
+        } else if (action == "recipe_stop") {
+            recipeMessage_ = WorkshopOrder::stopRepeat(shop, recipeId_) ? "Repeat stopped." : "No repeat for this recipe.";
+        }
+        write("recipe_title", EscapeRmlText(QString("%1  %2/%3  |  %4").arg(shop->type())
+              .arg(shop->crafts().indexOf(recipeId_) + 1).arg(shop->crafts().size()).arg(RecipeLabel(recipeId_))));
+        std::string details = EscapeRmlText(QString("Makes %1 %2 | Free / needed").arg(order.yieldCount).arg(RecipeLabel(order.output)));
+        int slot = 0;
+        for (const auto& input : order.ingredients) {
+            details += "<br/>";
+            if (slot == ingredientSlot_) details += "&gt; ";
+            const auto material = input.material.isEmpty()
+                ? (input.requirement.isEmpty() ? QString("any") : input.requirement) : RecipeLabel(input.material);
+            details += EscapeRmlText(QString("%1%2 (%3) %4/%5").arg(RecipeLabel(input.item))
+                .arg(recipePins_.contains(slot) ? " fixed" : "").arg(material)
+                .arg(input.available).arg(input.amount));
+            ++slot;
+        }
+        write("recipe_inputs", details);
+        int batches = 0;
+        bool repeating = false;
+        for (const auto& job : shop->jobList()) if (job.craftID == recipeId_) {
+            if (job.mode == CraftMode::Repeat) repeating = true;
+            else ++batches;
+        }
+        write("recipe_status", EscapeRmlText(QString("%1 | %2 queued%3  %4")
+              .arg(order.ready() ? "Ready" : "Short on supplies").arg(batches)
+              .arg(repeating ? " | Repeating" : "").arg(recipeMessage_)));
     }
 
     void ToggleWorkshop(const QString& type) {
@@ -706,15 +847,17 @@ public:
         if (status) status->SetInnerRML("Queued one plank.");
     }
 
-    void ToggleWallDesignation() {
+    void ToggleWallDesignation(bool granite = false) {
         if (!worldViewActive_ || !Global::sel || !document_) return;
-        const bool turnOff = Global::sel->action() == "BuildWall" && designationActive_;
+        const QString wallType = granite ? "BlockWall" : "PlankWall";
+        const bool turnOff = Global::sel->action() == "BuildWall" && designationActive_ &&
+                             Global::sel->itemID() == wallType;
         designationActive_ = !turnOff;
         if (turnOff) Global::sel->clear();
         else {
             Global::sel->setAction("BuildWall");
-            Global::sel->setItemID("PlankWall");
-            Global::sel->setMaterials({"Pine"});
+            Global::sel->setItemID(wallType);
+            Global::sel->setMaterials({granite ? "Granite" : "Pine"});
         }
         RefreshDesignationMode();
     }
@@ -737,9 +880,12 @@ public:
         const bool trees = Global::sel && Global::sel->action() == "FellTree";
         const bool stockpile = Global::sel && Global::sel->action() == "CreateStockpile";
         const bool farm = Global::sel && Global::sel->action() == "CreateFarm";
+        const bool dorm = Global::sel && Global::sel->action() == "CreateDorm";
+        const bool bed = Global::sel && Global::sel->action() == "BuildItem";
         const bool room = Global::sel && Global::sel->action() == "CreateRoom";
         const bool floor = Global::sel && Global::sel->action() == "BuildFloor";
         const bool wall = Global::sel && Global::sel->action() == "BuildWall";
+        const bool granite = wall && Global::sel->itemID() == "BlockWall";
         const bool pasture = Global::sel && Global::sel->action() == "CreatePasture";
         const bool workshop = Global::sel && Global::sel->action() == "BuildWorkshop";
         const bool sawmill = workshop && Global::sel->itemID() == "Sawmill";
@@ -755,12 +901,18 @@ public:
             button->SetInnerRML(stockpile && designationActive_ ? "Cancel stockpile" : "Create stockpile");
         if (auto* button = document_->GetElementById("toggle_farm_designation"))
             button->SetInnerRML(farm && designationActive_ ? "Cancel farm" : "Create farm");
+        if (auto* button = document_->GetElementById("toggle_dorm"))
+            button->SetInnerRML(dorm && designationActive_ ? "Cancel dorm" : "Create shared dorm");
+        if (auto* button = document_->GetElementById("toggle_bed"))
+            button->SetInnerRML(bed && designationActive_ ? "Cancel bed" : "Place pine bed");
         if (auto* button = document_->GetElementById("toggle_room_designation"))
             button->SetInnerRML(room && designationActive_ ? "Cancel room" : "Create personal room");
         if (auto* button = document_->GetElementById("toggle_floor_designation"))
             button->SetInnerRML(floor && designationActive_ ? "Cancel floor placement" : "Build plank floor (pine)");
         if (auto* button = document_->GetElementById("toggle_wall_designation"))
-            button->SetInnerRML(wall && designationActive_ ? "Cancel wall placement" : "Build plank wall (pine)");
+            button->SetInnerRML(wall && !granite && designationActive_ ? "Cancel wall placement" : "Build plank wall (pine)");
+        if (auto* button = document_->GetElementById("toggle_granite_wall"))
+            button->SetInnerRML(granite && designationActive_ ? "Cancel granite wall" : "Build granite wall");
         if (auto* button = document_->GetElementById("toggle_pasture_designation"))
             button->SetInnerRML(pasture && designationActive_ ? "Cancel pasture" : "Create pasture");
         if (auto* button = document_->GetElementById("toggle_sawmill"))
@@ -773,9 +925,11 @@ public:
             status->SetInnerRML(distillery ? "Distillery: click a clear area to place the construction job." :
                 kitchen ? "Kitchen: click a clear area to place the construction job." :
                 sawmill ? "Sawmill: click a clear area to place the construction job." :
-                wall ? "Plank wall: click two corners on clear floor." :
+                wall ? "Choose two corners on clear floor to build the wall." :
                 pasture ? "Pasture: click two corners on walkable soil." :
                 floor ? "Plank floor: PageUp to the empty level above ground, then click two corners." :
+                bed ? "Click a clear dorm tile to place a bed." :
+                dorm ? "Choose two corners, then place beds inside the dorm." :
                 room ? "Room: click two corners on clear walkable floor." :
                 farm ? "Farm: click two corners on walkable soil." :
                 stockpile ? "Stockpile: click two corners on walkable floor." :
@@ -817,8 +971,11 @@ public:
     void NavigateWorldHud(int direction) {
         if (!document_ || !direction) return;
         const int count = int(WorldButtonIds.size());
-        worldHudIndex_ = worldHudIndex_ < 0 ? (direction > 0 ? 0 : count - 1)
-            : (worldHudIndex_ + direction + count) % count;
+        do {
+            worldHudIndex_ = worldHudIndex_ < 0 ? (direction > 0 ? 0 : count - 1)
+                : (worldHudIndex_ + direction + count) % count;
+        } while (!historyMode_ && (std::string(WorldButtonIds[size_t(worldHudIndex_)]) == "history_newer"
+                                || std::string(WorldButtonIds[size_t(worldHudIndex_)]) == "history_older"));
         if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
             button->Focus(true);
         pendingWorldScroll_ = true;
@@ -988,6 +1145,7 @@ public:
                                  [this](unsigned int tileId) {
                     if (!document_ || !worldViewActive_) return;
                     selectedFarmTile_ = tileId;
+                    WorkshopMenu();
                     RefreshFarmCropStatus();
                     RefreshPastureStatus();
                     if (auto* status = document_->GetElementById("sawmill_status")) {
@@ -1048,6 +1206,7 @@ public:
             }
         }
         worldViewActive_ = true;
+        WorkshopMenu();
         RefreshAutoSnapshotButton();
         showingEmbark_ = false;
         RefreshSquadStatus();
@@ -1293,7 +1452,7 @@ public:
     void ChangeEmbarkOption(const std::string& id) {
         if (id == "embark_name") embarkNameIndex_ = (embarkNameIndex_ + 1) % int(EmbarkNames.size());
         else if (id == "embark_seed") embarkSeed_ = QString::number(QRandomGenerator::global()->bounded(100000, 1000000));
-        else if (id == "embark_settlers") embarkSettlers_ = embarkSettlers_ == 5 ? 1 : embarkSettlers_ + 2;
+        else if (id == "embark_settlers") embarkSettlers_ = embarkSettlers_ == KnomiraShellEngineProbe::MaxSettlers ? 1 : embarkSettlers_ + 1;
         RefreshEmbarkSetup();
     }
 #endif
@@ -1800,6 +1959,7 @@ protected:
                 if (event->button() == Qt::RightButton && Global::sel && !Global::sel->hasAction() &&
                     Global::eventConnector) {
                     selectedFarmTile_ = 0;
+                    WorkshopMenu();
                     RefreshFarmCropStatus();
                     RefreshPastureStatus();
                     UpdateProbeMouse(event->position(), event->modifiers());
@@ -1920,7 +2080,9 @@ protected:
                                 ? "Cannot mine this tile. Select a mineable wall."
                                 : orderAction == "FellTree" ? "Cannot fell this tile. Select a tree."
                                 : orderAction == "CreateFarm" ? "Cannot create a farm here. Select walkable soil."
-                                : orderAction == "CreateRoom" ? "Cannot create a room here. Select clear floor."
+                                : orderAction == "BuildItem" ? "Select a clear floor tile for the bed." :
+                                orderAction == "CreateDorm" ? "Select clear floor for the dorm." :
+                                orderAction == "CreateRoom" ? "Cannot create a room here. Select clear floor."
                                 : orderAction == "BuildFloor" ? "Cannot build here. Select a clear floor location."
                                 : orderAction == "BuildWall" ? "Cannot build a wall here. Select clear floor."
                                 : orderAction == "CreatePasture" ? "Cannot create a pasture here. Select walkable soil."
@@ -1949,7 +2111,9 @@ protected:
                             for (const auto id : game->spm()->allStockpiles()) {
                                 if (!stockpilesBefore.contains(id)) {
                                     if (auto* stockpile = game->spm()->getStockpile(id)) {
-                                        const QStringList choices{"General storage", "Food and drinks", "Farm goods"};
+                                        QStringList choices{"General storage", "Food and drinks", "Farm goods"};
+                                        const int firstResource = choices.size();
+                                        for (const auto& resource : ShellResources) choices.append(resource.label);
                                         const bool wasPaused = engineProbe_->paused();
                                         worldIoPending_ = true;
                                         engineProbe_->setPaused(true);
@@ -1961,7 +2125,10 @@ protected:
                                             ? QStringList{}
                                             : preset == choices.at(1) ? QStringList{"Food", "Drinks"}
                                             : QStringList{"Grown"};
-                                        configureNewShellStockpile(*stockpile, *game->inv(), categories);
+                                        const auto index = choices.indexOf(preset);
+                                        if (accepted && index >= firstResource)
+                                            configureResourceStockpile(*stockpile, *game->inv(), ShellResources[index - firstResource]);
+                                        else configureNewShellStockpile(*stockpile, *game->inv(), categories);
                                         engineProbe_->setPaused(wasPaused);
                                         worldIoPending_ = false;
                                         RefreshSimulationStatus();
@@ -1977,7 +2144,7 @@ protected:
                         if (!status) return;
                         if (Global::sel->hasFirstClick()) {
                             status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
-                        } else if (orderAction == "CreateRoom") {
+                        } else if (orderAction == "CreateRoom" || orderAction == "CreateDorm") {
                             const int count = game ? game->rm()->allRooms().size() : 0;
                             status->SetInnerRML("Room designation completed | Total rooms: " + std::to_string(count));
                         } else if (orderAction == "CreatePasture") {
@@ -1992,8 +2159,9 @@ protected:
                         } else {
                             const int added = engineProbe_->jobCount() - before;
                             status->SetInnerRML(std::string(orderAction == "Mine" ? "Mining" :
+                                orderAction == "BuildItem" ? "Bed" :
                                 orderAction == "BuildFloor" ? "Plank floor" :
-                                orderAction == "BuildWall" ? "Plank wall" :
+                                orderAction == "BuildWall" ? "Wall" :
                                 orderAction == "BuildWorkshop" ? "Workshop" : "Tree felling") +
                                 " designation | Jobs added: " + std::to_string(added) +
                                 " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
@@ -2604,8 +2772,8 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
-                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_floor_designation", "toggle_wall_designation", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats",
+                               "exit_world_probe", "auto_orders", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
@@ -2652,7 +2820,7 @@ private:
         if (pendingWorldScroll_ && document_) {
             if (worldHudIndex_ >= 0)
                 if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
-                    button->ScrollIntoView();
+                    KnomiraInput::ScrollWorldControl(button);
             pendingWorldScroll_ = false;
         }
 #endif
@@ -2733,7 +2901,7 @@ private:
     bool pendingWorldScroll_ = false;
     bool showingEmbark_ = false;
     int embarkNameIndex_ = 0;
-    int embarkSettlers_ = 3;
+    int embarkSettlers_ = KnomiraShellEngineProbe::DefaultSettlers;
     QString embarkSeed_ = QStringLiteral("120531");
 #endif
     bool swallowBindingMouseRelease_ = false;
@@ -2757,6 +2925,10 @@ private:
     int frameCountdown_ = 30;
     bool worldViewActive_ = false;
     unsigned int selectedFarmTile_ = 0;
+    unsigned int recipeShop_ = 0;
+    QString recipeId_, recipeMessage_;
+    int ingredientSlot_ = 0;
+    QMap<int, QString> recipePins_;
     bool startPending_ = false;
     bool worldHudConnected_ = false;
     bool worldIoPending_ = false;
@@ -2768,6 +2940,9 @@ private:
     QPointF worldPressPosition_;
     QPointF lastWorldPanPosition_;
     std::string worldCameraStatus_;
+    ColonyWorkOrders orders_;
+    int historyMode_ = 0, historyPage_ = 0;
+    quint64 historyRefresh_ = 0;
     std::string simulationStatus_;
 #endif
     std::unique_ptr<QOpenGLContext> glContext_;
@@ -2813,6 +2988,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
                                   Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    } else if (id == "auto_orders" || id.rfind("history_",0) == 0) {
+        window_->ColonyHistory(id);
     } else if (id == "world_pause" || id == "world_resume") {
         window_->SetSimulationPaused(id == "world_pause");
     } else if (id == "world_normal" || id == "world_fast") {
@@ -2841,17 +3018,25 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id == "toggle_farm_designation") {
         window_->ToggleFarmDesignation();
     } else if (id == "toggle_room_designation") {
-        window_->ToggleRoomDesignation();
+        window_->ToggleRoomDesignation("CreateRoom");
+    } else if (id == "toggle_dorm") {
+        window_->ToggleRoomDesignation("CreateDorm");
+    } else if (id == "toggle_bed") {
+        window_->ToggleRoomDesignation("BuildItem");
     } else if (id == "toggle_floor_designation") {
         window_->ToggleFloorDesignation();
     } else if (id == "toggle_wall_designation") {
         window_->ToggleWallDesignation();
+    } else if (id == "toggle_granite_wall") {
+        window_->ToggleWallDesignation(true);
     } else if (id == "toggle_pasture_designation") {
         window_->TogglePastureDesignation();
     } else if (id == "cycle_farm_crop") {
         window_->CycleFarmCrop();
     } else if (id == "toggle_farm_harvest") {
         window_->ToggleFarmHarvest();
+    } else if (id.rfind("recipe_", 0) == 0) {
+        window_->WorkshopMenu(id);
     } else if (id == "toggle_sawmill") {
         window_->ToggleWorkshop("Sawmill");
     } else if (id == "toggle_kitchen") {

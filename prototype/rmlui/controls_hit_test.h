@@ -6,6 +6,13 @@
 #include <string>
 
 namespace KnomiraInput {
+inline void ScrollWorldControl(Rml::Element* button) {
+    Rml::ScrollIntoViewOptions options;
+    options.vertical = Rml::ScrollAlignment::Center;
+    options.horizontal = Rml::ScrollAlignment::Nearest;
+    button->ScrollIntoView(options);
+}
+
 inline std::string FindBindingIdAtHover(Rml::Element* hover) {
     constexpr const char* slotPrefix = "binding_slot_";
     constexpr size_t slotPrefixLength = 13; // strlen("binding_slot_")

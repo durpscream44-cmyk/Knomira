@@ -265,6 +265,7 @@ unsigned int StockpileManager::getJob()
 			{
 				emit signalSuspendStatusChanged( stockpileID );
 			}
+			emit signalHaulDispatched( job );
 			return job;
 		}
 	}
@@ -278,6 +279,7 @@ unsigned int StockpileManager::getJob()
 			{
 				emit signalSuspendStatusChanged( stockpileID );
 			}
+			emit signalHaulDispatched( job );
 			return job;
 		}
 	}
@@ -294,6 +296,7 @@ bool StockpileManager::finishJob( unsigned int jobID )
 	{
 		if ( sp->finishJob( jobID ) )
 		{
+			emit signalHaulEnded( jobID, true );
 			return true;
 		}
 	}
@@ -314,6 +317,7 @@ bool StockpileManager::giveBackJob( unsigned int jobID )
 			{
 				emit signalSuspendStatusChanged( sp->id() );
 			}
+			emit signalHaulEnded( jobID, false );
 			return true;
 		}
 	}

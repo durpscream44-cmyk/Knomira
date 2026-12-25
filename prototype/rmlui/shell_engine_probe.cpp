@@ -2,6 +2,7 @@
 // The target compiling this file MUST carry KNOMIRA_ISOLATED_TEST_DATA_ROOT.
 #include "shell_engine_probe.h"
 #include "session_archive.h"
+#include "embark_world.h"
 
 #include "../../src/base/config.h"
 #include "../../src/base/db.h"
@@ -92,7 +93,7 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
         colonyName.contains('/') || colonyName.contains('\\') || colonyName.contains(':') ||
         colonyName == "." || colonyName == ".." || colonySeed.isEmpty() || colonySeed.size() > 12 ||
         !std::all_of(colonySeed.cbegin(), colonySeed.cend(), [](QChar c) { return c.isDigit(); }) ||
-        settlers < 1 || settlers > 5)
+        settlers < 1 || settlers > MaxSettlers)
         return fail(error, QStringLiteral("Invalid colony setup."));
     if (!prepare(error) || !prepareContent(error)) return false;
     if (manager_->game())
@@ -104,17 +105,13 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
     embark->setSeed(colonySeed);
     if (embark->kingdomName() != colonyName || embark->seed() != colonySeed)
         return fail(error, QStringLiteral("Test embark values could not be applied."));
-    embark->setWorldSize(64);
-    embark->setZLevels(130);
-    embark->setGround(100);
-    embark->setNumGnomes(settlers);
-    embark->setPeaceful(false);
-    embark->setOceanSize(0);
-    embark->setRivers(0);
+    configureEmbarkWorld(embark, settlers);
     manager_->eventConnector()->onStartNewGame();
     if (!manager_->game())
         return fail(error, QStringLiteral("Original engine did not create a test colony."));
     manager_->eventConnector()->onSetPause(true);
+    if (manager_->game()->gm()->gnomes().size() != settlers)
+        return fail(error, QStringLiteral("Colony started with an unexpected population."));
     return true;
 }
 

@@ -13,6 +13,11 @@
 #include <cstdio>
 #include <string>
 
+struct RecipeClick final : Rml::EventListener {
+    int clicks = 0;
+    void ProcessEvent(Rml::Event&) override { ++clicks; }
+};
+
 class NullRenderer final : public Rml::RenderInterface {
 public:
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>,
@@ -164,10 +169,56 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, "Category controls overlap the help text\n");
                     status = 8;
                 }
+                element("screen")->SetProperty("display", "none");
+                auto* hud = element("world_hud");
+                if (!hud || !element("recipe_title") || !element("recipe_inputs") || !element("recipe_status")) {
+                    status = 11;
+                } else {
+                    hud->SetProperty("display", "block");
+                    element("history_panel")->SetProperty("display", "block");
+                    element("history_entries")->SetInnerRML("Y1 Spring 4 12:00 A raid arrived.<br/>A worker fell.");
+                    element("recipe_title")->SetInnerRML("Kitchen 13/27 | Shepherds Pie");
+                    element("recipe_inputs")->SetInnerRML("Makes 1 Shepherds Pie<br/>&gt; Vegetable (Carrot) 2/1"
+                        "<br/>Vegetable (Carrot) 1/1<br/>Vegetable (Potato) 1/1<br/>Meat (Chicken) 1/1");
+                    element("recipe_status")->SetInnerRML("Ready | 1 queued | Repeating");
+                    for (auto size : {Rml::Vector2i(1280, 800), Rml::Vector2i(1024, 600)}) {
+                        context->SetDimensions(size);
+                        context->Update();
+                        for (auto id : {"auto_orders", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                                        "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
+                            auto* b = element(id);
+                            if (!b) { status = 12; continue; }
+                            b->Focus(true);
+                            KnomiraInput::ScrollWorldControl(b);
+                            context->Update();
+                            const auto center = b->GetAbsoluteOffset(Rml::BoxArea::Border) +
+                                Rml::Vector2f(b->GetOffsetWidth() / 2.f, b->GetOffsetHeight() / 2.f);
+                            context->ProcessMouseMove(int(center.x), int(center.y), 0);
+                            auto* hit = context->GetElementAtPoint(center);
+                            if (hit != b) std::printf("Hit %s instead of %s\n", hit ? hit->GetTagName().c_str() : "null", id);
+                            while (hit && hit != b) hit = hit->GetParentNode();
+                            if (!hit || center.y < 0 || center.y >= size.y || right(b) > right(hud)) {
+                                std::fprintf(stderr, "Cannot reach %s at %.1f %.1f in %d x %d\n",
+                                             id, center.x, center.y, size.x, size.y);
+                                status = 13;
+                            }
+                            RecipeClick listener;
+                            b->AddEventListener("click", &listener);
+                            context->ProcessMouseButtonDown(0, 0);
+                            context->ProcessMouseButtonUp(0, 0);
+                            b->Click();
+                            b->RemoveEventListener("click", &listener);
+                            if (listener.clicks != 2) {
+                                std::fprintf(stderr, "Expected pointer and activation clicks for %s\\n", id);
+                                status = 14;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
     Rml::Shutdown();
-    if (status == 0) std::puts("PASS: visible binding table has non-overlapping full-width columns.");
+    if (status == 0) std::puts("PASS: binding table geometry and recipe control hit tests.");
     return status;
 }
