@@ -72,6 +72,8 @@ static void advance(GameManager& manager, int ticks) {
     require(GameState::tick == start + ticks, "Simulation failed to advance every tick");
 }
 
+#include "workshop_recipes_test.h"
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("ALSOFT_DRIVERS", "null");
@@ -135,6 +137,14 @@ int main(int argc, char** argv) {
         settings->setSeed("120531");
         if (defaultCaravan && qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1)
             configureEmbarkWorld(settings, settings->numGnomes());
+        const bool recipes = qEnvironmentVariableIntValue("KNOMIRA_TEST_RECIPES") == 1;
+        if (recipes) {
+            require(defaultCaravan && qEnvironmentVariableIntValue("KNOMIRA_PLAYABLE_WORLD") == 1,
+                    "Recipes require the isolated playable caravan");
+            for (const auto& item : settings->startingItems())
+                if (QStringList{"Bread", "Wine", "Fruit", "Grain", "Plank", "RawWood"}.contains(item.itemSID))
+                    settings->removeStartingItem(item.itemSID + "_" + item.mat1 + "_" + item.mat2);
+        }
         if (!defaultCaravan) {
             settings->setKingdomName("Food Production");
             settings->setWorldSize(64);
@@ -204,6 +214,16 @@ int main(int argc, char** argv) {
         };
         if (defaultCaravan) {
             require(game && game->gm()->gnomes().size() == 10, "Default caravan did not spawn ten gnomes");
+            if (recipes) {
+                auto* kitchen = buildWorkshop("Kitchen");
+                auto* distillery = buildWorkshop("Distillery");
+                auto* sawmill = buildWorkshop("Sawmill");
+                const bool passed = testWorkshopRecipes(manager, {kitchen, distillery, sawmill});
+                connector->onEndGame();
+                Global::cfg = nullptr;
+                qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+                return passed ? 0 : 1;
+            }
             const auto plantStrawberries = [&](int limit) {
                 // Issue ordinary farm commands using only the caravan's seeds.
                 const Position worker = game->gm()->gnomes().first()->getPos();
