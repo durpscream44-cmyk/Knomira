@@ -268,6 +268,10 @@ int main(int argc, char** argv)
                 game->w()->world().size() == 64 * 64 * 130 && game->gm()->gnomes().size() == 1,
                 "real New Game did not create a populated world");
         require(game->mil()->squads().size() == 1, "default squad initialization failed");
+        // Raiders must be a target before the first raid, or squads cannot be told to fight them.
+        require(std::any_of(game->mil()->squads().first().priorities.begin(), game->mil()->squads().first().priorities.end(),
+                            [](const TargetPriority& p) { return p.type == "Goblin"; }),
+                "default squad cannot target goblins");
         const auto firstSquad = game->mil()->squads().first().id;
         const auto secondSquad = game->mil()->addSquad();
         game->mil()->moveSquadUp(secondSquad);
