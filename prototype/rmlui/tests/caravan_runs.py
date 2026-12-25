@@ -1,0 +1,125 @@
+"""Run isolated caravan scenarios sequentially with the food-year test on PATH's runtime dependencies."""
+import argparse
+import csv
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[3]
+SETTINGS = ROOT / "content/JSON/newgame.json"
+RESULTS = ROOT / "build/caravan-results"
+FIELDS = "tick living bread fruit wine grain seeds".split()
+SAMPLE = re.compile(r"Default supplies " + " ".join(key + r" (\d+)" for key in FIELDS))
+LOSS = re.compile(r"Default caravan loss tick (\d+) year (\d+) gnome (\d+) last hunger ([-.\d]+) thirst ([-.\d]+)")
+
+
+def save(path, data):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    temp.replace(path)
+
+
+def run(args, scenario):
+    now = datetime.now(timezone.utc)
+    folder = RESULTS / (now.strftime("%Y%m%dT%H%M%S%fZ") + "-" + scenario)
+    folder.mkdir(parents=True)
+    env = os.environ.copy()
+    env.update(KNOMIRA_RUN_FOOD_YEAR="1", KNOMIRA_DEFAULT_CARAVAN="1",
+               KNOMIRA_DEFAULT_NEWGAME_FILE=str(SETTINGS), KNOMIRA_FOOD_YEARS=str(args.years),
+               KNOMIRA_DEFAULT_FORAGE=str(int(scenario == "forage-farms")),
+               KNOMIRA_DEFAULT_FARM_SETUP=str(int(scenario != "idle")),
+               KNOMIRA_PLAYABLE_WORLD=str(int(not args.bundled_world)))
+    info = dict(scenario=scenario, started=now.isoformat(), years=args.years, seed=120531,
+                world="bundled" if args.bundled_world else "playable", ticks_per_minute=1,
+                executable_sha256=hashlib.sha256(args.exe.read_bytes()).hexdigest(),
+                caravan_sha256=hashlib.sha256(SETTINGS.read_bytes()).hexdigest(),
+                status="incomplete", losses=[])
+    path = folder / "result.json"
+    save(path, info)
+    print(folder, flush=True)
+    start = time.monotonic()
+    with (folder / "run.log").open("wb") as log:
+        result = subprocess.run([str(args.exe)], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    info.update(seconds=round(time.monotonic() - start, 2), exit_code=result.returncode)
+    rows = []
+    for line in (folder / "run.log").read_text(errors="replace").splitlines():
+        if match := SAMPLE.fullmatch(line):
+            rows.append(dict(zip(FIELDS, map(int, match.groups()))))
+        if match := LOSS.fullmatch(line):
+            info["losses"].append(dict(zip(("tick", "year", "id", "hunger", "thirst"), match.groups())))
+        if line.startswith("Food year failed"):
+            info["error"] = line
+    with (folder / "daily.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    if rows:
+        info.update(initial=rows[0], final=rows[-1])
+    if result.returncode == 1 and info["losses"]:
+        info["status"] = "loss"
+    elif result.returncode == 0 and len(rows) > 1 and not info["losses"]:
+        info["status"] = "passed"
+    else:
+        info["status"] = "error"
+    save(path, info)
+    print(info["status"], info.get("final"), info["seconds"], "seconds", flush=True)
+    return info["status"]
+
+
+def summarize():
+    """Rebuild the comparison without running a simulation or changing past results."""
+    columns = ["run", "scenario", "world", "status", "exit_code", "seconds", "years",
+               "seed", "first_sample_without_bread_or_strawberries", *FIELDS,
+               "last_hunger", "last_thirst", "executable_sha256", "caravan_sha256"]
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    with (RESULTS / "comparison.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+        for path in sorted(RESULTS.glob("*/result.json")):
+            info = json.loads(path.read_text(encoding="utf-8"))
+            loss = next(iter(info["losses"]), {})
+            row = dict(info, run=path.parent.name, last_hunger=loss.get("hunger"),
+                       last_thirst=loss.get("thirst"), **info.get("final", {}))
+            daily = path.with_name("daily.csv")
+            if daily.exists():
+                with daily.open(newline="") as samples:
+                    row["first_sample_without_bread_or_strawberries"] = next(
+                        (r["tick"] for r in csv.DictReader(samples) if r["bread"] == r["fruit"] == "0"), "")
+            writer.writerow(row)
+    print(RESULTS / "comparison.csv")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", type=Path, default=ROOT / "build/lifecycle/Debug/knomira_food_year_test.exe")
+    parser.add_argument("--years", type=int, choices=(1, 3, 5, 10), default=10)
+    parser.add_argument("--bundled-world", action="store_true")
+    parser.add_argument("--summary", action="store_true", help="Rebuild comparison.csv only")
+    parser.add_argument("scenarios", nargs="*", metavar="idle|farms|forage-farms")
+    args = parser.parse_args()
+    if args.summary:
+        summarize()
+        return 0
+    if not args.scenarios or set(args.scenarios) - {"idle", "farms", "forage-farms"}:
+        parser.error("Choose one or more scenarios from idle, farms, forage-farms")
+    args.exe = args.exe.resolve(strict=True)
+    if not os.environ.get("KNOMIRA_TEST_CONTENT_DIR"):
+        parser.error("Set KNOMIRA_TEST_CONTENT_DIR to the authorized asset directory")
+    failed = False
+    for scenario in args.scenarios:
+        status = run(args, scenario)
+        summarize()
+        if status == "error":
+            return 2
+        failed |= status == "loss"
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
