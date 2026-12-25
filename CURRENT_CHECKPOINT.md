@@ -1,3 +1,19 @@
+# Knomira — packed workshop parts
+
+**CP-2026-12-25-02 · draft PR #118 · completion/ten-gnome-capacity**
+
+Source 1f8c835bb4011531444933087d31e7e4fdc82519. Local completion/packed-workshop-parts was clean at source commit. Previous head 16e100b passed RmlUi and Qt-hosted Windows checks with Game Shell still running at check-in. New CI pending publication. See PR #118 for current checks.
+
+New playable colonies carry enough pine furniture, barrels, an iron sawblade and an iron knife with pine handle for one kitchen, distillery and sawmill. Place them using the existing construction buttons. The default is ten gnomes. All supported populations get the same parts. No food, grain, drink, seed, skill or recipe adjustments. No production saves accessed.
+
+Debug world shell, controls layout, disposable save/load including fresh-process import, and food-year target built successfully. Layout and roundtrip returned 0. No desktop interaction verified.
+
+Run python prototype/rmlui/tests/caravan_runs.py kits kits with the local runtime and authorized test content as below. Two isolated playable starts on seed 120531 assembled all three through construction jobs at ticks 833 and 769. Both crews retained all ten original gnomes through the final plank at ticks 2593 and 2577. Each observed flour 0 to 2, bread 32 to 34, beer 0 to 1 and planks 0 to 1 using caravan grain and a felled tree. No test injection or priority edits. Both exited 0 with one existing ERR000 empty-expression diagnostic from CanWork::parseGain. FlourKitchen lacks a Crafts_SkillGain row in the SQL, a possible cause. Local evidence under build/caravan-results/20261225T071115925572Z-kits and 20261225T071139868713Z-kits.
+
+Keep draft. Assembly is separate from survival. Next test the kit with ordinary farming, separate resource stockpiles, repeat production and no supplemental supplies. Track grain allocated to milling vs brewing and check that a player can replenish wheat. The historical survival results below predate the kit.
+
+---
+
 # Knomira — default caravan and repeatable survival reports
 
 **CP-2026-12-25-01 · draft PR #118 · completion/ten-gnome-capacity**
