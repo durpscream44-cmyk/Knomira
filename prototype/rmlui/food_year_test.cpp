@@ -37,6 +37,7 @@
 #include <QTimer>
 #include <QSet>
 #include <QMap>
+#include <QRect>
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
@@ -82,7 +83,7 @@ int main(int argc, char** argv) {
                 "Use one, four or ten test settlers");
         const int years = qEnvironmentVariableIsEmpty("KNOMIRA_FOOD_YEARS")
             ? 3 : qEnvironmentVariableIntValue("KNOMIRA_FOOD_YEARS");
-        require(years == 1 || years == 3 || years == 5, "Use one, three or five test years");
+        require(years == 1 || years == 3 || years == 5 || years == 10, "Use one, three, five or ten test years");
         const bool requireSustainability = qEnvironmentVariableIntValue("KNOMIRA_FOOD_REQUIRE_SUSTAINABLE") == 1;
         require(QDir::isAbsolutePath(content) && QFileInfo::exists(content + "/tilesheet/default.png"),
                 "Invalid authorized content directory");
@@ -219,6 +220,55 @@ int main(int argc, char** argv) {
             if (earlyOrders)
                 distilleries.last()->addJob("Beer", int(CraftMode::Repeat), 1, {"Wheat"});
         }
+        QMap<unsigned int, QString> resourcePiles;
+        // Optional resource-specific storage for the long-running test.
+        if (qEnvironmentVariableIntValue("KNOMIRA_FOOD_SEPARATE_STOCKPILES") == 1) {
+            struct StorageSpec { const char* item; const char* category; const char* group; int size; };
+            const StorageSpec specs[] = {
+                {"Bread", "Food", "Cooked", 38}, {"Beer", "Drinks", "Alcoholic", 24},
+                {"Grain", "Grown", "Plant", 16}, {"Flour", "Food", "Other", 16}
+            };
+            QList<QRect> areas;
+            for (const auto& spec : specs) {
+                Global::sel->setAction("CreateStockpile");
+                Position origin;
+                const int index = areas.size();
+                const QPoint corner = index == 0 ? QPoint(25, 25) :
+                                      index == 1 ? QPoint(1, 1) :
+                                      index == 2 ? QPoint(25, 1) : QPoint(1, 25);
+                bool found = false;
+                for (int dy = 0; dy < 4 && !found; ++dy)
+                    for (int dx = 0; dx < 4 && !found; ++dx) {
+                        Position candidate(corner.x() + dx, corner.y() + dy, worker.z);
+                        Global::sel->updateSelection(candidate, false, false);
+                        const auto& selection = Global::sel->getSelection();
+                        if (!selection.isEmpty() && selection.first().second &&
+                            !game->w()->plants().contains(candidate.toInt())) {
+                            origin = candidate;
+                            found = true;
+                        }
+                    }
+                require(found, "No room for separate resource stockpile");
+                Global::sel->updateSelection(origin, false, false);
+                require(!Global::sel->leftClick(origin, false, false), "Stockpile first corner failed");
+                Position end(corner.x() + spec.size - 1, corner.y() + spec.size - 1, origin.z);
+                Global::sel->updateSelection(end, false, false);
+                require(Global::sel->leftClick(end, false, false), "Stockpile second corner failed");
+                auto* pile = game->spm()->getStockpileAtPos(origin);
+                require(pile, "Resource stockpile missing");
+                for (const auto& category : game->inv()->categories()) pile->setCheckState(false, category);
+                pile->setCheckState(true, spec.category, spec.group, spec.item);
+                const auto active = pile->filter().getActive();
+                require(!active.isEmpty(), "Resource filter is empty");
+                for (const auto& entry : active)
+                    require(entry.first == QString::fromLatin1(spec.item), "Resource filter is not exclusive");
+                resourcePiles.insert(pile->id(), QString::fromLatin1(spec.item));
+                areas.append(QRect(origin.x, origin.y, spec.size, spec.size));
+                std::printf("Resource stockpile %s at %d %d fields %d\n", spec.item, origin.x, origin.y, pile->countFields());
+                Global::sel->clear();
+            }
+            std::fflush(stdout);
+        } else {
         // The default remains one 20-by-20 area. Larger test areas isolate
         // workshop throughput from a full stockpile.
         {
@@ -259,6 +309,7 @@ int main(int argc, char** argv) {
             Global::sel->clear();
         }
 
+        }
         config.set("DaysToNextAutoSave", 100000);
 
         Global::util->ticksPerMinute = 1;
@@ -530,6 +581,12 @@ int main(int argc, char** argv) {
                         auto* stockpile = game->spm()->getStockpile(id);
                         if (!stockpile) continue;
                         if (stockpile->stillHasJobs()) ++pendingHaulStockpiles;
+                        if (resourcePiles.contains(id)) {
+                            const auto item = resourcePiles.value(id);
+                            std::printf("Resource stock year %d %s %d pending %d\n",
+                                        int(GameState::year), item.toUtf8().constData(),
+                                        stockpile->count(item, "Wheat"), stockpile->stillHasJobs());
+                        }
                         for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
                             Position tile(x, y, worker.z);
                             if (game->spm()->getStockpileAtPos(tile) != stockpile) continue;
