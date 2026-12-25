@@ -653,6 +653,14 @@ bool CanWork::dropEquippedItem()
 	return false;
 }
 
+/// @brief Damage of an empty hand. Skill decides whether a punch lands, Strength how hard it is.
+///        Automatons have no Strength attribute and keep using their skill.
+int CanWork::unarmedDamage() const
+{
+	const int strength = attribute( "Str" );
+	return strength > 0 ? strength : qMax( 0, getSkillLevel( "Unarmed" ) );
+}
+
 /// @brief Updates combat stats and light for the given hand slot to reflect a newly equipped item.
 ///        Passing @p item = 0 reverts the hand to unarmed stats and removes any carried light source.
 /// @param item UID of the item being equipped, or 0 to unequip.
@@ -693,7 +701,7 @@ void CanWork::equipHand( unsigned int item, QString side )
 		if ( side == "Left" )
 		{
 			m_leftHandAttackSkill = getSkillLevel( "Unarmed" );
-			m_leftHandAttackValue = m_leftHandAttackSkill;
+			m_leftHandAttackValue = unarmedDamage();
 			m_leftHandArmed       = false;
 			m_leftHandHasWeapon   = false;
 
@@ -703,7 +711,7 @@ void CanWork::equipHand( unsigned int item, QString side )
 		else
 		{
 			m_rightHandAttackSkill = getSkillLevel( "Unarmed" );
-			m_rightHandAttackValue = m_rightHandAttackSkill;
+			m_rightHandAttackValue = unarmedDamage();
 			m_rightHandArmed       = false;
 		}
 	}

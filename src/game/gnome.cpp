@@ -150,10 +150,18 @@ Gnome::Gnome( QVariantMap& in, Game* game ) :
 		}
 	}
 
-	m_leftHandAttackSkill  = getSkillLevel( "Unarmed" );
-	m_leftHandAttackValue  = m_leftHandAttackSkill;
-	m_rightHandAttackSkill = getSkillLevel( "Unarmed" );
-	m_rightHandAttackValue = m_rightHandAttackSkill;
+	// Creature restored the saved combat values. Recalculate empty hands only, or a
+	// reloaded soldier would keep the weapon but strike with bare-hand values.
+	if ( !m_leftHandArmed )
+	{
+		m_leftHandAttackSkill = getSkillLevel( "Unarmed" );
+		m_leftHandAttackValue = unarmedDamage();
+	}
+	if ( !m_rightHandArmed )
+	{
+		m_rightHandAttackSkill = getSkillLevel( "Unarmed" );
+		m_rightHandAttackValue = unarmedDamage();
+	}
 
 	log( GameState::currentYearAndSeason );
 }

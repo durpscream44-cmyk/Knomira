@@ -292,53 +292,26 @@ void Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySid
 
 	if ( m_parts.contains( hitPart ) )
 	{
-		AnatomyPart& part = m_parts[hitPart];
-
-		if ( part.hp <= 0 )
+		// A hit on a destroyed part passes to the part it hangs from, up to three
+		// levels. Follow it by pointer: assigning through a reference would copy the
+		// parent over the destroyed part and leave the parent unhurt.
+		AnatomyPart* target = &m_parts[hitPart];
+		for ( int level = 0; level < 3 && target->hp <= 0; ++level )
 		{
-			if ( m_parts.contains( part.parent ) )
-			{
-				hitPart = part.parent;
-				part    = m_parts[hitPart];
-				if ( part.hp <= 0 )
-				{
-					if ( m_parts.contains( part.parent ) )
-					{
-						hitPart = part.parent;
-						part    = m_parts[hitPart];
-						if ( part.hp <= 0 )
-						{
-							if ( m_parts.contains( part.parent ) )
-							{
-								hitPart = part.parent;
-								part    = m_parts[hitPart];
-							}
-							else
-							{
-								m_status        = AnatomyStatus( m_status | AS_DEAD );
-								m_statusChanged = true;
-								return;
-							}
-						}
-					}
-					else
-					{
-						m_status        = AnatomyStatus( m_status | AS_DEAD );
-						m_statusChanged = true;
-						return;
-					}
-				}
-			}
-			else
+			auto parent = m_parts.find( target->parent );
+			if ( parent == m_parts.end() )
 			{
 				m_status        = AnatomyStatus( m_status | AS_DEAD );
 				m_statusChanged = true;
 				return;
 			}
+			target = &parent.value();
 		}
+		AnatomyPart& part = *target;
 
 		float dr          = eq->getDamageReduction( part.id );
-		float finalDamage = strength - dr;
+		// Armor can stop a hit completely but must never heal.
+		float finalDamage = qMax( 0.0f, strength - dr );
 		part.hp           = part.hp - finalDamage;
 		if ( finalDamage > 0 )
 		{
