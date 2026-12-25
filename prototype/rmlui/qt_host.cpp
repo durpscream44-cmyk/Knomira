@@ -500,6 +500,8 @@ public:
         }
         const int cell = JobsGrid::CellSize(context_->GetDimensions().x,int(WorkPriorities::skills().size()));
         // Rebuild when settlers arrive, leave or the window changes. Otherwise repaint.
+        if (auto* body = document_->GetElementById("jobs_body"))
+            body->SetProperty("max-height",std::to_string(JobsGrid::BodyHeight(context_->GetDimensions().y)) + "px");
         const bool rebuild = cell != jobsCell_ || !(rows == jobs_.rows);
         jobs_.rows = std::move(rows);
         if (rebuild) {

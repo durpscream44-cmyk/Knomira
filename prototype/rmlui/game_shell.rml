@@ -153,7 +153,7 @@
        Covers the world so clicks and the wheel never reach the map behind it. */
     #jobs_screen { display: none; position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh;
                    background-color: #081119d8; }
-    #jobs_panel { display: block; position: absolute; left: 10px; right: 10px; top: 10px; max-height: 96vh;
+    #jobs_panel { display: block; position: absolute; left: 10px; right: 10px; top: 10px;
                   padding: 12px; background-color: #1d2b33; border: 2px #bc9760; }
     #jobs_panel h2 { font-size: 24px; margin: 0px 0px 2px 0px; }
     #jobs_help, #jobs_detail { display: block; margin: 0px 0px 6px 0px; font-size: 14px; color: #d1d9d5; }
@@ -167,7 +167,7 @@
                    transform-origin: 0% 100%; white-space: nowrap; text-align: left; color: #d1d9d5; }
     .jobs_head:hover p, .jobs_head.jobs_column p { color: #fff1b0; }
     #jobs_header .jobs_cursor { background-color: #665338; border-width: 0px; }
-    #jobs_body { display: block; width: 100%; max-height: 50vh; overflow-y: auto; }
+    #jobs_body { display: block; width: 100%; max-height: 200px; overflow-y: auto; }
     #jobs_body scrollbarvertical { width: 10px; }
     #jobs_body scrollbarvertical slidertrack { width: 10px; background-color: #101b20; }
     #jobs_body scrollbarvertical sliderbar { width: 10px; min-height: 30px; background-color: #bc9760; }

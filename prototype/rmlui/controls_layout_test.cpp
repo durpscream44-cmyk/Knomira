@@ -57,6 +57,10 @@ int main(int argc, char** argv) {
         Rml::Shutdown();
         return 3;
     }
+#else
+    // Text height affects the layout, so stand in for the Windows font when one is found.
+    if (!Rml::LoadFontFace("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "Segoe UI", Rml::Style::FontStyle::Normal))
+        std::fprintf(stderr, "No substitute font found. Text heights are not checked.\n");
 #endif
     int status = 0;
     {
@@ -187,6 +191,7 @@ int main(int argc, char** argv) {
                         element("jobs_header")->SetInnerRML(grid.Header(cell));
                         element("jobs_body")->SetInnerRML(grid.Body(cell));
                         grid.Paint(doc);
+                        element("jobs_body")->SetProperty("max-height", std::to_string(JobsGrid::BodyHeight(size.y)) + "px");
                         element("jobs_body")->SetScrollTop(0.f);
                         context->Update();
                         const auto hits = [&](const std::string& id, JobsGrid::Target::Kind kind, int r, int c) {
@@ -195,7 +200,7 @@ int main(int argc, char** argv) {
                             const auto at = e->GetAbsoluteOffset(Rml::BoxArea::Border) +
                                 Rml::Vector2f(e->GetOffsetWidth() / 2.f, e->GetOffsetHeight() / 2.f);
                             const auto t = JobsGrid::Resolve(context->GetElementAtPoint(at));
-                            if (t.kind != kind || t.row != r || t.col != c || at.x > size.x || at.y > size.y || right(e) > size.x) {
+                            if (t.kind != kind || t.row != r || t.col != c || at.x > size.x || at.y + e->GetOffsetHeight() / 2.f > size.y || right(e) > size.x) {
                                 auto* under = context->GetElementAtPoint(at);
                                 std::fprintf(stderr, "Jobs %s unreachable at %.0f %.0f in %d x %d, found %s\n", id.c_str(), at.x, at.y,
                                              size.x, size.y, under ? under->GetAddress().c_str() : "nothing");

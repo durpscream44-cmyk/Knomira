@@ -30,6 +30,10 @@ struct JobsGrid {
         return count ? std::clamp((width - Frame - NameWidth - JobWidth) / count, 18, 40) : 18;
     }
 
+    // Space for settlers after the title, headings, detail line and buttons.
+    // Longer lists scroll, so the buttons stay on screen in a small window.
+    static int BodyHeight(int height) { return std::max(60, height - 400); }
+
     static std::string Id(const char* kind, int r, int c) {
         return std::string("jobs_") + kind + "_" + std::to_string(r) + "_" + std::to_string(c);
     }
