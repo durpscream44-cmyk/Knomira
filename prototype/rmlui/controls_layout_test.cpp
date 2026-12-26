@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
                                          alert->GetAbsoluteLeft(), right(alert), right(hud));
                             status = 16;
                         }
-                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "squad_raiders", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_practice", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
                                         "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }

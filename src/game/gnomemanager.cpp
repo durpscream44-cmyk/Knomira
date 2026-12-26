@@ -407,11 +407,7 @@ QList<Gnome*> GnomeManager::deadGnomesAtPosition( Position pos )
  */
 Gnome* GnomeManager::gnome( unsigned int gnomeID )
 {
-	if ( m_gnomesByID.contains( gnomeID ) )
-	{
-		return m_gnomesByID[gnomeID];
-	}
-	return nullptr;
+	return m_gnomesByID.value( gnomeID, nullptr );
 }
 
 /** @brief Looks up a trader gnome by its unique ID in the special gnomes list.

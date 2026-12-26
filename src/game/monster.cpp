@@ -402,7 +402,7 @@ BT_RESULT Monster::actionMove( bool halt )
 BT_RESULT Monster::actionAttackTarget( bool halt )
 {
 	Creature* creature = enemy( m_currentAttackTarget );
-	if ( creature && !creature->isDead() )
+	if ( creature && creature->isAlive() )
 	{
 		m_facing = getFacing( m_position, creature->getPos() );
 
@@ -470,15 +470,13 @@ BT_RESULT Monster::findTarget()
 			const Creature* creature = enemy( it->id );
 			if ( creature && !creature->isDead() )
 			{
-				auto otherPos = creature->getPos();
-				if ( g->w()->regionMap().checkConnectedRegions( myPos, otherPos ) )
+				// Distance is cheap, reachability is not. Only ask for units that would be closer.
+				const auto otherPos     = creature->getPos();
+				const unsigned int dist = myPos.distSquare( otherPos );
+				if ( dist < minDistance && creature->isAlive() && g->w()->regionMap().checkConnectedRegions( myPos, otherPos ) )
 				{
-					const unsigned int dist = myPos.distSquare( otherPos );
-					if ( dist < minDistance )
-					{
-						selectedTarget = creature;
-						minDistance    = dist;
-					}
+					selectedTarget = creature;
+					minDistance    = dist;
 				}
 				++it;
 			}
@@ -572,7 +570,6 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 	bool hit = skill >= dodge;
 	if ( dodge > skill )
 	{
-		Global::reseedRandom();
 		int diff = dodge - skill;
 		diff     = qMax( 5, 20 - diff );
 		hit |= rand() % 100 > diff;

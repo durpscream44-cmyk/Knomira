@@ -620,6 +620,15 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 		{
 			possibleJobIDs.push_front( "CraftAtWorkshop" );
 		}
+		// Most kinds of work have nothing waiting. Drop them before going through every priority.
+		possibleJobIDs.removeIf( [this]( const QString& type ) {
+			const auto waiting = m_jobsPerType.constFind( type );
+			return waiting == m_jobsPerType.constEnd() || waiting->isEmpty();
+		} );
+		if ( possibleJobIDs.isEmpty() )
+		{
+			continue;
+		}
 		unsigned int regionID = g->w()->regionMap().regionID( gnomePos );
 		for ( int prio = 9; prio >= 0; --prio )
 		{

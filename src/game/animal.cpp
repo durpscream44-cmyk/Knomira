@@ -1472,7 +1472,6 @@ bool Animal::attack( DamageType dt, AnatomyHeight da, int skill, int strength, P
 	bool hit = skill >= dodge;
 	if ( dodge > skill )
 	{
-		Global::reseedRandom();
 		int diff = dodge - skill;
 		diff     = qMax( 5, 20 - diff );
 		hit |= rand() % 100 > diff;
@@ -1582,22 +1581,22 @@ void Animal::battleTick()
 	};
 	Creature* target = usable( m_currentAttackTarget );
 	// A guard stays with its ally and only fights what is in reach of either of them.
-	const auto near = [&]( Creature* creature ) {
+	const auto inReach = [&]( Creature* creature ) {
 		return creature && ( !guards || Combat::adjacent( creature->getPos(), ally->getPos() ) || Combat::adjacent( creature->getPos(), m_position ) );
 	};
-	if ( !near( target ) )
+	if ( !inReach( target ) )
 	{
 		target = nullptr;
 		++g->combat()->stats.targetSearches;
 		if ( ally ) target = usable( ally->attackTarget() );
-		if ( !near( target ) ) target = nullptr;
+		if ( !inReach( target ) ) target = nullptr;
 		for ( const auto* list : { &m_aggroList, ally ? &ally->aggroList() : nullptr } )
 		{
 			if ( target || !list ) continue;
 			for ( const auto& entry : *list )
 			{
 				Creature* foe = usable( entry.id );
-				if ( near( foe ) && g->cm()->hasPathTo( m_position, entry.id ) )
+				if ( inReach( foe ) && g->cm()->hasPathTo( m_position, entry.id ) )
 				{
 					target = foe;
 					break;

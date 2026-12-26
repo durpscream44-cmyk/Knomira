@@ -372,7 +372,7 @@ BT_RESULT Gnome::conditionHasHuntTarget( bool halt )
 				{
 					//!TODO Bucket targets by region cluster, so this can become amortized constant cost
 					const Creature* creature = g->cm()->creature( targetID );
-					if ( creature && !creature->isBattleBeast() && g->cm()->hasPathTo( m_position, targetID ) )
+					if ( creature && creature->isAlive() && !creature->isBattleBeast() && g->cm()->hasPathTo( m_position, targetID ) )
 					{
 						if ( prio.attitude == MilAttitude::HUNT )
 						{
@@ -399,7 +399,7 @@ BT_RESULT Gnome::conditionHasHuntTarget( bool halt )
 			if ( gnome && gnome->m_currentAttackTarget )
 			{
 				const Creature* creature = g->cm()->creature( gnome->m_currentAttackTarget );
-				if ( creature && g->cm()->hasPathTo( m_position, creature->id() ) )
+				if ( creature && creature->isAlive() && g->cm()->hasPathTo( m_position, creature->id() ) )
 				{
 					return BT_RESULT::SUCCESS;
 				}

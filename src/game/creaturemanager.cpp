@@ -282,11 +282,7 @@ unsigned int CreatureManager::addCreature( CreatureType ct, QVariantMap vals )
  */
 Creature* CreatureManager::creature( unsigned int id )
 {
-	if ( m_creaturesByID.contains( id ) )
-	{
-		return m_creaturesByID[id];
-	}
-	return nullptr;
+	return m_creaturesByID.value( id, nullptr );
 }
 
 /** @brief Looks up an animal by its unique ID.

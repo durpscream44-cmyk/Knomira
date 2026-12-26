@@ -24,6 +24,7 @@
 #include <QMutex>
 #include <QString>
 
+#include <array>
 #include <vector>
 #include <deque>
 
@@ -73,6 +74,9 @@ public:
 private:
 	QMutex m_mutex;
 	quint64 m_sequence = 0;
+	QString m_stamp;
+	QString m_stampSeason;
+	std::array<int, 5> m_stampClock {};
 	std::deque<LogMessage> m_messages;
 	std::deque<LogMessage> m_major;
 };

@@ -54,10 +54,17 @@ void Logger::reset()
  */
 void Logger::log( LogType lt, QString msg, unsigned int sourceEntity )
 {
-	const auto stamp = QString( "Y%1 %2 %3  %4:%5" ).arg( GameState::year ).arg( GameState::seasonString )
-		.arg( GameState::day ).arg( GameState::hour, 2, 10, QChar( '0' ) ).arg( GameState::minute, 2, 10, QChar( '0' ) );
-	LogMessage lm { GameState::tick, stamp, lt, msg, sourceEntity };
 	QMutexLocker lock( &m_mutex );
+	// A fight logs many lines in the same minute. Build the time only when it changes.
+	const std::array<int, 5> clock { GameState::year, GameState::season, GameState::day, GameState::hour, GameState::minute };
+	if ( m_stamp.isEmpty() || clock != m_stampClock || m_stampSeason != GameState::seasonString )
+	{
+		m_stampClock  = clock;
+		m_stampSeason = GameState::seasonString;
+		m_stamp       = QString( "Y%1 %2 %3  %4:%5" ).arg( GameState::year ).arg( GameState::seasonString )
+			.arg( GameState::day ).arg( GameState::hour, 2, 10, QChar( '0' ) ).arg( GameState::minute, 2, 10, QChar( '0' ) );
+	}
+	LogMessage lm { GameState::tick, m_stamp, lt, msg, sourceEntity };
 	++m_sequence;
 	m_messages.push_back( lm );
 	if ( m_messages.size() > 4096 ) m_messages.pop_front();

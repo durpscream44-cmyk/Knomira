@@ -1302,7 +1302,11 @@ void Creature::die()
 	m_isDead = true;
 	dropInventory();
 	dropEquipment();
-	updateSprite();
+	// Animals and monsters are removed right away, only settlers leave a body to draw.
+	if ( !isAnimal() && !isMonster() )
+	{
+		updateSprite();
+	}
 }
 
 void Creature::dropInventory()

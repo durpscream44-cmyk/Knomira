@@ -1115,8 +1115,6 @@ void Gnome::updateAttackValues()
 /// @return Always true.
 bool Gnome::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result, int penetration )
 {
-	Global::reseedRandom();
-
 	// from which side is the attack coming
 	AnatomySide ds = AS_CENTER;
 	switch ( m_facing )

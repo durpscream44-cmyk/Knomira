@@ -248,6 +248,8 @@ public:
 	void noteAttacker( unsigned int attackerID, int value );
 
 	const CombatState* combatState() const { return m_combat.get(); }
+	/** @brief False from the moment of the fatal blow, before the unit has had its own turn to die. */
+	bool isAlive() const { return !m_isDead && !m_toDestroy && !( m_anatomy.status() & AS_DEAD ); }
 	bool isBattleBeast() const { return m_combat && m_combat->squadID; }
 
 	QString thoughtBubble() const;

@@ -495,6 +495,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_test(NAME knomira_combat_damage_test COMMAND knomira_combat_damage_test)
     set_tests_properties(knomira_combat_damage_test PROPERTIES
         TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    add_test(NAME knomira_squad_raid_test COMMAND knomira_squad_raid_test)
+    set_tests_properties(knomira_squad_raid_test PROPERTIES
+        TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     set_tests_properties(knomira_harvest_test PROPERTIES
         TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     set_tests_properties(knomira_brewing_test PROPERTIES

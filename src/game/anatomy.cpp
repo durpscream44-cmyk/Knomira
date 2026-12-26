@@ -428,7 +428,6 @@ void Anatomy::setFluidLevelonTile( unsigned char fluidLevel )
  */
 AnatomyHeight Anatomy::randomAttackHeight() const
 {
-	Global::reseedRandom();
 	auto ra = rand() % 100;
 
 	if ( ra < 50 )

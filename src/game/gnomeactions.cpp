@@ -2501,7 +2501,7 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 	if ( m_currentAttackTarget )
 	{
 		const Creature* creature = g->cm()->creature( m_currentAttackTarget );
-		if ( !creature || creature->isDead() || !g->cm()->hasPathTo( m_position, creature->id() ) )
+		if ( !creature || !creature->isAlive() || !g->cm()->hasPathTo( m_position, creature->id() ) )
 		{
 			m_currentAttackTarget = 0;
 			m_thoughtBubble       = "";
@@ -2529,7 +2529,7 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 				if ( gnome && gnome->m_currentAttackTarget )
 				{
 					const Creature* creature = g->cm()->creature( gnome->m_currentAttackTarget );
-					if ( creature && g->cm()->hasPathTo( m_position, creature->id() ) )
+					if ( creature && creature->isAlive() && g->cm()->hasPathTo( m_position, creature->id() ) )
 					{
 						const unsigned int dist = m_position.distSquare( creature->getPos() );
 						bestDistance            = dist;
@@ -2551,7 +2551,7 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 						for ( const auto& targetID : targetSet )
 						{
 							const Creature* creature = g->cm()->creature( targetID );
-							if ( creature && !creature->isDead() && !creature->isBattleBeast() && g->cm()->hasPathTo( m_position, targetID ) )
+							if ( creature && creature->isAlive() && !creature->isBattleBeast() && g->cm()->hasPathTo( m_position, targetID ) )
 							{
 								const unsigned int dist = m_position.distSquare( creature->getPos() );
 								if ( prio.attitude == MilAttitude::ATTACK && ( dist >= 100 || !g->cm()->hasLineOfSightTo( m_position, targetID ) ) )
@@ -2589,7 +2589,7 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 				Creature* creature    = g->cm()->creature( targetID );
 
 				//!TODO Check if creature isn't in "flee" category
-				if ( creature && !creature->isDead() && g->cm()->hasPathTo( m_position, targetID ) )
+				if ( creature && creature->isAlive() && g->cm()->hasPathTo( m_position, targetID ) )
 				{
 					const auto dist = m_position.distSquare( creature->getPos() );
 					bestDistance    = dist;

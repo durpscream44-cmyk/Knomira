@@ -28,6 +28,8 @@
 #include "../base/io.h"
 #include "../base/util.h"
 
+#include <algorithm>
+
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QHash>
@@ -1449,32 +1451,23 @@ void SpriteFactory::addPixmapToPixelData32( Sprite* sprite )
 		auto pm    = sprite->pixmap( season, i, 0 );
 		QImage img = pm.toImage();
 
-		int startIndex = 8192 * ( 4 * id + i );
-
-		for ( int x = 0; x < 32; ++x )
+		// 32 x 64 RGBA, with the sprite in rows 16 to 47 and nothing above or below.
+		auto* out = m_pixelData[tex].data() + 8192 * ( 4 * id + i );
+		std::fill( out, out + 128 * 64, 0 );
+		for ( int y = 0; y < 32; ++y )
 		{
-			for ( int y = 0; y < 16; ++y )
+			for ( int x = 0; x < 32; ++x )
 			{
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y ), 0 );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 1 ), 0 );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 2 ), 0 );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 3 ), 0 );
-			}
-
-			for ( int y = 16; y < 48; ++y )
-			{
-				QColor col = img.pixelColor( x, y - 16 );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y ), col.red() );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 1 ), col.green() );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 2 ), col.blue() );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 3 ), col.alpha() );
-			}
-			for ( int y = 48; y < 64; ++y )
-			{
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y ), 0 );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 1 ), 0 );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 2 ), 0 );
-				m_pixelData[tex].replace( startIndex + ( x * 4 + 128 * y + 3 ), 0 );
+				if ( !qAlpha( img.pixel( x, y ) ) )
+				{
+					continue;
+				}
+				const QColor col = img.pixelColor( x, y );
+				auto* texel      = out + x * 4 + 128 * ( y + 16 );
+				texel[0]         = col.red();
+				texel[1]         = col.green();
+				texel[2]         = col.blue();
+				texel[3]         = col.alpha();
 			}
 		}
 	}
@@ -1783,6 +1776,11 @@ void SpriteFactory::tintPixmap( QPixmap& pm, QColor color )
 	{
 		for ( int y = 0; y < img.size().height(); ++y )
 		{
+			// Most of a sprite is empty and stays empty.
+			if ( !qAlpha( img.pixel( x, y ) ) )
+			{
+				continue;
+			}
 			QColor col = img.pixelColor( x, y );
 			col.setRedF( qMin( 1., col.redF() * color.redF() ) );
 			col.setGreenF( qMin( 1., col.greenF() * color.greenF() ) );
