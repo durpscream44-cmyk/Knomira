@@ -267,7 +267,14 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 for (auto pos : wall) if (game->w()->isWalkableGnome(pos)) ++open;
                 if (open == 4)
                     for (auto pos : wall) if (pos.x == 32 || pos.y == 32) shelter.toggleGate(game,pos);
-                if (shelter.gates.size() == 4) raids ? shelter.toggleAutomatic() : shelter.toggle(game);
+                // Terrain can leave a hole that takes no wall order at first. The shelter says where.
+                for (int i = 0; i < 4 && !shelter.gates.isEmpty(); ++i) {
+                    const auto hole = shelter.opening(game);
+                    if (hole.isZero()) break;
+                    std::printf("Order %llu also gate the opening at %s\n",now,qPrintable(hole.toString()));
+                    shelter.toggleGate(game,hole);
+                }
+                if (shelter.gates.size() >= 4) raids ? shelter.toggleAutomatic() : shelter.toggle(game);
             }
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);

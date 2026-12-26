@@ -18,6 +18,7 @@
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/world.h"
+#include <QHash>
 #include <QQueue>
 #include <QSet>
 
@@ -161,11 +162,66 @@ struct ColonyShelter {
         if (start.isZero()) return "Build a dorm first. It is the meeting place.";
         bool leak = false;
         inside(game, start, leak);
-        if (leak) return "There is another opening in your wall.";
+        if (leak) {
+            const auto hole = opening(game);
+            return hole.isZero() ? QString("There are other openings in your wall.")
+                : QString("There is another opening at %1 %2. Wall it up or mark it as a gate.").arg(hole.x).arg(hole.y);
+        }
         const int open = openGates(game);
         if (open > material(game, "Block").second && open > material(game, "Plank").second)
             return QString("Needs %1 matching blocks or planks to close the gates.").arg(open);
         return {};
+    }
+
+    // The one tile that still lets walkers out besides the gates. Zero when there is none or more than one.
+    Position opening(Game* game) const {
+        const auto start = home(game);
+        if (gates.isEmpty() || start.isZero()) return Position();
+        const auto edge = [](const Position& at) {
+            return at.x <= 1 || at.y <= 1 || at.x >= Global::dimX - 2 || at.y >= Global::dimY - 2;
+        };
+        const auto next = [&](const Position& at) {
+            QList<Position> tiles;
+            for (const auto& to : game->w()->connectedNeighbors(at))
+                if (!gates.contains(to) && game->w()->isWalkableGnome(to)) tiles.append(to);
+            return tiles;
+        };
+        // The shortest way out.
+        QHash<unsigned int, Position> from{{start.toInt(), start}};
+        QQueue<Position> queue;
+        queue.enqueue(start);
+        QList<Position> way;
+        while (!queue.isEmpty() && way.isEmpty()) {
+            const auto at = queue.dequeue();
+            if (edge(at)) for (auto step = at; way.prepend(step), !(step == start);) step = from.value(step.toInt());
+            else for (const auto& to : next(at)) if (!from.contains(to.toInt())) {
+                from.insert(to.toInt(), at);
+                queue.enqueue(to);
+            }
+        }
+        // Follow it and look for detours. A tile no detour gets around is a bottleneck. The tiles just before and
+        // after a hole are bottlenecks too, so take the narrowest one.
+        queue.clear();
+        QHash<unsigned int, int> onWay;
+        for (int i = 0; i < way.size(); ++i) onWay.insert(way[i].toInt(), i);
+        QSet<unsigned int> seen;
+        Position hole;
+        int reach = 0, narrowest = 9;
+        for (int i = 0; i + 1 < way.size() && reach < way.size(); ++i) {
+            queue.enqueue(way[i]);
+            while (!queue.isEmpty()) {
+                const auto at = queue.dequeue();
+                if (edge(at)) reach = int(way.size());
+                for (const auto& to : next(at)) {
+                    if (onWay.contains(to.toInt())) reach = qMax(reach, onWay.value(to.toInt()));
+                    else if (!seen.contains(to.toInt())) { seen.insert(to.toInt()); queue.enqueue(to); }
+                }
+            }
+            if (reach != i + 1 || edge(way[i + 1])) continue;
+            const int width = int(next(way[i + 1]).size());
+            if (width <= narrowest) { hole = way[i + 1]; narrowest = width; }
+        }
+        return hole;
     }
 
 private:

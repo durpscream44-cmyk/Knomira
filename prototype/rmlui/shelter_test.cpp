@@ -105,6 +105,13 @@ static void raidCycle(GameManager& manager, Room* dorm, Position corner) {
     ColonyShelter shelter;
     shelter.toggleGate(game, gate);
     require(shelter.gates.size() == 1 && shelter.check(game).isEmpty(), "Walled dorm is not a valid shelter");
+    require(shelter.opening(game).isZero(), "A sealed wall reports an opening");
+    ColonyShelter unsure;
+    unsure.gates = {Position(1, 1, corner.z)};
+    std::printf("Gap %s reported at %s\n", qPrintable(gate.toString()), qPrintable(unsure.opening(game).toString()));
+    std::fflush(stdout);
+    require(unsure.opening(game) == gate && unsure.check(game).contains(QString("%1 %2").arg(gate.x).arg(gate.y)),
+            "The gap in the wall is reported in the wrong place");
     shelter.toggleAutomatic();
 
     GameState::peaceful = false;
@@ -257,7 +264,7 @@ int main(int argc, char** argv) {
         shelter.toggleGate(game, gate);
         require(shelter.gates.size() == 1, "Gate was not marked");
         shelter.toggle(game);
-        require(!shelter.active() && !GameState::alarm && shelter.status.startsWith("There is another opening"),
+        require(!shelter.active() && !GameState::alarm && shelter.status.startsWith("There are other openings") && shelter.opening(game).isZero(),
                 "Shelter started inside an open wall");
 
         // Hold everyone under recall for more than three days, long enough to die of thirst.
