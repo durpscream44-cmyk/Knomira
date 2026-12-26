@@ -47,7 +47,7 @@ BT_RESULT BT_NodeBBPrecondition::tick()
 	{
 		if ( m_children.size() > 0 )
 		{
-			return m_children[0]->tick();
+			return tickChild( 0 );
 		}
 	}
 	return BT_RESULT::FAILURE;

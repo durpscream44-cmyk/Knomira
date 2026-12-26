@@ -482,6 +482,7 @@ void Anatomy::heal( float amount )
 
 float Anatomy::worstPart() const
 {
+	if ( !( m_status & AS_WOUNDED ) ) return 1;
 	float worst = 1;
 	for ( const auto& part : m_parts )
 	{

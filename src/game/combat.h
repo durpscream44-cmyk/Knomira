@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 #pragma once
+#define KNOMIRA_EXHAUSTION // lets the benchmark build against older versions
 
 #include "../base/enums.h"
 #include "../base/position.h"
@@ -115,11 +116,15 @@ public:
 
 	static bool adjacent( const Position& a, const Position& b );
 
-	// Exhaustion: 100 stamina, a swing costs 6 and a cast 8, less with Endurance, and 3 return per swing interval.
-	static constexpr int TiredAt      = 25; // falls back if a comrade can hold the line
-	static constexpr int RecoveredAt  = 60; // and returns
+	// Exhaustion: 100 stamina. A swing costs 5, the off hand 2 and a cast 8, less with Endurance.
+	// Per swing interval 3 return in a fight and 15 at rest. Tuned with KNOMIRA_COMBAT_SWEEP.
+	static constexpr int TiredAt      = 20; // falls back if the others can hold the line
+	static constexpr int RecoveredAt  = 50; // and returns
+	static constexpr float HurtBelow  = 0.4f; // worst body part, falls back to stay out
 	static constexpr int SleepBelow   = 5;  // too sleepy to go on
 	static constexpr int SleptEnough  = 50;
+	static constexpr int FightRange   = 8;  // tiles that count as the same fight
+	static constexpr int StandPause   = 200; // ticks before anyone falls back again
 	/** @brief Stamina right now. Units that never fought are fresh. */
 	static int stamina( const Creature& creature );
 	/** @brief Out cold from blood loss. Never true while the rule is off. */
@@ -128,6 +133,7 @@ public:
 	/** @brief Decides whether a tired settler falls back, stays out or returns. */
 	void updateFallBack( Gnome& gnome );
 	static bool fallenBack( const Creature& creature );
+	bool enemyWithin( const Position& at, int range ) const;
 	/** @brief Somewhere to catch breath: the dorm, or ground away from the enemy. Zero if there is nowhere. */
 	Position refuge( const Gnome& gnome );
 

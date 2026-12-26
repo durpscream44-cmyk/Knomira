@@ -53,7 +53,8 @@ struct CombatState
 
 	// Exhaustion. A settler that fell back stays out until it has recovered.
 	enum class FallBack { NO, BREATHE, SLEEP };
-	FallBack fallBack = FallBack::NO;
+	FallBack fallBack    = FallBack::NO;
+	quint64 nextFallBack = 0;
 
 	// Regeneration on whoever received it
 	quint64 regenUntil = 0;

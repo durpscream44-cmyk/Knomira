@@ -2309,6 +2309,14 @@ BT_RESULT Gnome::actionFallBack( bool halt )
 		m_currentPath.clear();
 		return BT_RESULT::IDLE;
 	}
+	// The tree does not ask the condition again while this runs.
+	if ( conditionIsFallingBack( false ) == BT_RESULT::FAILURE )
+	{
+		m_currentPath.clear();
+		setCurrentTarget( Position() );
+		setThoughtBubble( "" );
+		return BT_RESULT::FAILURE;
+	}
 	setThoughtBubble( "Tired" );
 	if ( m_currentPath.empty() && ( currentTarget().isZero() || m_position == currentTarget() ) )
 	{

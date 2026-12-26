@@ -364,11 +364,12 @@ BT_RESULT Gnome::conditionIsInCombat( bool halt )
 	return Combat::fallenBack( *this ) ? BT_RESULT::FAILURE : Creature::conditionIsInCombat( halt );
 }
 
-/// @brief Returns SUCCESS while the gnome rests away from the fight. One that needs sleep goes to bed instead.
+/// @brief Returns SUCCESS while the gnome rests away from the fight. One that needs sleep gets clear of the enemy, then goes to bed.
 BT_RESULT Gnome::conditionIsFallingBack( bool halt )
 {
 	Q_UNUSED( halt );
-	return Combat::fallenBack( *this ) && m_combat->fallBack == CombatState::FallBack::BREATHE ? BT_RESULT::SUCCESS : BT_RESULT::FAILURE;
+	return Combat::fallenBack( *this ) && ( m_combat->fallBack == CombatState::FallBack::BREATHE ||
+		   g->combat()->enemyWithin( m_position, Combat::FightRange - 1 ) ) ? BT_RESULT::SUCCESS : BT_RESULT::FAILURE;
 }
 
 BT_RESULT Gnome::conditionHasHuntTarget( bool halt )

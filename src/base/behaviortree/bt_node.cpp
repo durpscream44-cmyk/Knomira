@@ -72,6 +72,7 @@ void BT_Node::deserialize( QVariantMap in )
 	{
 		qDebug() << "error loading behavior tree state - nodes don't match";
 	}
+	m_touched = true;
 	m_index  = in.value( "ID" ).toInt();
 	m_status = (BT_RESULT)in.value( "Status" ).toInt();
 
@@ -267,7 +268,11 @@ void BT_Node::haltAllChildren()
 {
 	for ( auto child : m_children )
 	{
-		child->halt();
+		if ( child->m_touched )
+		{
+			child->halt();
+			child->m_touched = false;
+		}
 	}
 }
 

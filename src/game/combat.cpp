@@ -93,6 +93,7 @@ QVariantMap CombatState::serialize() const
 		out.insert( "RecoveryInterval", recoveryInterval );
 		out.insert( "Stamina", stamina.serialize() );
 		if ( fallBack != FallBack::NO ) out.insert( "FallBack", (int)fallBack );
+		out.insert( "NextFallBack", nextFallBack );
 	}
 	if ( caster() )
 	{
@@ -129,13 +130,15 @@ void CombatState::load( const QVariantMap& in )
 	nextCast         = in.value( "NextCast" ).value<quint64>();
 	mana.load( in.value( "Mana" ).toMap() );
 	stamina.load( in.value( "Stamina" ).toMap() );
-	fallBack = (FallBack)qBound( 0, in.value( "FallBack" ).toInt(), 2 );
+	fallBack     = (FallBack)qBound( 0, in.value( "FallBack" ).toInt(), 2 );
+	nextFallBack = in.value( "NextFallBack" ).value<quint64>();
 	squadID       = in.value( "Squad" ).toUInt();
 	guardedID     = in.value( "Guards" ).toUInt();
 	formerPasture = in.value( "FormerPasture" ).toUInt();
 	beastXP       = qBound( 0, in.value( "BeastXP" ).toInt(), 50500 );
 	guardReady    = in.value( "GuardReady" ).value<quint64>();
 }
+
 
 Creature* Combat::find( unsigned int id ) const
 {
@@ -152,6 +155,12 @@ bool Combat::adjacent( const Position& a, const Position& b )
 bool Combat::ownSide( const Creature& creature )
 {
 	return creature.isBattleBeast() || ( creature.type() != CreatureType::ANIMAL && creature.type() != CreatureType::MONSTER );
+}
+
+/** @brief Stamina gained per swing interval. Resting away from the fight is quicker. */
+static int breath( const CombatState& state )
+{
+	return state.fallBack == CombatState::FallBack::NO ? 3 : 15;
 }
 
 AttackResult Combat::request( const AttackRequest& request )
@@ -217,7 +226,7 @@ AttackResult Combat::request( const AttackRequest& request )
 			state->stamina          = {};
 			state->stamina.lastTick = now;
 		}
-		state->stamina.settle( now, 3, state->recoveryInterval );
+		state->stamina.settle( now, breath( *state ), state->recoveryInterval );
 		if ( state->stamina.value < staminaCost( *state, request ) ) return reject( AttackStatus::EXHAUSTED );
 	}
 
@@ -276,7 +285,9 @@ void Combat::spendMana( Creature& caster, int cost, int interval )
 
 int Combat::staminaCost( const CombatState& state, const AttackRequest& request )
 {
-	return qMax( 3, ( request.slot == AttackSlot::SPELL ? 8 : 6 ) - state.endurance / 5 );
+	const bool spell = request.slot == AttackSlot::SPELL;
+	if ( !GameState::exhaustion ) return qMax( 3, ( spell ? 8 : 6 ) - state.endurance / 5 );
+	return qMax( 1, ( spell ? 8 : request.slot == AttackSlot::OFF_HAND ? 2 : 5 ) - state.endurance / 5 );
 }
 
 int Combat::stamina( const Creature& creature )
@@ -284,7 +295,7 @@ int Combat::stamina( const Creature& creature )
 	const CombatState* state = creature.m_combat.get();
 	if ( !state || !state->stamina.lastTick ) return 100;
 	auto pool = state->stamina;
-	pool.settle( GameState::tick, 3, state->recoveryInterval );
+	pool.settle( GameState::tick, breath( *state ), state->recoveryInterval );
 	return pool.value;
 }
 
@@ -303,49 +314,71 @@ bool Combat::fallenBack( const Creature& creature )
 	return GameState::exhaustion && creature.m_combat && creature.m_combat->fallBack != CombatState::FallBack::NO;
 }
 
-/** @brief True unless an enemy would be left without anyone else to fight. Turning away alone only costs blows in the back. */
+/** @brief True while those left standing nearby still match the enemy and nobody adjacent is left without an opponent. */
 bool Combat::canFallBack( const Gnome& gnome ) const
 {
-	const auto holds = [&]( const Creature* ally, const Position& enemy ) {
-		return ally && ally->id() != gnome.id() && ally->isAlive() && !ally->isDead() && !fallenBack( *ally ) && !fainted( *ally ) &&
-			   adjacent( ally->getPos(), enemy );
-	};
+	const auto at = gnome.getPos();
+	int enemies = 0, allies = 0;
+	QVarLengthArray<const Creature*, 16> adjacentEnemies, line;
 	for ( const auto* enemy : g->cm()->monsters() )
 	{
-		if ( enemy->isDead() || fainted( *enemy ) || !adjacent( gnome.getPos(), enemy->getPos() ) ) continue;
-		bool held = false;
-		for ( const auto* ally : g->gm()->gnomes() ) held = held || holds( ally, enemy->getPos() );
-		if ( !held && GameState::battleBeasts )
-			for ( const auto* animal : g->cm()->animals() ) held = held || ( animal->isBattleBeast() && holds( animal, enemy->getPos() ) );
-		if ( !held ) return false;
+		if ( enemy->isDead() || fainted( *enemy ) || at.distSquare( enemy->getPos() ) > FightRange * FightRange ) continue;
+		++enemies;
+		if ( adjacent( at, enemy->getPos() ) ) adjacentEnemies.append( enemy );
 	}
+	const auto join = [&]( const Creature* ally ) {
+		if ( ally->id() == gnome.id() || ally->isDead() || fallenBack( *ally ) || fainted( *ally ) ||
+			 at.distSquare( ally->getPos() ) > FightRange * FightRange ) return;
+		++allies;
+		line.append( ally );
+	};
+	for ( const auto* ally : g->gm()->gnomes() )
+		if ( ally->m_currentAttackTarget ) join( ally );
+	if ( GameState::battleBeasts )
+		for ( const auto* animal : g->cm()->animals() ) if ( animal->isBattleBeast() ) join( animal );
+	// Once someone is out, only a line facing two to one calls them back early.
+	if ( fallenBack( gnome ) ? 2 * allies < enemies : allies < enemies ) return false;
+	for ( const auto* enemy : adjacentEnemies )
+		if ( std::none_of( line.begin(), line.end(), [&]( const Creature* ally ) { return adjacent( ally->getPos(), enemy->getPos() ); } ) ) return false;
 	return true;
+}
+
+bool Combat::enemyWithin( const Position& at, int range ) const
+{
+	for ( const auto* enemy : g->cm()->monsters() )
+		if ( !enemy->isDead() && at.distSquare( enemy->getPos() ) <= range * range ) return true;
+	return false;
 }
 
 void Combat::updateFallBack( Gnome& gnome )
 {
 	using FallBack    = CombatState::FallBack;
 	CombatState* state = gnome.m_combat.get();
-	if ( !state || !state->stamina.lastTick ) return;
+	// A few times a second is enough, spread over the settlers.
+	if ( !state || !state->stamina.lastTick || ( GameState::tick + gnome.m_id ) % 5 ) return;
 	const int left    = stamina( gnome );
 	const float sleep = gnome.need( "Sleep" );
 	if ( state->fallBack == FallBack::NO )
 	{
 		if ( !gnome.m_currentAttackTarget && gnome.m_aggroList.isEmpty() ) return;
+		if ( GameState::tick < state->nextFallBack ) return;
 		const bool sleepy = sleep < SleepBelow;
-		if ( ( left >= TiredAt && !sleepy ) || !canFallBack( gnome ) ) return;
+		if ( ( left >= TiredAt && !sleepy && gnome.m_anatomy.worstPart() >= HurtBelow ) || !canFallBack( gnome ) ) return;
+		state->stamina.settle( GameState::tick, breath( *state ), state->recoveryInterval );
 		state->fallBack             = sleepy ? FallBack::SLEEP : FallBack::BREATHE;
 		gnome.m_currentAttackTarget = 0;
 		gnome.m_currentPath.clear();
 		gnome.setCurrentTarget( Position() );
 		++stats.fallBacks;
-		Global::logger().log( LogType::COMBAT, gnome.name() + ( sleepy ? " leaves the fight to sleep." : " falls back to catch breath." ), gnome.id() );
+		Global::logger().log( LogType::COMBAT, gnome.name() + ( sleepy ? " leaves the fight to sleep." : left >= TiredAt ? " falls back, badly hurt." : " falls back to catch breath." ), gnome.id() );
 		return;
 	}
-	const bool rested = state->fallBack == FallBack::SLEEP ? sleep >= SleptEnough : left >= RecoveredAt;
+	const bool rested = state->fallBack == FallBack::SLEEP ? sleep >= SleptEnough : ( ( left >= RecoveredAt && gnome.m_anatomy.worstPart() >= HurtBelow ) || !enemyWithin( gnome.getPos(), FightRange + 4 ) );
 	if ( rested || !canFallBack( gnome ) )
 	{
-		state->fallBack = FallBack::NO;
+		state->stamina.settle( GameState::tick, breath( *state ), state->recoveryInterval );
+		state->fallBack     = FallBack::NO;
+		state->nextFallBack = GameState::tick + StandPause;
 		gnome.m_currentPath.clear();
 		if ( rested ) Global::logger().log( LogType::COMBAT, gnome.name() + " is ready to fight again.", gnome.id() );
 	}
@@ -361,18 +394,21 @@ Position Combat::refuge( const Gnome& gnome )
 		return g->w()->isWalkableGnome( to ) && g->w()->regionMap().checkConnectedRegions( at, to );
 	};
 	const auto distance = [&]( const Position& to ) { return nearest ? (int)to.distSquare( nearest->getPos() ) : 1000; };
+	// To catch breath, out of reach behind the line is enough. The hurt and sleepy go farther, to the dorm if they can.
+	const bool hurt = gnome.m_anatomy.worstPart() < HurtBelow || gnome.m_combat->fallBack == CombatState::FallBack::SLEEP;
+	const int step  = hurt ? 4 : 2, safe = hurt ? 64 : 9;
 	Position best;
 	int farthest = distance( at );
-	if ( farthest >= 64 ) return at; // nobody is close, rest here
-	for ( const auto id : g->rm()->getDorms() )
+	if ( farthest >= safe ) return at; // nobody is close, rest here
+	if ( hurt ) for ( const auto id : g->rm()->getDorms() )
 	{
 		Room* dorm    = g->rm()->getRoom( id );
 		const auto to = dorm ? dorm->randomTilePos() : Position();
-		if ( !to.isZero() && distance( to ) >= 64 && reachable( to ) ) return to;
+		if ( !to.isZero() && distance( to ) >= safe && reachable( to ) ) return to;
 	}
-	for ( int y = -8; y <= 8; y += 4 )
+	for ( int y = -2 * step; y <= 2 * step; y += step )
 	{
-		for ( int x = -8; x <= 8; x += 4 )
+		for ( int x = -2 * step; x <= 2 * step; x += step )
 		{
 			const Position to( at.x + x, at.y + y, at.z );
 			if ( to.valid() && distance( to ) > farthest && reachable( to ) )
@@ -389,10 +425,10 @@ Position Combat::refuge( const Gnome& gnome )
 void Combat::spendStamina( Creature& creature, int cost, int interval, int& skill )
 {
 	auto& state = *creature.m_combat;
-	state.stamina.settle( GameState::tick, 3, state.recoveryInterval );
+	state.stamina.settle( GameState::tick, breath( state ), state.recoveryInterval );
 	state.recoveryInterval = qMax( 1, interval );
 	if ( state.stamina.value * 100 < state.stamina.capacity * 30 ) --skill;
-	state.stamina.value = qMax( 0, state.stamina.value - qMax( 3, cost ) );
+	state.stamina.value = qMax( 0, state.stamina.value - cost );
 }
 
 bool Combat::canCast( const Creature& caster ) const

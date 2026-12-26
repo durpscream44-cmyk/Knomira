@@ -43,7 +43,7 @@ BT_RESULT BT_NodeFallback::tick()
 
 	for ( int index = 0; index < m_children.size(); ++index )
 	{
-		BT_RESULT child_status = m_children[index]->tick();
+		BT_RESULT child_status = tickChild( index );
 
 		if ( child_status == BT_RESULT::RUNNING )
 		{
