@@ -159,3 +159,23 @@ Simulation tick, Linux Release, 2 cores, median of 4 runs of 1,000 ticks. Fallen
 Ten-year `raids` runs on this code: seeds 120531 and 120532 both kept 10 of 10 original settlers, 314 and 315 raiders gave up, no lockouts, no unmatched hauls. Features were off in both.
 
 Savings: no body sprite for monsters and animals that are removed at once, faster sprite tinting and upload (400 random sprites compared, identical), job lookup skips kinds of work with nothing waiting, raiders test distance before reachability, no reseeding per blow, log time cached per minute.
+
+## T128: Healing, bleeding and dodging
+
+These rules apply to every fight. They are not behind a switch.
+
+- **Healing:** sleep heals 0.025 HP per tick on every wounded part. `Anatomy` collects fractions in `m_healing` (optional save key `Healing`). Animals recover at 0.005 HP per tick while they have no attack target. Destroyed parts stay destroyed.
+- **Bleeding:** only a wound worth more than a tenth of the part bleeds. Bleeding clots. Measured without help: one cut closes after 2,000 ticks, two after 4,000 with a faint, three kill after 4,000.
+- **Hit chance:** `Combat::hitChance` is 75 % at equal skill, 5 points per level, between 5 % and 100 %. Settlers, monsters and animals share it.
+- **Livestock:** squad attitudes skip tame animals.
+- **Shelter:** `ColonyShelter::opening()` finds the single tile that still lets walkers out, and the status names it. Marking a gate on a small plant orders its removal, because walkers pass a bush but no wall can stand on it. Gates are refused on stockpiles, groves and farms.
+
+The shelter part came from the ten-year test. On some layouts the test wall had a bush in it, the shelter could never close, and both colonies died in year 2 or 3. This was an old fault that T126 and T127 happened to miss: the layout differs between runs with the same seed. The test now gates such a tile.
+
+Still open: `AS_UNCONSCIOUS` has no effect on settlers, and there is no job that treats wounds.
+
+## T129: Controller in the colony
+
+The World bindings are live for keyboard and controller. `prototype/rmlui/CONTROLS.md` lists the defaults. The right stick moves the real pointer and A sends a normal click, so tools and panels need no pad code of their own. Choice boxes accept the pad too. `KNOMIRA_TEST_PAD` feeds a scripted pad, one line per frame, on any platform. Controls saved by older builds keep the player's choices, and new actions give way to them.
+
+Checked under Linux with the scripted pad: menu, new colony, pause, speed, floors, rotation, zoom, map and panel scrolling, tile selection, placing a food stockpile through its choice box, cancelling a tool, combat switches, jobs screen. XInput reading itself needs a check on Windows with a real pad.
