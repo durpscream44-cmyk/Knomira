@@ -98,3 +98,25 @@ The layout test covers 40 settlers by 34 columns at 1024x600, 1280x800 and 1920x
 ## Suggested split
 
 Claude: raid follow-up. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
+
+## Raid cycle (T126)
+
+Raiders used to stay forever, so gates could never be opened again after the first raid.
+
+- `Monster`: raiders that cannot reach any settler for one day give up, walk to a map edge and leave. Attacking one on the way out makes it fight again. Optional save keys `Raider`, `BlockedSince`, `LeavingSince`. Goblins in older saves count as raiders.
+- `EventManager::nextRaid()` exposes the arrival already scheduled by `addRaidEvent`. The shell shows an alert from 12 hours before arrival until the raiders are gone, and logs it under Battles.
+- "Close for raids" (off by default) calls everyone home at the warning, closes the gates and opens them when the map is clear. Opening by hand during a raid wins until that raid is over.
+- `GnomeManager::setBlockedSteps()` stops settlers walking out through a gate that is being closed. Gate builders now stand indoors. Both caused lockouts before, including the stragglers in the T122 runs.
+- The enclosed area follows ramps and stairs. A new gap in the wall is marked as a gate. A gate blocked on the indoor side needs no wall.
+- Gates stay closed for a straggler while raiders are present.
+
+`KNOMIRA_RAID_PLAN=raids` runs the managed ten-year test this way (Linux Release, placeholder tilesheets, no added supplies):
+
+| Seed | Original settlers | Days open / closed | Closings | Lockouts | Unmatched hauls |
+| --- | --- | --- | --- | --- | --- |
+| 120531 | 10 of 10 | 396 / 66 | 36 | 0 | 0 |
+| 120532 | 10 of 10 | 398 / 64 | 36 | 0 | 0 |
+
+Earlier builds of this branch lost settlers on 120531 before the gap and blocked gate fixes. Raid timing is seeded from the clock, so repeat runs differ.
+
+Not tested: controller hardware, licensed art, manual closing with raiders already on the map in the live game.
