@@ -1,0 +1,554 @@
+/*	
+	This file is part of Ingnomia https://github.com/rschurade/Ingnomia
+    Copyright (C) 2017-2020  Ralph Schurade, Ingnomia Team
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as
+    published by the Free Software Foundation, either version 3 of the
+    License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+#include "combat.h"
+
+#include "../base/gamestate.h"
+#include "../base/global.h"
+#include "../base/logger.h"
+#include "../game/animal.h"
+#include "../game/creature.h"
+#include "../game/creaturemanager.h"
+#include "../game/farmingmanager.h"
+#include "../game/game.h"
+#include "../game/gnome.h"
+#include "../game/gnomemanager.h"
+#include "../game/militarymanager.h"
+#include "../game/pasture.h"
+#include "../game/world.h"
+
+namespace
+{
+bool alive( const Creature* creature )
+{
+	return creature && !creature->isDead() && !creature->toDestroy();
+}
+}
+
+void CombatPool::settle( quint64 now, int gain, int interval )
+{
+	if ( now > lastTick )
+	{
+		const quint64 total = ( now - lastTick ) * gain + remainder;
+		value               = int( qMin<quint64>( capacity, value + total / interval ) );
+		remainder           = value == capacity ? 0 : int( total % interval );
+	}
+	lastTick = now;
+}
+
+quint64 CombatPool::readyFor( int cost, int gain, int interval ) const
+{
+	if ( capacity < cost ) return 0;
+	const int need = qMax( 0, ( cost - value ) * interval - remainder );
+	return lastTick + ( need + gain - 1 ) / gain;
+}
+
+QVariantMap CombatPool::serialize() const
+{
+	return { { "Value", value }, { "Capacity", capacity }, { "Remainder", remainder }, { "Tick", lastTick } };
+}
+
+void CombatPool::load( const QVariantMap& in )
+{
+	capacity  = qMax( 0, in.value( "Capacity", 100 ).toInt() );
+	value     = qBound( 0, in.value( "Value", capacity ).toInt(), capacity );
+	remainder = qMax( 0, in.value( "Remainder" ).toInt() );
+	lastTick  = in.value( "Tick" ).value<quint64>();
+}
+
+int CombatState::beastRank() const
+{
+	int rank = 0;
+	while ( rank < 100 && 5 * ( rank + 1 ) * ( rank + 2 ) <= beastXP ) ++rank;
+	return rank;
+}
+
+QVariantMap CombatState::serialize() const
+{
+	QVariantMap out { { "Version", 1 } };
+	if ( regenUntil )
+	{
+		out.insert( "RegenUntil", regenUntil );
+		out.insert( "RegenNext", regenNext );
+	}
+	if ( caster() )
+	{
+		out.insert( "Missile", missile );
+		out.insert( "Healer", healer );
+		out.insert( "NextHealCheck", nextHealCheck );
+		out.insert( "Casting", casting );
+		out.insert( "ManaControl", manaControl );
+		out.insert( "Endurance", endurance );
+		out.insert( "RecoveryInterval", recoveryInterval );
+		out.insert( "NextCast", nextCast );
+		out.insert( "Mana", mana.serialize() );
+		out.insert( "Stamina", stamina.serialize() );
+	}
+	if ( squadID || beastXP )
+	{
+		out.insert( "Squad", squadID );
+		out.insert( "Guards", guardedID );
+		out.insert( "FormerPasture", formerPasture );
+		out.insert( "BeastXP", beastXP );
+		out.insert( "GuardReady", guardReady );
+	}
+	return out;
+}
+
+void CombatState::load( const QVariantMap& in )
+{
+	missile          = in.value( "Missile" ).toBool();
+	healer           = in.value( "Healer" ).toBool();
+	nextHealCheck    = in.value( "NextHealCheck" ).value<quint64>();
+	regenUntil       = in.value( "RegenUntil" ).value<quint64>();
+	regenNext        = in.value( "RegenNext" ).value<quint64>();
+	casting          = in.value( "Casting", 10 ).toInt();
+	manaControl      = in.value( "ManaControl" ).toInt();
+	endurance        = in.value( "Endurance" ).toInt();
+	recoveryInterval = qMax( 1, in.value( "RecoveryInterval", 10 ).toInt() );
+	nextCast         = in.value( "NextCast" ).value<quint64>();
+	mana.load( in.value( "Mana" ).toMap() );
+	stamina.load( in.value( "Stamina" ).toMap() );
+	squadID       = in.value( "Squad" ).toUInt();
+	guardedID     = in.value( "Guards" ).toUInt();
+	formerPasture = in.value( "FormerPasture" ).toUInt();
+	beastXP       = qBound( 0, in.value( "BeastXP" ).toInt(), 50500 );
+	guardReady    = in.value( "GuardReady" ).value<quint64>();
+}
+
+Creature* Combat::find( unsigned int id ) const
+{
+	if ( Creature* creature = g->cm()->creature( id ) ) return creature;
+	return g->gm()->gnome( id );
+}
+
+bool Combat::adjacent( const Position& a, const Position& b )
+{
+	return a.z == b.z && abs( a.x - b.x ) < 2 && abs( a.y - b.y ) < 2;
+}
+
+/** @brief Settlers, traders, automatons and enlisted beasts. */
+bool Combat::ownSide( const Creature& creature )
+{
+	return creature.isBattleBeast() || ( creature.type() != CreatureType::ANIMAL && creature.type() != CreatureType::MONSTER );
+}
+
+AttackResult Combat::request( const AttackRequest& request )
+{
+	++stats.requests;
+	AttackResult result;
+	const auto reject = [&]( AttackStatus status ) {
+		++stats.status[(int)status];
+		result.status = status;
+		return result;
+	};
+	const quint64 now = GameState::tick;
+	const bool spell  = request.slot == AttackSlot::SPELL;
+
+	Creature* attacker = find( request.attackerID );
+	if ( !alive( attacker ) || attacker->m_anatomy.status() & AS_DEAD ) return reject( AttackStatus::INVALID_ATTACKER );
+	Creature* target = find( request.targetID );
+	// A target killed earlier this tick is still listed until its own turn.
+	if ( !alive( target ) || target->goneOffMap() || target->m_anatomy.status() & AS_DEAD ) return reject( AttackStatus::NO_TARGET );
+	if ( attacker == target || ( ownSide( *attacker ) && ownSide( *target ) ) || ( attacker->isMonster() && target->isMonster() ) )
+		return reject( AttackStatus::NOT_HOSTILE );
+
+	CombatState* state = attacker->m_combat.get();
+	if ( spell )
+	{
+		if ( !canCast( *attacker ) ) return reject( AttackStatus::DISABLED );
+		const auto from = attacker->getPos(), to = target->getPos();
+		if ( from.z != to.z || from.distSquare( to ) > MissileRange * MissileRange ) return reject( AttackStatus::OUT_OF_RANGE );
+		if ( !g->w()->isLineOfSight( from, to ) ) return reject( AttackStatus::NO_SIGHT );
+	}
+	else if ( !adjacent( attacker->getPos(), target->getPos() ) )
+	{
+		return reject( AttackStatus::OUT_OF_RANGE );
+	}
+
+	int* cooldown = nullptr;
+	switch ( request.slot )
+	{
+		case AttackSlot::MAIN_HAND: cooldown = &attacker->m_rightHandCooldown; break;
+		case AttackSlot::OFF_HAND: cooldown = &attacker->m_leftHandCooldown; break;
+		case AttackSlot::NATURAL: cooldown = &attacker->m_biteCooldown; break;
+		case AttackSlot::SPELL: break;
+	}
+	if ( attacker->m_globalCooldown > 0 || ( cooldown && *cooldown > 0 ) ) return reject( AttackStatus::NOT_READY );
+	if ( spell )
+	{
+		state->mana.settle( now, state->manaPerInterval(), CombatState::ManaInterval );
+		if ( state->mana.value < MissileCost ) return reject( AttackStatus::NO_MANA );
+	}
+
+	// Committed. From here on everything is spent exactly once, hit or miss.
+	++stats.status[(int)AttackStatus::COMMITTED];
+	result.status = AttackStatus::COMMITTED;
+	int skill     = request.skill;
+	if ( state && state->caster() )
+	{
+		spendStamina( *attacker, ( spell ? 8 : 6 ) - state->endurance / 5, request.interval, skill );
+	}
+	if ( spell )
+	{
+		++stats.casts;
+		spendMana( *attacker, MissileCost, request.interval );
+	}
+	else
+	{
+		*cooldown = request.interval;
+		if ( request.recovery ) attacker->m_globalCooldown = request.recovery;
+	}
+	result.readyTick = now + request.interval;
+	Global::logger().log( LogType::COMBAT, attacker->name() + request.verb + target->name(), attacker->id() );
+
+	if ( !spell )
+	{
+		if ( Animal* beast = guardFor( *target, *attacker ) )
+		{
+			++stats.intercepts;
+			result.guarded              = true;
+			beast->m_combat->guardReady = now + GuardInterval;
+			beast->m_biteCooldown       = qMax( 0, beast->m_biteCooldown ) + beast->battleInterval();
+			Global::logger().log( LogType::COMBAT, beast->name() + " guards " + target->name(), beast->id() );
+			// The ally still knows who came for them, so the squad reacts as usual.
+			target->noteAttacker( attacker->id(), request.damage );
+			target = beast;
+		}
+	}
+
+	result.targetID = target->id();
+	const auto height = request.lowOnly ? AH_LOW : attacker->m_anatomy.randomAttackHeight();
+	target->attack( request.type, height, skill, request.damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : 0 );
+
+	if ( attacker->isBattleBeast() ) state->beastXP = qMin( 50500, state->beastXP + 3 );
+	return result;
+}
+
+/** @brief Pays for a cast and works out when the next missile is affordable. */
+void Combat::spendMana( Creature& caster, int cost, int interval )
+{
+	auto& state = *caster.m_combat;
+	state.mana.value -= cost;
+	caster.m_globalCooldown = interval;
+	state.nextCast          = qMax( GameState::tick + interval, state.mana.readyFor( MissileCost, state.manaPerInterval(), CombatState::ManaInterval ) );
+}
+
+/** @brief Pays for one swing or cast. A tired unit is slightly less accurate but can always act. */
+void Combat::spendStamina( Creature& creature, int cost, int interval, int& skill )
+{
+	auto& state = *creature.m_combat;
+	state.stamina.settle( GameState::tick, 3, state.recoveryInterval );
+	state.recoveryInterval = qMax( 1, interval );
+	if ( state.stamina.value * 100 < state.stamina.capacity * 30 ) --skill;
+	state.stamina.value = qMax( 0, state.stamina.value - qMax( 3, cost ) );
+}
+
+bool Combat::canCast( const Creature& caster ) const
+{
+	return GameState::magicMissile && caster.m_combat && caster.m_combat->missile && caster.m_combat->mana.capacity >= MissileCost;
+}
+
+bool Combat::inCastRange( const Creature& caster, const Creature& target ) const
+{
+	if ( !canCast( caster ) ) return false;
+	const auto from = caster.getPos(), to = target.getPos();
+	return from.z == to.z && from.distSquare( to ) <= MissileRange * MissileRange && g->w()->isLineOfSight( from, to );
+}
+
+bool Combat::tryCast( Creature& caster, Creature& target )
+{
+	if ( !canCast( caster ) || GameState::tick < caster.m_combat->nextCast || caster.m_globalCooldown > 0 ) return false;
+	AttackRequest cast;
+	cast.attackerID = caster.id();
+	cast.targetID   = target.id();
+	cast.slot       = AttackSlot::SPELL;
+	cast.type       = DT_BLUNT;
+	cast.skill      = caster.m_combat->casting;
+	cast.damage     = MissileDamage;
+	cast.interval   = qMax( 5, 20 - caster.m_combat->casting );
+	cast.verb       = " casts Magic Missile at ";
+	return request( cast ).committed();
+}
+
+/** @brief Gives a unit full pools the first time it learns a spell. */
+CombatState* Combat::prepareCaster( Creature* creature, int manaControl )
+{
+	if ( !alive( creature ) || creature->isAnimal() ) return nullptr;
+	if ( !creature->m_combat ) creature->m_combat = std::make_unique<CombatState>();
+	auto& state = *creature->m_combat;
+	// Only once. Forgetting and learning again must not refill the pools.
+	if ( !state.mana.lastTick )
+	{
+		state.manaControl   = qBound( 0, manaControl, 100 );
+		state.endurance     = qMax( 0, creature->getSkillLevel( "Endurance" ) );
+		state.mana          = {};
+		state.stamina       = {};
+		state.mana.lastTick = state.stamina.lastTick = GameState::tick;
+		state.nextCast = state.nextHealCheck = GameState::tick;
+	}
+	return &state;
+}
+
+bool Combat::grantMissile( unsigned int creatureID, int manaControl )
+{
+	CombatState* state = GameState::magicMissile ? prepareCaster( find( creatureID ), manaControl ) : nullptr;
+	if ( !state || state->missile ) return false;
+	state->missile = true;
+	return true;
+}
+
+bool Combat::revokeMissile( unsigned int creatureID )
+{
+	Creature* creature = find( creatureID );
+	if ( !creature || !creature->m_combat || !creature->m_combat->missile ) return false;
+	creature->m_combat->missile = false;
+	return true;
+}
+
+bool Combat::grantHealing( unsigned int creatureID, int manaControl )
+{
+	CombatState* state = GameState::healingMagic ? prepareCaster( find( creatureID ), manaControl ) : nullptr;
+	if ( !state || state->healer ) return false;
+	state->healer = true;
+	return true;
+}
+
+bool Combat::revokeHealing( unsigned int creatureID )
+{
+	Creature* creature = find( creatureID );
+	if ( !creature || !creature->m_combat || !creature->m_combat->healer ) return false;
+	creature->m_combat->healer = false;
+	return true;
+}
+
+AttackStatus Combat::heal( unsigned int casterID, unsigned int targetID, HealSpell spell )
+{
+	const quint64 now = GameState::tick;
+	Creature* caster  = find( casterID );
+	if ( !alive( caster ) || caster->m_anatomy.status() & ( AS_DEAD | AS_UNCONSCIOUS ) ) return AttackStatus::INVALID_ATTACKER;
+	if ( !GameState::healingMagic || !caster->m_combat || !caster->m_combat->healer ) return AttackStatus::DISABLED;
+	Creature* target = find( targetID );
+	const bool full  = spell == HealSpell::HEAL;
+	if ( !alive( target ) || target->goneOffMap() || target->m_anatomy.status() & AS_DEAD ) return AttackStatus::NO_TARGET;
+	if ( ownSide( *caster ) != ownSide( *target ) ) return AttackStatus::NOT_HOSTILE;
+	if ( target->m_anatomy.worstPart() >= 1 && !( full && target->m_anatomy.isBleeding() ) ) return AttackStatus::NO_TARGET;
+	const auto from = caster->getPos(), to = target->getPos();
+	if ( from.z != to.z || from.distSquare( to ) > MissileRange * MissileRange ) return AttackStatus::OUT_OF_RANGE;
+	if ( from != to && !g->w()->isLineOfSight( from, to ) ) return AttackStatus::NO_SIGHT;
+	if ( caster->m_globalCooldown > 0 ) return AttackStatus::NOT_READY;
+	auto& state = *caster->m_combat;
+	state.mana.settle( now, state.manaPerInterval(), CombatState::ManaInterval );
+	const int cost = full ? HealCost : RegenCost;
+	if ( state.mana.value < cost ) return AttackStatus::NO_MANA;
+
+	const int interval = qMax( 5, 20 - state.casting );
+	int unused         = 0;
+	spendStamina( *caster, 8 - state.endurance / 5, interval, unused );
+	spendMana( *caster, cost, interval );
+	++stats.heals;
+	if ( full )
+	{
+		target->m_anatomy.stopBleeding();
+		const int gained = target->m_anatomy.restore( HealAmount );
+		Global::logger().log( LogType::COMBAT, caster->name() + " heals " + target->name() + " for " + QString::number( gained ) + ".", caster->id() );
+	}
+	else
+	{
+		if ( !target->m_combat ) target->m_combat = std::make_unique<CombatState>();
+		target->m_combat->regenUntil = now + RegenDuration;
+		target->m_combat->regenNext  = now + RegenInterval;
+		Global::logger().log( LogType::COMBAT, caster->name() + " casts Regeneration on " + target->name() + ".", caster->id() );
+	}
+	return AttackStatus::COMMITTED;
+}
+
+void Combat::tryHeal( Creature& caster )
+{
+	const quint64 now = GameState::tick;
+	auto& state       = *caster.m_combat;
+	if ( !GameState::healingMagic || now < state.nextHealCheck || caster.m_globalCooldown > 0 ) return;
+	state.nextHealCheck = now + 20;
+
+	QList<unsigned int> patients { caster.id() };
+	if ( const auto* squad = g->mil()->getSquadForGnome( caster.id() ) )
+	{
+		patients += squad->gnomes;
+		patients += beasts( squad->id );
+	}
+	// Bleeding or badly hurt members first, then anyone wounded who is not regenerating yet.
+	Creature* patient = nullptr;
+	float worst       = 2;
+	for ( auto id : patients )
+	{
+		Creature* member = find( id );
+		if ( !alive( member ) || member->goneOffMap() || member->getPos().z != caster.getPos().z ||
+			 member->getPos().distSquare( caster.getPos() ) > MissileRange * MissileRange ) continue;
+		float health      = member->m_anatomy.worstPart();
+		const bool urgent = member->m_anatomy.isBleeding() || health <= 0.5f;
+		if ( !urgent && ( health >= 1 || ( member->m_combat && member->m_combat->regenUntil > now ) ) ) continue;
+		if ( !urgent ) health += 1;
+		if ( health < worst && ( member == &caster || g->w()->isLineOfSight( caster.getPos(), member->getPos() ) ) )
+		{
+			worst   = health;
+			patient = member;
+		}
+	}
+	if ( !patient ) return;
+	const bool urgent = patient->m_anatomy.isBleeding() || patient->m_anatomy.worstPart() <= 0.5f;
+	if ( heal( caster.id(), patient->id(), urgent ? HealSpell::HEAL : HealSpell::REGENERATION ) == AttackStatus::NO_MANA )
+	{
+		const quint64 affordable = state.mana.readyFor( urgent ? HealCost : RegenCost, state.manaPerInterval(), CombatState::ManaInterval );
+		state.nextHealCheck      = affordable ? qMax( affordable, now + 20 ) : now + 1000;
+	}
+}
+
+/** @brief Heals one point whenever it is due. Catches up if turns were skipped. */
+void Combat::regenerate( Creature& creature )
+{
+	auto& state = *creature.m_combat;
+	if ( !GameState::healingMagic ) state.regenUntil = 0;
+	while ( state.regenUntil && state.regenNext <= GameState::tick )
+	{
+		if ( state.regenNext > state.regenUntil ) state.regenUntil = 0;
+		else creature.m_anatomy.restore( 1 );
+		state.regenNext += RegenInterval;
+	}
+}
+
+/** @brief Only a tame adult yak that nobody is leading or about to butcher. */
+bool Combat::canEnlist( unsigned int animalID ) const
+{
+	Animal* animal = g->cm()->animal( animalID );
+	return GameState::battleBeasts && alive( animal ) && animal->species() == "Yak" && animal->isTame() && animal->isAdult() &&
+		   !animal->inJob() && !animal->toButcher() && !animal->isBattleBeast();
+}
+
+bool Combat::enlist( unsigned int animalID, unsigned int squadID )
+{
+	if ( !canEnlist( animalID ) || !g->mil()->squad( squadID ) ) return false;
+	buildIndex();
+	Animal* animal     = g->cm()->animal( animalID );
+	const auto pasture = animal->pastureID();
+	if ( auto* from = g->fm()->getPasture( pasture ) ) from->removeAnimal( animalID );
+	animal->setPastureID( 0 );
+	if ( !animal->m_combat ) animal->m_combat = std::make_unique<CombatState>();
+	animal->m_combat->squadID       = squadID;
+	animal->m_combat->formerPasture = pasture;
+	animal->m_combat->guardedID     = 0;
+	animal->beginBattleDuty();
+	m_beasts[squadID].append( animalID );
+	return true;
+}
+
+bool Combat::retire( unsigned int animalID )
+{
+	Animal* animal = g->cm()->animal( animalID );
+	if ( !animal || !animal->isBattleBeast() ) return false;
+	buildIndex();
+	auto& state = *animal->m_combat;
+	m_guards.remove( state.guardedID );
+	m_beasts[state.squadID].removeAll( animalID );
+	const auto pasture  = state.formerPasture;
+	state.squadID       = 0;
+	state.guardedID     = 0;
+	state.formerPasture = 0;
+	animal->endBattleDuty();
+	// Its old pasture may be gone or full. Any other pasture can then pick it up as usual.
+	if ( auto* home = g->fm()->getPasture( pasture ) ) home->addAnimal( animalID );
+	return true;
+}
+
+QList<unsigned int> Combat::beasts( unsigned int squadID )
+{
+	buildIndex();
+	return m_beasts.value( squadID );
+}
+
+bool Combat::guard( unsigned int animalID, unsigned int allyID )
+{
+	Animal* animal = g->cm()->animal( animalID );
+	if ( !alive( animal ) || !animal->isBattleBeast() ) return false;
+	buildIndex();
+	auto& state = *animal->m_combat;
+	if ( allyID )
+	{
+		const auto* squad = g->mil()->getSquadForGnome( allyID );
+		if ( !GameState::beastGuard || !alive( g->gm()->gnome( allyID ) ) || !squad || squad->id != state.squadID ) return false;
+		if ( Animal* other = g->cm()->animal( m_guards.value( allyID ) ) )
+			if ( other->m_combat ) other->m_combat->guardedID = 0;
+	}
+	m_guards.remove( state.guardedID );
+	state.guardedID = allyID;
+	if ( allyID ) m_guards.insert( allyID, animalID );
+	return true;
+}
+
+void Combat::retireSquad( unsigned int squadID )
+{
+	for ( auto id : beasts( squadID ) ) retire( id );
+	m_beasts.remove( squadID );
+}
+
+void Combat::forget( unsigned int id )
+{
+	buildIndex();
+	if ( Animal* beast = g->cm()->animal( m_guards.take( id ) ) )
+		if ( beast->m_combat ) beast->m_combat->guardedID = 0;
+	if ( Animal* animal = g->cm()->animal( id ) )
+		if ( animal->isBattleBeast() )
+		{
+			m_guards.remove( animal->m_combat->guardedID );
+			m_beasts[animal->m_combat->squadID].removeAll( id );
+		}
+}
+
+/** @brief The animals hold the assignment. Collect it once after a colony is started or loaded. */
+void Combat::buildIndex()
+{
+	if ( m_indexed ) return;
+	m_indexed = true;
+	for ( auto* animal : g->cm()->animals() )
+	{
+		if ( !animal->isBattleBeast() ) continue;
+		auto& state = *animal->m_combat;
+		if ( !g->mil()->squad( state.squadID ) )
+		{
+			// The squad is gone. Return the animal to ordinary livestock.
+			state.squadID = state.guardedID = 0;
+			animal->endBattleDuty();
+			continue;
+		}
+		m_beasts[state.squadID].append( animal->id() );
+		if ( state.guardedID ) m_guards.insert( state.guardedID, animal->id() );
+	}
+}
+
+/** @brief The beast that takes this blow, if one was ordered to and stands where it can. */
+Animal* Combat::guardFor( const Creature& target, const Creature& attacker )
+{
+	if ( !GameState::beastGuard || !GameState::battleBeasts ) return nullptr;
+	buildIndex();
+	const auto it = m_guards.constFind( target.id() );
+	if ( it == m_guards.constEnd() ) return nullptr;
+	Animal* beast = g->cm()->animal( it.value() );
+	if ( !alive( beast ) || !beast->isBattleBeast() || !beast->isTame() || beast->m_anatomy.status() & ( AS_DEAD | AS_UNCONSCIOUS ) ) return nullptr;
+	const auto* squad = g->mil()->getSquadForGnome( target.id() );
+	if ( !squad || squad->id != beast->m_combat->squadID || GameState::tick < beast->m_combat->guardReady ) return nullptr;
+	// It must be next to the ally and within the attacker's reach.
+	return adjacent( beast->getPos(), target.getPos() ) && adjacent( beast->getPos(), attacker.getPos() ) ? beast : nullptr;
+}

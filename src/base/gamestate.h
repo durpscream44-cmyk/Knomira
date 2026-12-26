@@ -59,6 +59,12 @@ public:
 	static int alarm;
 	static unsigned int alarmRoomID;
 	static QVariantMap colonyPlan; // player targets and gates, absent in older saves
+
+	// Experimental combat, saved per colony and off by default.
+	static bool magicMissile;
+	static bool healingMagic;
+	static bool battleBeasts;
+	static bool beastGuard;
 	
 	static bool daylight;
 	static bool initialSave;

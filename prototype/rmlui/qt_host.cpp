@@ -61,6 +61,7 @@
 #include "colony_work_orders.h"
 #include "item_limits.h"
 #include "colony_shelter.h"
+#include "combat_controls.h"
 #include "work_priorities.h"
 #include "jobs_grid.h"
 #include "stockpile_defaults.h"
@@ -247,13 +248,13 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 68> WorldButtonIds{
+constexpr std::array<const char*, 78> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
-    "squad_next", "squad_remove", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
+    "squad_next", "squad_remove", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "squad_raiders", "combat_practice", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
     "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
 constexpr std::array<const char*, 4> EmbarkNames{
@@ -677,6 +678,7 @@ public:
         label("raid_alert",EscapeRmlText(shelter_.warning));
         if (auto* alert = document_->GetElementById("raid_alert"))
             alert->SetProperty("display", shelter_.warning.isEmpty() ? "none" : "block");
+        RefreshCombat();
         label("history_colony", historyMode_ == 1 ? "Close history" : "History");
         label("history_battle", historyMode_ == 2 ? "Close battles" : "Battles");
         if (auto* panel = document_->GetElementById("history_panel"))
@@ -741,12 +743,48 @@ public:
             else if (action == "squad_next") changed = engineProbe_->moveSelectedSettler(true);
             else if (action == "squad_remove") changed = engineProbe_->unassignSelectedSettler();
             RefreshSquadStatus();
+            RefreshCombat();
             if (document_) {
                 if (auto* status = document_->GetElementById("squad_result"))
                     status->SetInnerRML(changed ? "Command completed." : "No valid assignment change.");
             }
             requestUpdate();
         }, Qt::QueuedConnection);
+    }
+
+    void QueueCombatAction(const std::string& action) {
+        QMetaObject::invokeMethod(this, [this, action] {
+            if (failed_ || !worldViewActive_ || !engineProbe_ || !Global::sel) return;
+            const auto text = CombatControls::act(Global::eventConnector ? Global::eventConnector->game() : nullptr, engineProbe_->selectedSettler(), QString::fromStdString(action));
+            if (document_)
+                if (auto* result = document_->GetElementById("combat_result")) result->SetInnerRML(EscapeRmlText(text));
+            RefreshCombat();
+            requestUpdate();
+        }, Qt::QueuedConnection);
+    }
+
+    void RefreshCombat() {
+        auto* game = engineProbe_ && worldViewActive_ && Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!document_ || !game) return;
+        const auto label = [&](const char* id, const std::string& value) {
+            if (auto* e = document_->GetElementById(id))
+                if (e->GetInnerRML() != value) e->SetInnerRML(value);
+        };
+        const auto onOff = [](const char* name, bool on) { return std::string(name) + (on ? " ON" : " OFF"); };
+        const auto settler = engineProbe_->selectedSettler();
+        auto* gnome = settler ? game->gm()->gnome(settler) : nullptr;
+        const auto* state = gnome ? gnome->combatState() : nullptr;
+        auto* beast = CombatControls::beastOf(game, settler);
+        label("combat_missile", onOff("Magic Missile", GameState::magicMissile));
+        label("combat_healing", onOff("Healing", GameState::healingMagic));
+        label("combat_beasts", onOff("Battle yaks", GameState::battleBeasts));
+        label("combat_guard", onOff("Guarding", GameState::beastGuard));
+        label("teach_missile", state && state->missile ? "Forget missile" : "Teach missile");
+        label("teach_healing", state && state->healer ? "Forget healing" : "Teach healing");
+        label("beast_enlist", beast ? "Retire yak" : "Enlist yak");
+        label("beast_guard", beast && beast->combatState()->guardedID == settler ? "Stop guarding" : "Guard settler");
+        label("squad_raiders", onOff("Squad attacks raiders", CombatControls::attacksRaiders(CombatControls::squadOf(game, settler))));
+        label("combat_status", EscapeRmlText(CombatControls::status(game, settler)));
     }
 
     void ToggleMinePreview() {
@@ -3053,6 +3091,7 @@ private:
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
+                               "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "squad_raiders", "combat_practice",
                                "world_pause", "world_resume", "world_normal", "world_fast",
 #endif
                                "controls_reset", "controls_back",
@@ -3304,6 +3343,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id == "squad_select" || id == "squad_add" || id == "squad_previous" ||
                id == "squad_next" || id == "squad_remove") {
         window_->QueueSquadAction(id);
+    } else if (id.rfind("combat_", 0) == 0 || id.rfind("teach_", 0) == 0 || id.rfind("beast_", 0) == 0 || id == "squad_raiders") {
+        window_->QueueCombatAction(id);
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();
     } else if (id == "toggle_mine_designation") {

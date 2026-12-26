@@ -1302,7 +1302,7 @@ bool CanWork::craft()
 
 	int qIndex = skillLevel / 20. * qSize;
 
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 
 	int qRand = rand() % 100;
 	if ( qRand < 20 )
@@ -1346,7 +1346,7 @@ bool CanWork::craft()
 		{
 			if ( resultMaterial == "RandomMetal" )
 			{
-				srand( std::chrono::system_clock::now().time_since_epoch().count() );
+				Global::reseedRandom();
 
 				if ( rand() % 100 > 50 )
 				{

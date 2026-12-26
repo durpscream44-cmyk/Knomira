@@ -30,6 +30,15 @@
 
 struct Equipment;
 
+/** @brief Outcome of one blow after armor. */
+struct DamageResult
+{
+	CreaturePart part = KCP_NONE;
+	int damage        = 0;
+	bool bleeding     = false;
+	bool killed       = false;
+};
+
 /** @brief A single body part with HP, parent/child hierarchy, and location metadata. */
 struct AnatomyPart
 {
@@ -69,12 +78,24 @@ public:
 	QVariantMap serialize() const;
 	void deserialize( QVariantMap state );
 
-	void damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySide ds, int strength );
+	DamageResult damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySide ds, int strength, int penetration = 0 );
+
+	bool empty() const { return m_parts.isEmpty(); }
+	bool isBleeding() const { return m_bleeding > 0; }
+	void stopBleeding() { m_bleeding = 0; }
+	/** @brief Health of the worst wounded part that still works, from 0 to 1. A body without wounds is 1. */
+	float worstPart() const;
+	/** @brief Restores HP to that part. Destroyed parts stay destroyed.
+	 *  @return HP restored. */
+	int restore( int amount );
+
+	/** @brief True if the body has this part and it still works. */
+	bool usable( CreaturePart part ) const { return m_parts.contains( part ) && m_parts.value( part ).hp > 0; }
 
 	void heal();
 
 	bool statusChanged();
-	AnatomyStatus status();
+	AnatomyStatus status() const;
 
 	void setFluidLevelonTile( unsigned char fluidLevel );
 

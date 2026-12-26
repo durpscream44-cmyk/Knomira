@@ -20,6 +20,7 @@
  *  @brief Gnome behavior-tree condition callbacks (hunger, thirst, sleep, combat readiness, etc.).
  */
 #include "gnome.h"
+#include "../game/combat.h"
 #include "gnomemanager.h"
 #include "game.h"
 
@@ -370,13 +371,13 @@ BT_RESULT Gnome::conditionHasHuntTarget( bool halt )
 				for ( const auto& targetID : targetSet )
 				{
 					//!TODO Bucket targets by region cluster, so this can become amortized constant cost
-					if ( g->cm()->hasPathTo( m_position, targetID ) )
+					const Creature* creature = g->cm()->creature( targetID );
+					if ( creature && !creature->isBattleBeast() && g->cm()->hasPathTo( m_position, targetID ) )
 					{
 						if ( prio.attitude == MilAttitude::HUNT )
 						{
 							return BT_RESULT::SUCCESS;
 						}
-						const Creature* creature = g->cm()->creature( targetID );
 						const unsigned int dist  = m_position.distSquare( creature->getPos() );
 
 						if ( prio.attitude == MilAttitude::DEFEND && dist < 4 && g->cm()->hasLineOfSightTo( m_position, targetID ) )

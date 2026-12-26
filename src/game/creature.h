@@ -26,13 +26,17 @@
 #include "../base/pathfinder.h"
 #include "../base/priorityqueue.h"
 #include "../game/anatomy.h"
+#include "../game/combatstate.h"
 #include "object.h"
 
 #include <QPointer>
 #include <QPixmap>
 
+#include <memory>
+
 class QPainter;
 class Game;
+struct AttackResult;
 
 /** @brief Entry in a creature's aggro list, tracking threat level per target. */
 struct AggroEntry
@@ -144,6 +148,8 @@ struct Equipment
  */
 class Creature : public Object
 {
+	friend class Combat;
+
 public:
 	Creature( const Position& pos, QString name, Gender gender, QString species, Game* game );
 	Creature( QVariantMap in, Game* game );
@@ -232,9 +238,17 @@ public:
 
 	void setCurrentTarget( Position pos );
 	Position currentTarget() const;
+	unsigned int attackTarget() const { return m_currentAttackTarget; }
 
 	bool kill( bool nocorpse );
-	virtual bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID ) = 0;
+	/** @brief Takes a blow. Combat::request() is the only caller and has already validated it. */
+	virtual bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result = nullptr, int penetration = 0 ) = 0;
+
+	/** @brief Remembers who attacked this creature. */
+	void noteAttacker( unsigned int attackerID, int value );
+
+	const CombatState* combatState() const { return m_combat.get(); }
+	bool isBattleBeast() const { return m_combat && m_combat->squadID; }
 
 	QString thoughtBubble() const;
 	void setThoughtBubble( QString thought );
@@ -414,6 +428,10 @@ protected:
 
 	QString m_btName        = "";
 	QScopedPointer<BT_Node> m_behaviorTree;
+
+	std::unique_ptr<CombatState> m_combat; // null for ordinary units
+
+	void applyBlow( DamageType dt, AnatomyHeight da, AnatomySide ds, int strength, int penetration, AttackResult* result );
 
 	BT_RESULT conditionIsMale( bool halt );
 	BT_RESULT conditionIsFemale( bool halt );

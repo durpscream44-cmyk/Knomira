@@ -236,7 +236,7 @@ void GnomeManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayChang
 				break;
 		}
 
-		if ( timer.elapsed() > 5 )
+		if ( timer.elapsed() > 5 && !Global::repeatableRandom )
 		{
 			break;
 		}

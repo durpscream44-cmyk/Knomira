@@ -99,7 +99,7 @@ QString Strings::randomKingdomName()
 		return QStringLiteral( "Unnamed Kingdom" );
 	}
 
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 	const auto rule = ruleList.at( rand() % ruleList.size() ).value( "Part" ).toString().split( "|" );
 	QStringList words;
 	for ( const auto& part : rule )

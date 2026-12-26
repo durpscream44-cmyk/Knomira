@@ -32,6 +32,10 @@
 int GameState::alarm        = 0;
 unsigned int GameState::alarmRoomID = 0;
 QVariantMap GameState::colonyPlan;
+bool GameState::magicMissile = false;
+bool GameState::healingMagic = false;
+bool GameState::battleBeasts = false;
+bool GameState::beastGuard   = false;
 
 bool GameState::daylight    = true;
 bool GameState::initialSave = false;
@@ -134,6 +138,8 @@ bool GameState::init()
 	alarm       = 0;
 	alarmRoomID = 0;
 	colonyPlan.clear();
+	military.clear();
+	magicMissile = healingMagic = battleBeasts = beastGuard = false;
 
 	nextID = 1000000;
 	return true;
@@ -152,6 +158,7 @@ void GameState::serialize( QVariantMap& out )
 	out.insert( "alarm", alarm );
 	out.insert( "alarmRoomID", alarmRoomID );
 	out.insert( "colonyPlan", colonyPlan );
+	out.insert( "combatRules", QVariantMap { { "Version", 1 }, { "MagicMissile", magicMissile }, { "HealingMagic", healingMagic }, { "BattleBeasts", battleBeasts }, { "BeastGuard", beastGuard } } );
 	
 	out.insert( "daylight", daylight );
 	out.insert( "initialSave", initialSave );
@@ -283,6 +290,12 @@ void GameState::load( QVariantMap& vals )
 	alarm       = tmp.value( "alarm" ).toInt();
 	alarmRoomID = tmp.value( "alarmRoomID" ).toUInt();
 	colonyPlan  = tmp.value( "colonyPlan" ).toMap();
+
+	const auto rules = tmp.value( "combatRules" ).toMap();
+	magicMissile     = rules.value( "MagicMissile" ).toBool();
+	healingMagic     = rules.value( "HealingMagic" ).toBool();
+	battleBeasts     = rules.value( "BattleBeasts" ).toBool();
+	beastGuard       = rules.value( "BeastGuard" ).toBool();
 
 	daylight    = tmp.value( "daylight" ).toBool();
 	initialSave = tmp.value( "initialSave" ).toBool();

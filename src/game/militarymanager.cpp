@@ -19,6 +19,7 @@
  *  @brief Military system: roles, uniforms, squads, gnome assignment, target priorities, and alarm coordination.
  */
 #include "militarymanager.h"
+#include "../game/combat.h"
 #include "game.h"
 
 #include "../base/db.h"
@@ -468,6 +469,7 @@ bool MilitaryManager::removeSquad( unsigned int id )
 	{
 		if( m_squads[i].id == id )
 		{
+			g->combat()->retireSquad( id );
 			m_squads.removeAt( i );
 			return true;
 		}
@@ -663,6 +665,7 @@ bool MilitaryManager::removeGnome( unsigned int gnomeID )
 	{
 		squad->gnomes.removeAll( gnomeID );
 		m_gnome2Squad.remove( gnomeID );
+		g->combat()->forget( gnomeID );
 		return true;
 	}
 	return false;
@@ -681,6 +684,7 @@ bool MilitaryManager::moveGnomeUp( unsigned int gnomeID )
 			if( m_squads[i].id == squad->id )
 			{
 				m_squads[i].gnomes.removeAll( gnomeID );
+				g->combat()->forget( gnomeID );
 				m_squads[i-1].gnomes.append( gnomeID );
 				m_gnome2Squad.insert( gnomeID, m_squads[i-1].id );
 				return true;
@@ -705,6 +709,7 @@ bool MilitaryManager::moveGnomeDown( unsigned int gnomeID )
 			if( m_squads[i].id == squad->id )
 			{
 				m_squads[i].gnomes.removeAll( gnomeID );
+				g->combat()->forget( gnomeID );
 				m_squads[i+1].gnomes.append( gnomeID );
 				m_gnome2Squad.insert( gnomeID, m_squads[i+1].id );
 				return true;

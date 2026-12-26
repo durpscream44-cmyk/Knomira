@@ -1290,7 +1290,7 @@ QString WorldGenerator::getRandomEmbedded( int x, int y, int z, QMap<QString, Em
 ///        according to the ocean size setting. Also creates a sandy beach transition zone.
 void WorldGenerator::createOceanFront()
 {
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 
 	auto& world = w->world();
 

@@ -265,7 +265,7 @@ void Pasture::onTick( quint64 tick, int& count )
 
 	for ( auto& a : g->cm()->animals() )
 	{
-		if ( a->species() == m_properties.animalType && a->isTame() && a->pastureID() == 0 && !a->toDestroy() && !a->isDead() )
+		if ( a->species() == m_properties.animalType && a->isTame() && !a->isBattleBeast() && a->pastureID() == 0 && !a->toDestroy() && !a->isDead() )
 		{
 			if ( a->gender() == Gender::MALE && countMale < m_properties.maxMale )
 			{
@@ -428,7 +428,7 @@ void Pasture::addAnimal( unsigned int animalID )
 
 	auto a = g->cm()->animal( animalID );
 
-	if ( a && a->species() == m_properties.animalType && a->isTame() && a->pastureID() == 0 && !a->toDestroy() && !a->isDead() )
+	if ( a && a->species() == m_properties.animalType && a->isTame() && !a->isBattleBeast() && a->pastureID() == 0 && !a->toDestroy() && !a->isDead() )
 	{
 		if ( a->gender() == Gender::MALE && countMale < m_properties.maxMale )
 		{

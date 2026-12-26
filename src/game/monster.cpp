@@ -19,6 +19,7 @@
  *  @brief Hostile creature implementation: aggro management, combat AI, target selection, and sprite handling.
  */
 #include "monster.h"
+#include "combat.h"
 
 #include "../base/db.h"
 #include "../base/gamestate.h"
@@ -135,7 +136,7 @@ void Monster::updateSprite()
 			bsa.remove( 0, 1 );
 			auto bsl = bsa.split( "|" );
 
-			srand( std::chrono::system_clock::now().time_since_epoch().count() );
+			Global::reseedRandom();
 			int rn = rand() % bsl.size();
 			randTemp.insert( pm.value( "Part" ).toString() + "Rand", rn );
 			pm.insert( "BaseSprite", bsl[rn] );
@@ -161,7 +162,7 @@ void Monster::updateSprite()
 			bsa.remove( 0, 1 );
 			auto bsl = bsa.split( "|" );
 
-			srand( std::chrono::system_clock::now().time_since_epoch().count() );
+			Global::reseedRandom();
 			int rn = randTemp.value( pm.value( "Part" ).toString() + "Rand" ).toInt();
 			pm.insert( "BaseSprite", bsl[rn] + "Back" );
 		}
@@ -203,7 +204,7 @@ void Monster::initTaskMap()
 void Monster::generateAggroList()
 {
 	m_aggroList.clear();
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 	for ( auto& gn : g->gm()->gnomes() )
 	{
 		if ( !gn->isOnMission() )
@@ -370,6 +371,12 @@ BT_RESULT Monster::actionMove( bool halt )
 
 	Position targetPos = currentTarget();
 
+	// a caster that already has its target in range needs no path
+	if ( m_combat && m_currentAttackTarget && conditionTargetAdjacent( false ) == BT_RESULT::SUCCESS )
+	{
+		return BT_RESULT::SUCCESS;
+	}
+
 	// check if we are already on the tile
 	if ( m_position == targetPos )
 	{
@@ -394,18 +401,27 @@ BT_RESULT Monster::actionMove( bool halt )
  *  @return RUNNING while target is alive, FAILURE if target is dead or missing. */
 BT_RESULT Monster::actionAttackTarget( bool halt )
 {
-	Creature* creature = g->gm()->gnome( m_currentAttackTarget );
+	Creature* creature = enemy( m_currentAttackTarget );
 	if ( creature && !creature->isDead() )
 	{
 		m_facing = getFacing( m_position, creature->getPos() );
 
-		if ( m_rightHandCooldown <= 0 )
+		if ( !g->combat()->tryCast( *this, *creature ) && Combat::adjacent( m_position, creature->getPos() ) &&
+			 m_rightHandCooldown <= 0 && m_globalCooldown <= 0 )
 		{
-			Global::logger().log( LogType::COMBAT, m_name + " attacks " + creature->name(), m_id );
-			int skill    = getSkillLevel( "Unarmed" );
-			int strength = attribute( "Str" );
-			creature->attack( DT_BLUNT, m_anatomy.randomAttackHeight(), skill, qMin( 5, strength ), m_position, m_id );
-			m_rightHandCooldown = qMax( 5, 20 - m_rightHandAttackSkill );
+			AttackRequest swing;
+			swing.attackerID = m_id;
+			swing.targetID   = m_currentAttackTarget;
+			swing.type       = DT_BLUNT;
+			swing.skill      = getSkillLevel( "Unarmed" );
+			swing.damage     = qMin( 5, attribute( "Str" ) );
+			swing.interval   = qMax( 5, 20 - m_rightHandAttackSkill );
+			const auto status = g->combat()->request( swing ).status;
+			if ( status == AttackStatus::NO_TARGET || status == AttackStatus::NOT_HOSTILE )
+			{
+				m_currentAttackTarget = 0;
+				return BT_RESULT::FAILURE;
+			}
 		}
 		return BT_RESULT::RUNNING;
 	}
@@ -432,9 +448,18 @@ BT_RESULT Monster::actionGetTarget( bool halt )
 	return result;
 }
 
+/** @brief A gnome, or a battle beast that has fought this monster. */
+Creature* Monster::enemy( unsigned int id )
+{
+	if ( Creature* gnome = g->gm()->gnome( id ) ) return gnome;
+	Creature* animal = GameState::battleBeasts ? g->cm()->creature( id ) : nullptr;
+	return animal && animal->isBattleBeast() ? animal : nullptr;
+}
+
 /** @brief Picks the closest reachable gnome from the aggro list. */
 BT_RESULT Monster::findTarget()
 {
+	++g->combat()->stats.targetSearches;
 	if ( m_aggroList.size() )
 	{
 		unsigned int minDistance = std::numeric_limits<unsigned int>::max();
@@ -442,7 +467,7 @@ BT_RESULT Monster::findTarget()
 		const Creature* selectedTarget = nullptr;
 		for ( auto it = m_aggroList.begin(); it != m_aggroList.end(); )
 		{
-			const Creature* creature = g->gm()->gnome( it->id );
+			const Creature* creature = enemy( it->id );
 			if ( creature && !creature->isDead() )
 			{
 				auto otherPos = creature->getPos();
@@ -489,7 +514,7 @@ BT_RESULT Monster::findTarget()
  *  @param sourcePos Position the attack originates from.
  *  @param attackerID ID of the attacking creature.
  *  @return Always returns true. */
-bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID )
+bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result, int penetration )
 {
 	// from which side is the attack coming
 	AnatomySide ds = AS_CENTER;
@@ -547,7 +572,7 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 	bool hit = skill >= dodge;
 	if ( dodge > skill )
 	{
-		srand( std::chrono::system_clock::now().time_since_epoch().count() );
+		Global::reseedRandom();
 		int diff = dodge - skill;
 		diff     = qMax( 5, 20 - diff );
 		hit |= rand() % 100 > diff;
@@ -555,8 +580,7 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 
 	if ( hit )
 	{
-		Global::logger().log( LogType::COMBAT, m_name + " took " + QString::number( strength ) + " damage.", m_id );
-		m_anatomy.damage( &m_equipment, dt, da, ds, strength );
+		applyBlow( dt, da, ds, strength, penetration, result );
 	}
 	else
 	{
@@ -571,21 +595,7 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 		m_currentPath.clear();
 	}
 
-	bool aeExists = false;
-	for ( auto& ae : m_aggroList )
-	{
-		if ( ae.id == attackerID )
-		{
-			ae.aggro += strength;
-			aeExists = true;
-			break;
-		}
-	}
-	if ( !aeExists )
-	{
-		AggroEntry newAE { strength, attackerID };
-		m_aggroList.append( newAE );
-	}
+	noteAttacker( attackerID, strength );
 
 	return true;
 }

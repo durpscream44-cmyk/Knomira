@@ -100,6 +100,10 @@ public:
 	static Util* util;                     ///< Global utility functions instance.
 	static Selection* sel;                 ///< Current user selection state.
 	static NewGameSettings* newGameSettings; ///< New game configuration settings.
+	/** @brief Reseeds the random numbers from the clock, unless a test asked for repeatable ones. */
+	static void reseedRandom();
+	static bool repeatableRandom; ///< Set by tests and benchmarks only.
+
 	static Config* cfg;                    ///< Application configuration store.
 
 private:

@@ -28,6 +28,8 @@
 #include "../base/logger.h"
 #include "../base/util.h"
 
+#include <chrono>
+
 #include <QDebug>
 #include <QFile>
 #include <QJsonArray>
@@ -321,4 +323,11 @@ bool Global::addBehaviorTree( QString id, QString path )
 	m_behaviorTrees.insert( id, root );
 
 	return true;
+}
+
+bool Global::repeatableRandom = false;
+
+void Global::reseedRandom()
+{
+	if ( !repeatableRandom ) srand( std::chrono::system_clock::now().time_since_epoch().count() );
 }

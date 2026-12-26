@@ -21,6 +21,7 @@
  *         combat, and serialization.
  */
 #include "animal.h"
+#include "combat.h"
 
 #include "../base/db.h"
 #include "../base/gamestate.h"
@@ -30,6 +31,7 @@
 #include "../game/creaturemanager.h"
 #include "../game/farmingmanager.h"
 #include "../game/gnomemanager.h"
+#include "../game/militarymanager.h"
 #include "../game/inventory.h"
 #include "../game/plant.h"
 #include "../gfx/sprite.h"
@@ -201,7 +203,11 @@ void Animal::init()
 	g->w()->insertCreatureAtPosition( m_position, m_id );
 
 
-	m_anatomy.init( "Animal", m_aquatic );
+	// A loaded animal already has its body, wounds included.
+	if ( m_anatomy.empty() )
+	{
+		m_anatomy.init( "Animal", m_aquatic );
+	}
 
 	loadBehaviorTree( m_btName );
 
@@ -508,7 +514,11 @@ CreatureTickResult Animal::onTick( quint64 tickNumber, bool seasonChanged, bool 
 
 	setThoughtBubble( "" );
 
-	if ( m_behaviorTree )
+	if ( isBattleBeast() && GameState::battleBeasts )
+	{
+		battleTick();
+	}
+	else if ( m_behaviorTree )
 	{
 		m_behaviorTree->tick();
 	}
@@ -1366,19 +1376,23 @@ BT_RESULT Animal::actionAttackTarget( bool halt )
 	{
 		m_facing = getFacing( m_position, creature->getPos() );
 
-		if ( m_globalCooldown <= 0 )
+		if ( m_globalCooldown <= 0 && m_biteCooldown <= 0 )
 		{
-			if ( m_biteCooldown <= 0 )
+			AttackRequest bite;
+			bite.attackerID = m_id;
+			bite.targetID   = m_currentAttackTarget;
+			bite.slot       = AttackSlot::NATURAL;
+			bite.type       = DT_PIERCING;
+			bite.skill      = m_stateMap.value( "Attack" ).toInt();
+			bite.damage     = m_stateMap.value( "Damage" ).toInt();
+			bite.interval   = 10;
+			bite.recovery   = 5;
+			bite.lowOnly    = true;
+			const auto status = g->combat()->request( bite ).status;
+			if ( status == AttackStatus::NO_TARGET || status == AttackStatus::NOT_HOSTILE )
 			{
-				Global::logger().log( LogType::COMBAT, m_name + " attacks " + creature->name(), m_id );
-				// attack with main hand
-
-				int attackSkill  = m_stateMap.value( "Attack" ).toInt();
-				int attackDamage = m_stateMap.value( "Damage" ).toInt();
-
-				creature->attack( DT_PIERCING, AH_LOW, attackSkill, attackDamage, m_position, m_id );
-				m_biteCooldown   = 10;
-				m_globalCooldown = 5;
+				m_currentAttackTarget = 0;
+				return BT_RESULT::FAILURE;
 			}
 		}
 
@@ -1400,7 +1414,7 @@ BT_RESULT Animal::actionRandomMoveBig( bool halt )
 	return BT_RESULT::FAILURE;
 }
 
-bool Animal::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID )
+bool Animal::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result, int penetration )
 {
 	// from which side is the attack coming
 	AnatomySide ds = AS_CENTER;
@@ -1458,7 +1472,7 @@ bool Animal::attack( DamageType dt, AnatomyHeight da, int skill, int strength, P
 	bool hit = skill >= dodge;
 	if ( dodge > skill )
 	{
-		srand( std::chrono::system_clock::now().time_since_epoch().count() );
+		Global::reseedRandom();
 		int diff = dodge - skill;
 		diff     = qMax( 5, 20 - diff );
 		hit |= rand() % 100 > diff;
@@ -1466,29 +1480,14 @@ bool Animal::attack( DamageType dt, AnatomyHeight da, int skill, int strength, P
 
 	if ( hit )
 	{
-		Global::logger().log( LogType::COMBAT, m_name + " took " + QString::number( strength ) + " damage.", m_id );
-		m_anatomy.damage( &m_equipment, dt, da, ds, strength );
+		applyBlow( dt, da, ds, strength, penetration, result );
 	}
 	else
 	{
 		Global::logger().log( LogType::COMBAT, m_name + " dogded the attack. Skill:" + QString::number( skill ) + " Dodge: " + QString::number( dodge ), m_id );
 	}
 
-	bool aeExists = false;
-	for ( auto& ae : m_aggroList )
-	{
-		if ( ae.id == attackerID )
-		{
-			ae.aggro += strength;
-			aeExists = true;
-			break;
-		}
-	}
-	if ( !aeExists )
-	{
-		AggroEntry newAE { strength, attackerID };
-		m_aggroList.append( newAE );
-	}
+	noteAttacker( attackerID, strength );
 
 	return true;
 }
@@ -1501,4 +1500,155 @@ bool Animal::toButcher()
 void Animal::setToButcher( bool value )
 {
 	m_toButcher = value;
+}
+
+/** @brief Fixed species Strength 4. Training only changes accuracy and speed. */
+int Animal::battleSkill() const
+{
+	return qMax( 1, 5 - 4 + ( m_combat ? m_combat->beastRank() / 25 : 0 ) );
+}
+
+int Animal::battleInterval() const
+{
+	return 15 - ( m_combat ? m_combat->beastRank() / 20 : 0 );
+}
+
+void Animal::trainForBattle( int xp )
+{
+	if ( isBattleBeast() && xp > 0 )
+	{
+		m_combat->beastXP = qMin( 50500, m_combat->beastXP + xp );
+	}
+}
+
+void Animal::setBattleTraining( int xp )
+{
+	if ( !m_combat )
+	{
+		m_combat = std::make_unique<CombatState>();
+	}
+	m_combat->beastXP = qBound( 0, xp, 50500 );
+}
+
+void Animal::beginBattleDuty()
+{
+	if ( m_behaviorTree )
+	{
+		m_behaviorTree->halt();
+	}
+	m_inShed              = false;
+	m_currentPrey         = 0;
+	m_currentAttackTarget = 0;
+	m_aggroList.clear();
+	m_currentPath.clear();
+	setImmobile( false );
+}
+
+void Animal::endBattleDuty()
+{
+	m_currentAttackTarget = 0;
+	m_aggroList.clear();
+	m_currentPath.clear();
+}
+
+/** @brief One tick under squad orders: fight what the squad fights, otherwise stay with it.
+ *
+ *  Only looks at what the ally and this animal already know, never at the whole map. */
+void Animal::battleTick()
+{
+	const auto* squad = g->mil()->squad( m_combat->squadID );
+	Gnome* ally       = m_combat->guardedID ? g->gm()->gnome( m_combat->guardedID ) : nullptr;
+	const bool guards = GameState::beastGuard && ally && !ally->isDead();
+	if ( !guards )
+	{
+		ally = nullptr;
+		if ( squad )
+		{
+			for ( auto id : squad->gnomes )
+			{
+				Gnome* member = g->gm()->gnome( id );
+				if ( member && !member->isDead() && !member->goneOffMap() && !member->isOnMission() )
+				{
+					ally = member;
+					break;
+				}
+			}
+		}
+	}
+
+	const auto usable = [this]( unsigned int id ) -> Creature* {
+		Creature* creature = id ? g->cm()->creature( id ) : nullptr;
+		return creature && !creature->isDead() && !creature->toDestroy() && !creature->isBattleBeast() ? creature : nullptr;
+	};
+	Creature* target = usable( m_currentAttackTarget );
+	// A guard stays with its ally and only fights what is in reach of either of them.
+	const auto near = [&]( Creature* creature ) {
+		return creature && ( !guards || Combat::adjacent( creature->getPos(), ally->getPos() ) || Combat::adjacent( creature->getPos(), m_position ) );
+	};
+	if ( !near( target ) )
+	{
+		target = nullptr;
+		++g->combat()->stats.targetSearches;
+		if ( ally ) target = usable( ally->attackTarget() );
+		if ( !near( target ) ) target = nullptr;
+		for ( const auto* list : { &m_aggroList, ally ? &ally->aggroList() : nullptr } )
+		{
+			if ( target || !list ) continue;
+			for ( const auto& entry : *list )
+			{
+				Creature* foe = usable( entry.id );
+				if ( near( foe ) && g->cm()->hasPathTo( m_position, entry.id ) )
+				{
+					target = foe;
+					break;
+				}
+			}
+		}
+		// Drop attackers that are gone so the list stays short.
+		while ( !m_aggroList.isEmpty() && !usable( m_aggroList.first().id ) ) m_aggroList.removeFirst();
+		if ( ( target ? target->id() : 0 ) != m_currentAttackTarget ) m_currentPath.clear();
+		m_currentAttackTarget = target ? target->id() : 0;
+	}
+
+	if ( target )
+	{
+		m_thoughtBubble = "Combat";
+		if ( !Combat::adjacent( m_position, target->getPos() ) )
+		{
+			setCurrentTarget( target->getPos() );
+			actionMove( false );
+			return;
+		}
+		m_currentPath.clear();
+		m_facing = getFacing( m_position, target->getPos() );
+		if ( m_globalCooldown > 0 || m_biteCooldown > 0 ) return;
+		bool hooves = false;
+		for ( auto part : { CP_LEFT_FRONT_FOOT, CP_RIGHT_FRONT_FOOT, CP_LEFT_FOOT, CP_RIGHT_FOOT } ) hooves |= m_anatomy.usable( part );
+		AttackRequest kick;
+		kick.attackerID = m_id;
+		kick.targetID   = target->id();
+		kick.slot       = AttackSlot::NATURAL;
+		kick.type       = hooves ? DT_BLUNT : DT_PIERCING;
+		kick.skill      = battleSkill();
+		kick.damage     = 9;
+		kick.interval   = battleInterval();
+		kick.recovery   = 5;
+		kick.verb       = hooves ? " kicks " : " bites ";
+		if ( !g->combat()->request( kick ).committed() ) m_currentAttackTarget = 0;
+		return;
+	}
+
+	if ( !ally ) return;
+	if ( Combat::adjacent( m_position, ally->getPos() ) )
+	{
+		m_currentPath.clear();
+		return;
+	}
+	// Walk after the ally. Keep the current path until they have moved well away from its end.
+	if ( m_currentPath.empty() || currentTarget().distSquare( ally->getPos() ) > 4 )
+	{
+		m_currentPath.clear();
+		setCurrentTarget( ally->getPos() );
+	}
+	actionMove( false );
 }

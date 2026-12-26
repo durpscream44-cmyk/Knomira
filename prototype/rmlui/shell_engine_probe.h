@@ -38,6 +38,7 @@ public:
     // Disposable squad controls. IDs are resolved again after every load.
     QString squadStatus() const;
     unsigned int selectedSquadId() const;
+    unsigned int selectedSettler() const { return selectedSettler_; }
     bool selectNextSettler();
     bool addTestSquad();
     bool moveSelectedSettler(bool forward);

@@ -267,7 +267,7 @@ BT_RESULT GnomeTrader::actionTrade( bool halt )
  *  @param items List of variant maps describing available trade items with Min_/Max_ ranges. */
 void GnomeTrader::setInventory( QVariantList items )
 {
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 
 	m_traderDefinition.items.clear();
 

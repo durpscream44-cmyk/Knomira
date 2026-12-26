@@ -19,6 +19,7 @@
  *  Implementation of CreatureManager for ticking, spawning, and removing animals and monsters.
  */
 #include "creaturemanager.h"
+#include "../game/combat.h"
 #include "game.h"
 
 #include "../base/db.h"
@@ -347,6 +348,7 @@ void CreatureManager::removeCreature( unsigned int id )
 	if( m_creaturesByID.contains( id ) )
 	{
 		auto creature = m_creaturesByID[id];
+		g->combat()->forget( id );
 
 		switch( creature->type() )
 		{

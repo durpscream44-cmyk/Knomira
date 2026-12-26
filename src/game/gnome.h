@@ -109,7 +109,7 @@ public:
 	QString rightHandAttackValue();
 
 	void updateAttackValues();
-	bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID );
+	bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result = nullptr, int penetration = 0 );
 
 	void setAllowedCarryItems( bool bandages, bool food, bool drinks );
 

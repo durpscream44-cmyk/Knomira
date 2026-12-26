@@ -90,6 +90,7 @@ PathFinderResult PathFinder::getPath( unsigned int id, Position start, Position 
 	}
 	else
 	{
+		++m_requests;
 		// Fast synchronous checks
 		if ( !m_world->isWalkableGnome( goal ) )
 		{

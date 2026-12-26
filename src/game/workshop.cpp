@@ -970,7 +970,7 @@ QSharedPointer<Job> Workshop::createButcherJob()
 	{
 		for ( auto& a : g->cm()->animals() )
 		{
-			if ( a->isTame() && a->pastureID() == 0 && a->isAdult() && !a->toDestroy() && !a->isDead() && !a->inJob() )
+			if ( a->isTame() && !a->isBattleBeast() && a->pastureID() == 0 && a->isAdult() && !a->toDestroy() && !a->isDead() && !a->inJob() )
 			{
 				if ( g->pf()->checkConnectedRegions( a->getPos(), m_properties.pos ) )
 				{

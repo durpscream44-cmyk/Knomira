@@ -21,6 +21,7 @@
  *  inventory/equipment management.
  */
 #include "creature.h"
+#include "../game/combat.h"
 #include "../game/game.h"
 
 #include "../base/behaviortree/bt_factory.h"
@@ -119,9 +120,10 @@ Creature::Creature( QVariantMap in, Game* game ) :
 	m_goneOffMap( in.value( "GoneOffMap" ).toBool() ),
 
 	//combat variables
-	m_lastOnTick( in.value( "LastonTick" ).value<quint64>() ),
+	m_lastOnTick( in.value( "LastOnTick" ).value<quint64>() ),
 	m_globalCooldown( in.value( "globalCooldown" ).toInt() ),
 	m_kickCooldown( in.value( "kickCooldown" ).toInt() ),
+	m_biteCooldown( in.value( "biteCooldown" ).toInt() ),
 	m_leftHandCooldown( in.value( "leftHandCooldown" ).toInt() ),
 	m_rightHandCooldown( in.value( "rightHandCooldown" ).toInt() ),
 	m_specialAttackCoolDown( in.value( "specialAttackCoolDown" ).toInt() ),
@@ -158,6 +160,11 @@ Creature::Creature( QVariantMap in, Game* game ) :
 	if ( in.contains( "Anatomy" ) )
 	{
 		m_anatomy.deserialize( in.value( "Anatomy" ).toMap() );
+	}
+	if ( in.contains( "Combat" ) )
+	{
+		m_combat = std::make_unique<CombatState>();
+		m_combat->load( in.value( "Combat" ).toMap() );
 	}
 	if ( in.contains( "ClaimedItems" ) )
 	{
@@ -273,6 +280,11 @@ void Creature::serialize( QVariantMap& out ) const
 	out.insert( "LastOnTick", m_lastOnTick );
 	out.insert( "globalCooldown", m_globalCooldown );
 	out.insert( "kickCooldown", m_kickCooldown );
+	out.insert( "biteCooldown", m_biteCooldown );
+	if ( m_combat )
+	{
+		out.insert( "Combat", m_combat->serialize() );
+	}
 	out.insert( "leftHandCooldown", m_leftHandCooldown );
 	out.insert( "rightHandCooldown", m_rightHandCooldown );
 	out.insert( "specialAttackCoolDown", m_specialAttackCoolDown );
@@ -324,6 +336,11 @@ void Creature::processCooldowns( quint64 tickNumber )
 	m_rightHandCooldown -= diff;
 	m_specialAttackCoolDown -= diff;
 	m_jobCooldown -= diff;
+
+	if ( m_combat && m_combat->regenUntil )
+	{
+		g->combat()->regenerate( *this );
+	}
 }
 
 /** @brief Load and initialize a behavior tree by ID from the BT_Factory.
@@ -1059,6 +1076,11 @@ BT_RESULT Creature::conditionTargetAdjacent( bool halt )
 				return BT_RESULT::SUCCESS;
 			}
 		}
+		// A caster fights from where it can see the target.
+		if ( m_combat && g->combat()->inCastRange( *this, *creature ) )
+		{
+			return BT_RESULT::SUCCESS;
+		}
 	}
 	if ( Global::debugMode )
 		qDebug() << m_name << "Target is not adjacent";
@@ -1218,6 +1240,34 @@ QList<AggroEntry>& Creature::aggroList()
  *  @param target ID of the target creature.
  *  @param value Amount of aggro to add.
  */
+void Creature::noteAttacker( unsigned int attackerID, int value )
+{
+	for ( auto& ae : m_aggroList )
+	{
+		if ( ae.id == attackerID )
+		{
+			ae.aggro += value;
+			return;
+		}
+	}
+	m_aggroList.append( AggroEntry { value, attackerID } );
+}
+
+/** @brief Applies a blow that landed and reports it. */
+void Creature::applyBlow( DamageType dt, AnatomyHeight da, AnatomySide ds, int strength, int penetration, AttackResult* result )
+{
+	const auto blow = m_anatomy.damage( &m_equipment, dt, da, ds, strength, penetration );
+	Global::logger().log( LogType::COMBAT, m_name + " took " + QString::number( blow.damage ) + " damage.", m_id );
+	if ( result )
+	{
+		result->hit      = true;
+		result->part     = blow.part;
+		result->damage   = blow.damage;
+		result->bleeding = blow.bleeding;
+		result->killed   = blow.killed;
+	}
+}
+
 void Creature::addAggro( unsigned int target, int value )
 {
 	bool exists = false;

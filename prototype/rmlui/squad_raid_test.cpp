@@ -1,0 +1,662 @@
+// Shared combat: request rules, Magic Missile, healing, battle yak, Guard, save and a full raid.
+#include <QPointer>
+#include "../../src/base/config.h"
+#include "../../src/base/selection.h"
+#include "../../src/game/stockpilemanager.h"
+#include "../../src/game/stockpile.h"
+#include "../../src/game/farm.h"
+#include "../../src/game/farmingmanager.h"
+#include "../../src/game/plant.h"
+#include "../../src/game/world.h"
+#include "../../src/game/job.h"
+#include "../../src/game/jobmanager.h"
+#include "../../src/game/workshop.h"
+#include "../../src/game/workshopmanager.h"
+#include "../../src/base/db.h"
+#include "../../src/base/global.h"
+#include "../../src/base/gamestate.h"
+#include "../../src/base/io.h"
+#include "../../src/base/io_data_root.h"
+#include "../../src/base/util.h"
+#include "../../src/game/game.h"
+#include "../../src/game/gamemanager.h"
+#include "../../src/game/anatomy.h"
+#include "../../src/game/gnome.h"
+#include "../../src/game/gnomemanager.h"
+#include "../../src/game/inventory.h"
+#include "../../src/game/newgamesettings.h"
+#include "../../src/gui/eventconnector.h"
+#include "../../src/gui/strings.h"
+
+#include "combat_controls.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTimer>
+#include "../../src/base/logger.h"
+#include "../../src/game/creaturemanager.h"
+#include "../../src/game/militarymanager.h"
+#include "../../src/game/animal.h"
+#include "../../src/game/combat.h"
+#include "../../src/game/eventmanager.h"
+#include "../../src/game/monster.h"
+#include "../../src/game/neighbormanager.h"
+#include "../../src/game/pasture.h"
+#include <QElapsedTimer>
+#include <QHashSeed>
+#include <QJsonDocument>
+#include <QQueue>
+#include <algorithm>
+#include <ctime>
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+
+#ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
+#error Squad raid test requires the isolated data root
+#endif
+
+static void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+static void advance(GameManager& manager, int ticks) {
+    auto* game = manager.game();
+    manager.setPaused(false);
+    for (auto* timer : game->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly)) timer->stop();
+    for (int i = 0; i < ticks; ++i) {
+        game->loop();
+        if (i % 64 == 63) QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    }
+    manager.setPaused(true);
+}
+
+static Game* fresh(GameManager& manager, EventConnector* connector, int seed) {
+    if (manager.game()) connector->onEndGame();
+    Global::repeatableRandom = true;
+    std::srand(120531);
+    connector->onStartNewGame();
+    auto* game = manager.game();
+    require(game && game->gm()->gnomes().size() == 4, "Could not start test colony");
+    std::srand(seed);
+    return game;
+}
+
+// A clear straight row on one level, wide enough that nobody can block it.
+static Position arena(Game* game, int length) {
+    const auto home = game->gm()->gnomes().first()->getPos();
+    for (int r = 0; r < 24; ++r) for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) {
+        const Position at(home.x + dx, home.y + dy, home.z);
+        if (at.x < 2 || at.y < 3 || at.x + length > Global::dimX - 3 || at.y > Global::dimY - 4) continue;
+        bool clear = true;
+        for (int x = 0; clear && x <= length; ++x) for (int y = -2; clear && y <= 2; ++y)
+            clear = game->w()->isWalkableGnome(Position(at.x + x, at.y + y, at.z));
+        if (clear) return at;
+    }
+    throw std::runtime_error("No clear ground for the test");
+}
+
+static QVariantMap saved(Creature* c) {
+    QVariantMap out;
+    if (auto* animal = dynamic_cast<Animal*>(c)) animal->serialize(out);
+    else if (auto* gnome = dynamic_cast<Gnome*>(c)) gnome->serialize(out);
+    else if (auto* monster = dynamic_cast<Monster*>(c)) monster->serialize(out);
+    return out;
+}
+
+static int health(Creature* c) {
+    int total = 0;
+    for (const auto& part : saved(c).value("Anatomy").toMap().value("Parts").toList()) total += part.toMap().value("HP").toInt();
+    return total;
+}
+
+static AttackRequest swing(Creature* from, Creature* at, int skill = 20, int damage = 1) {
+    AttackRequest request;
+    request.attackerID = from->id();
+    request.targetID = at->id();
+    request.skill = skill;
+    request.damage = damage;
+    request.interval = 10;
+    return request;
+}
+
+// Lets one unit process cooldowns where it stands.
+static void settle(Game* game, Creature* c, Position at, int ticks) {
+    GameState::tick += ticks;
+    c->onTick(GameState::tick, false, false, false, false);
+    c->forceMove(at);
+    (void)game;
+}
+
+static void rules(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 1);
+    auto* combat = game->combat();
+    const auto at = arena(game, 14);
+    auto* gnome = game->gm()->gnomes()[0];
+    auto* other = game->gm()->gnomes()[1];
+    gnome->forceMove(at);
+    const auto spawn = [&](Position where) {
+        auto* m = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", where, Gender::MALE, true, false, 1));
+        m->setSkillLevel("Dodge", 0);
+        return m;
+    };
+    auto* goblin = spawn(at.eastOf());
+    using S = AttackStatus;
+
+    // Weapon rules. A rejected attack changes nothing.
+    const int full = health(goblin);
+    require(combat->request(swing(gnome, gnome)).status == S::NOT_HOSTILE, "Attacked itself");
+    require(combat->request(swing(gnome, other)).status == S::NOT_HOSTILE, "Attacked a friend");
+    require(combat->request(swing(goblin, spawn(at.southOf()))).status == S::NOT_HOSTILE, "Raiders fought each other");
+    AttackRequest nobody = swing(gnome, goblin);
+    nobody.targetID = 4000000000u;
+    require(combat->request(nobody).status == S::NO_TARGET, "Attacked nobody");
+    goblin->forceMove(Position(at.x + 2, at.y, at.z));
+    require(combat->request(swing(gnome, goblin)).status == S::OUT_OF_RANGE, "Weapon reached two tiles");
+    goblin->forceMove(at.eastOf());
+    require(health(goblin) == full, "A rejected attack hurt the target");
+    const auto hit = combat->request(swing(gnome, goblin, 500, 3));
+    require(hit.committed() && hit.hit && hit.damage == 3 && hit.targetID == goblin->id() && health(goblin) == full - 3 &&
+            hit.readyTick == GameState::tick + 10, "A hit was not reported or applied once");
+    require(combat->request(swing(gnome, goblin)).status == S::NOT_READY, "Swung again during the cooldown");
+    settle(game, gnome, at, 10);
+    AttackResult kill;
+    for (int i = 0; i < 400 && !kill.killed; ++i) {
+        settle(game, gnome, at, 10);
+        kill = combat->request(swing(gnome, goblin, 500, 40));
+        require(kill.committed(), "A legal attack was refused");
+    }
+    require(kill.killed, "The target never died");
+    settle(game, gnome, at, 10);
+    require(combat->request(swing(gnome, goblin)).status == S::NO_TARGET, "Hit a target killed this tick");
+    require(combat->request(swing(goblin, gnome)).status == S::INVALID_ATTACKER, "A dead unit attacked");
+
+    // Magic Missile.
+    auto* mark = spawn(Position(at.x + 10, at.y, at.z));
+    require(!combat->grantMissile(gnome->id()) && !combat->tryCast(*gnome, *mark), "Missile worked while switched off");
+    GameState::magicMissile = true;
+    require(!combat->tryCast(*gnome, *mark) && !gnome->combatState(), "An ordinary settler can cast");
+    require(combat->grantMissile(gnome->id()), "Could not configure a caster");
+    AttackRequest cast = swing(gnome, mark, 10, Combat::MissileDamage);
+    cast.slot = AttackSlot::SPELL;
+    const auto* state = gnome->combatState();
+    const auto untouched = [&] { return state->mana.value == 100 && state->stamina.value == 100; };
+    mark->forceMove(Position(at.x + 11, at.y, at.z));
+    require(combat->request(cast).status == S::OUT_OF_RANGE && untouched(), "Missile flew 11 tiles or was charged");
+    mark->forceMove(Position(at.x + 6, at.y, at.z));
+    const auto block = game->inv()->createItem(at, "Block", "Granite");
+    require(game->w()->construct("BlockWall", Position(at.x + 3, at.y, at.z), 0, {block}, at), "Could not build a wall");
+    require(combat->request(cast).status == S::NO_SIGHT && untouched(), "Missile went through a wall or was charged");
+    require(game->w()->deconstruct(Position(at.x + 3, at.y, at.z), at, true), "Could not remove the wall");
+    mark->forceMove(Position(at.x + 10, at.y, at.z));
+    require(combat->request(cast).committed() && state->mana.value == 95 && state->stamina.value == 100 - qMax(3, 8 - state->endurance / 5),
+            "A cast did not cost 5 mana and one stamina charge");
+    require(combat->request(cast).status == S::NOT_READY && state->mana.value == 95, "Cast during the cooldown");
+
+    // A dodged cast is paid once. Damage ignores three points of armor.
+    mark->setSkillLevel("Dodge", 6000000);
+    bool missed = false;
+    for (int i = 0; i < 400 && !missed; ++i) {
+        settle(game, gnome, at, 300);
+        const int before = qMin(100, state->mana.value + 6);
+        const auto result = combat->request(cast);
+        if (!result.committed()) { mark = spawn(Position(at.x + 10, at.y, at.z)); mark->setSkillLevel("Dodge", 6000000); cast.targetID = mark->id(); continue; }
+        missed = !result.hit;
+        require(!missed || (state->mana.value == before - 5 && result.damage == 0), "A miss was not paid exactly once");
+    }
+    require(missed, "Never saw a miss");
+    Equipment plate;
+    plate.chest.itemID = 1;
+    plate.chest.item = "PlateChest";
+    const int armor = int(plate.getDamageReduction(CP_TORSO));
+    Anatomy body, pierced;
+    body.init("Humanoid", false);
+    pierced.init("Humanoid", false);
+    const int normal = body.damage(&plate, DT_BLUNT, AH_MIDDLE, AS_FRONT, 8).damage;
+    const int through = pierced.damage(&plate, DT_BLUNT, AH_MIDDLE, AS_FRONT, 8, 3).damage;
+    require(armor > 0 && normal == qMax(0, 8 - armor) && through == qMin(8, qMax(0, 8 - qMax(0, armor - 3))), "Missile did not ignore 3 armor");
+
+    // Cast rate from the design notes: 24, 29 and 34 casts in 1200 ticks.
+    int counts[3] = {}, twentieth = 0;
+    for (int run = 0; run < 3; ++run) {
+        auto* caster = game->gm()->gnomes()[1 + run];
+        caster->forceMove(at);
+        require(combat->grantMissile(caster->id(), run * 50), "Could not configure a caster");
+        auto* target = spawn(Position(at.x + 10, at.y, at.z));
+        const quint64 start = GameState::tick, asked = combat->stats.requests;
+        for (int t = 0; t < 1200; ++t) {
+            caster->onTick(GameState::tick, false, false, false, false);
+            caster->forceMove(at);
+            if (saved(target).value("Anatomy").toMap().value("Status").toUInt() & AS_DEAD) target = spawn(Position(at.x + 10, at.y, at.z));
+            if (combat->tryCast(*caster, *target) && ++counts[run] == 20 && !run) twentieth = int(GameState::tick - start);
+            ++GameState::tick;
+        }
+        // Every request was a cast: nothing is retried while mana recovers.
+        require(int(combat->stats.requests - asked) == counts[run], "A caster kept asking while it could not cast");
+        caster->forceMove(at.westOf());
+    }
+    std::printf("Casts in 1200 ticks at Mana Control 0, 50, 100: %d %d %d, twentieth after %d\n", counts[0], counts[1], counts[2], twentieth);
+    require(counts[0] == 24 && counts[1] == 29 && counts[2] == 34 && twentieth == 190, "Mana recovery does not match the design");
+    const int left = state->mana.value;
+    require(combat->revokeMissile(gnome->id()) && !combat->canCast(*gnome), "Could not take the spell away");
+    require(combat->grantMissile(gnome->id()) && state->mana.value == left, "Learning again refilled the mana");
+}
+
+static void healing(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 2);
+    auto* combat = game->combat();
+    const auto at = arena(game, 14);
+    auto* healer = game->gm()->gnomes()[0];
+    auto* hurt = game->gm()->gnomes()[1];
+    healer->forceMove(at);
+    hurt->forceMove(Position(at.x + 5, at.y, at.z));
+    using S = AttackStatus;
+    using H = Combat::HealSpell;
+    require(!combat->grantHealing(healer->id()) && combat->heal(healer->id(), hurt->id(), H::HEAL) == S::DISABLED, "Healing worked while switched off");
+    GameState::healingMagic = true;
+    require(combat->grantHealing(healer->id()), "Could not configure a healer");
+    const auto* state = healer->combatState();
+    require(combat->heal(healer->id(), hurt->id(), H::HEAL) == S::NO_TARGET && state->mana.value == 100, "Healed or charged for a healthy settler");
+    const int full = health(hurt);
+    // Slashes open bleeding wounds.
+    while (health(hurt) > full - 40) hurt->attack(DT_SLASH, AH_MIDDLE, 500, 8, hurt->getPos().eastOf(), 0);
+    const auto bleeding = [&] { return saved(hurt).value("Anatomy").toMap().value("Bleeding").toFloat() > 0; };
+    require(bleeding(), "The test wound does not bleed");
+    int before = health(hurt);
+    require(combat->heal(healer->id(), hurt->id(), H::HEAL) == S::COMMITTED && !bleeding() && health(hurt) == before + 15 &&
+            state->mana.value == 90 && state->stamina.value < 100, "Heal did not stop bleeding and restore 15 HP for 10 mana");
+    require(combat->heal(healer->id(), hurt->id(), H::HEAL) == S::NOT_READY && state->mana.value == 90, "Healed during the cooldown");
+    hurt->forceMove(Position(at.x + 11, at.y, at.z));
+    settle(game, healer, at, 10);
+    require(combat->heal(healer->id(), hurt->id(), H::HEAL) == S::OUT_OF_RANGE, "Heal reached 11 tiles");
+    hurt->forceMove(Position(at.x + 5, at.y, at.z));
+
+    // Regeneration restores 1 HP every 10 ticks for 200 ticks. Casting it twice does not double it.
+    before = health(hurt);
+    require(combat->heal(healer->id(), hurt->id(), H::REGENERATION) == S::COMMITTED, "Regeneration was refused");
+    settle(game, healer, at, 10);
+    require(combat->heal(healer->id(), hurt->id(), H::REGENERATION) == S::COMMITTED, "Regeneration could not be refreshed");
+    int gained = 0;
+    for (int t = 0; t < 400; ++t) {
+        ++GameState::tick;
+        hurt->onTick(GameState::tick, false, false, false, false);
+        if (t == 99) gained = health(hurt) - before;
+    }
+    std::printf("Regeneration: %d HP after 100 ticks, %d in all\n", gained, health(hurt) - before);
+    require(gained >= 9 && gained <= 11 && health(hurt) - before >= 15 && health(hurt) - before <= 21, "Regeneration rate is wrong");
+
+    // Neither spell revives the dead.
+    while (!(saved(hurt).value("Anatomy").toMap().value("Status").toUInt() & AS_DEAD)) hurt->attack(DT_BLUNT, AH_HIGH, 500, 30, hurt->getPos().eastOf(), 0);
+    settle(game, healer, at, 20);
+    require(combat->heal(healer->id(), hurt->id(), H::HEAL) == S::NO_TARGET, "Healed the dead");
+
+    // Left alone, a healer looks after its squad.
+    auto* mate = game->gm()->gnomes()[2];
+    require(game->mil()->moveGnomeDown(healer->id()) && game->mil()->moveGnomeDown(mate->id()), "Could not form a squad");
+    mate->forceMove(at.eastOf());
+    mate->attack(DT_SLASH, AH_MIDDLE, 500, 12, mate->getPos().eastOf(), 0);
+    const int wounded = health(mate);
+    advance(manager, 60);
+    require(health(mate) > wounded, "The healer ignored a wounded squad mate");
+}
+
+static void yakAndGuard(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 3);
+    auto* combat = game->combat();
+    const auto at = arena(game, 14);
+    auto* ally = game->gm()->gnomes()[0];
+    auto* second = game->gm()->gnomes()[1];
+    ally->forceMove(at);
+    second->forceMove(at.southOf());
+    const auto squad = game->mil()->squads().first().id;
+    require(game->mil()->moveGnomeDown(ally->id()) && game->mil()->moveGnomeDown(second->id()), "Could not form a squad");
+    const auto yak = [&](Position where, bool adult, bool tame) {
+        return game->cm()->animal(game->cm()->addCreature(CreatureType::ANIMAL, "Yak", where, Gender::MALE, adult, tame, 1));
+    };
+    auto* beast = yak(at.eastOf(), true, true);
+    auto* calf = yak(at.westOf(), false, true);
+    auto* wild = yak(at.westOf(), true, false);
+    auto* spare = yak(at.westOf(), true, true);
+    require(!combat->enlist(beast->id(), squad), "Enlisted a yak while switched off");
+    GameState::battleBeasts = true;
+    require(!combat->enlist(calf->id(), squad) && !combat->enlist(wild->id(), squad) && !combat->enlist(beast->id(), 1), "Enlisted an unfit yak");
+    require(combat->enlist(beast->id(), squad) && !combat->enlist(beast->id(), squad) && combat->beasts(squad) == QList<unsigned int>{beast->id()} &&
+            !game->mil()->squads().first().gnomes.contains(beast->id()) && !spare->isBattleBeast(), "Wrong battle roster");
+
+    // Training changes accuracy and speed, never strength.
+    require(beast->battleSkill() == 1 && beast->battleInterval() == 15, "Wrong untrained yak");
+    beast->trainForBattle(50500);
+    require(beast->battleSkill() == 5 && beast->battleInterval() == 10 && beast->combatState()->beastRank() == 100, "Wrong trained yak");
+
+    // Squads told to attack every neighbour leave their own beast alone.
+    for (const auto& type : game->cm()->types()) game->mil()->onSetAttitude(squad, type, type == "Yak" ? MilAttitude::HUNT : MilAttitude::FLEE);
+    game->cm()->removeCreature(calf->id()); game->cm()->removeCreature(wild->id()); game->cm()->removeCreature(spare->id());
+    const int unhurt = health(beast);
+    advance(manager, 200);
+    require(health(beast) == unhurt && !ally->attackTarget() && !second->attackTarget(), "The squad hunts its own yak");
+    for (const auto& type : game->cm()->types()) game->mil()->onSetAttitude(squad, type, MilAttitude::FLEE);
+
+    // A wild yak stands in for the attacker, because a goblin would add blows of its own.
+    auto* goblin = yak(Position(at.x + 1, at.y + 1, at.z), true, false);
+    const auto place = [&] {
+        ally->forceMove(at);
+        beast->forceMove(at.eastOf());
+        goblin->forceMove(Position(at.x + 1, at.y + 1, at.z));
+    };
+    const auto blow = [&](int wait) {
+        settle(game, goblin, goblin->getPos(), wait);
+        place();
+        return combat->request(swing(goblin, ally, 500, 2));
+    };
+    require(!combat->guard(beast->id(), ally->id()) && blow(20).targetID == ally->id(), "Guard worked while switched off");
+    GameState::beastGuard = true;
+    require(combat->guard(beast->id(), ally->id()), "Guard order was refused");
+    const int allyHealth = health(ally), beastHealth = health(beast);
+    auto result = blow(20);
+    const quint64 first = GameState::tick;
+    require(result.committed() && result.guarded && result.targetID == beast->id() && health(ally) == allyHealth && health(beast) == beastHealth - 2,
+            "The yak did not take the blow");
+    bool allyKnows = false;
+    for (const auto& entry : ally->aggroList()) allyKnows |= entry.id == goblin->id();
+    require(allyKnows, "The guarded ally did not notice the attacker");
+    require(saved(beast).value("biteCooldown").toInt() >= 10, "Guarding did not delay the yak's next attack");
+    while (GameState::tick + 10 < first + 60) require(!blow(10).guarded, "Guarded twice within 60 ticks");
+    require(blow(int(first + 60 - GameState::tick)).guarded, "Guard did not recover after 60 ticks");
+
+    // Not beside its ally, out of the attacker's reach, or facing a spell: no interception.
+    settle(game, goblin, goblin->getPos(), 80);
+    place();
+    beast->forceMove(Position(at.x + 3, at.y, at.z));
+    require(!combat->request(swing(goblin, ally, 500, 1)).guarded, "Guarded from afar");
+    settle(game, goblin, goblin->getPos(), 80);
+    place();
+    beast->forceMove(at.westOf());
+    require(!combat->request(swing(goblin, ally, 500, 1)).guarded, "Guarded from behind the ally");
+    GameState::magicMissile = true;
+    auto* shaman = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", Position(at.x + 1, at.y + 1, at.z), Gender::MALE, true, false, 1));
+    require(!combat->grantMissile(goblin->id()) && combat->grantMissile(shaman->id()), "Could not configure an enemy caster");
+    place();
+    require(combat->tryCast(*shaman, *ally) && shaman->combatState()->mana.value == 95 && combat->stats.intercepts == 2, "Enemy missile failed or was intercepted");
+    game->cm()->removeCreature(shaman->id());
+
+    // Reassigning, leaving the squad and death all end the order.
+    require(combat->guard(beast->id(), second->id()) && !blow(80).guarded, "The old ally is still guarded");
+    require(combat->guard(beast->id(), ally->id()) && game->mil()->removeGnome(ally->id()) && !beast->combatState()->guardedID && !blow(80).guarded,
+            "Guarded someone who left the squad");
+    require(!combat->guard(beast->id(), ally->id()), "Guards someone outside the squad");
+    require(game->mil()->moveGnomeDown(ally->id()) && combat->guard(beast->id(), ally->id()), "Could not guard again");
+
+    // Retirement keeps the animal and its training.
+    const auto id = beast->id();
+    require(combat->retire(id) && game->cm()->animal(id) == beast && !beast->isBattleBeast() && beast->combatState()->beastXP == 50500 &&
+            combat->beasts(squad).isEmpty() && !blow(80).guarded, "Retirement lost the yak or its training");
+    require(combat->enlist(id, squad) && beast->battleSkill() == 5 && combat->guard(id, ally->id()), "A retired yak could not return");
+
+    // A dead yak leaves one corpse and no order behind.
+    const auto corpses = game->inv()->itemCount("AnimalCorpse", "Yak");
+    while (!(saved(beast).value("Anatomy").toMap().value("Status").toUInt() & AS_DEAD)) beast->attack(DT_BLUNT, AH_HIGH, 500, 30, at, goblin->id());
+    require(!blow(80).guarded, "A dead yak guarded");
+    advance(manager, 3);
+    require(!game->cm()->animal(id) && game->inv()->itemCount("AnimalCorpse", "Yak") == corpses + 1 && combat->beasts(squad).isEmpty(),
+            "The dead yak was not cleaned up once");
+}
+
+struct Battle {
+    QList<unsigned int> goblins;
+    unsigned int yak = 0;
+};
+
+// Four unarmed settlers against raiders. One may cast, one may heal and a trained yak may guard.
+static Battle setup(Game* game, bool features, int raiders) {
+    Battle battle;
+    auto* combat = game->combat();
+    const auto at = arena(game, 14);
+    const auto squad = game->mil()->squads().first().id;
+    for (const auto& type : game->cm()->types())
+        game->mil()->onSetAttitude(squad, type, type == "Goblin" ? MilAttitude::HUNT : MilAttitude::FLEE);
+    GameState::magicMissile = GameState::healingMagic = GameState::battleBeasts = GameState::beastGuard = features;
+    const auto gnomes = game->gm()->gnomes();
+    for (int i = 0; i < 4; ++i) {
+        gnomes[i]->forceMove(Position(at.x, at.y - 1 + i % 3, at.z));
+        gnomes[i]->setSkillLevel("Unarmed", 400);
+        gnomes[i]->updateAttackValues();
+        require(game->mil()->moveGnomeDown(gnomes[i]->id()), "Could not form a squad");
+    }
+    battle.yak = game->cm()->addCreature(CreatureType::ANIMAL, "Yak", at.westOf(), Gender::MALE, true, true, 1);
+    if (features) {
+        require(combat->grantMissile(gnomes[3]->id(), 50) && combat->grantHealing(gnomes[2]->id(), 50) && combat->enlist(battle.yak, squad), "Could not set up the squad");
+        game->cm()->animal(battle.yak)->trainForBattle(50500);
+        require(combat->guard(battle.yak, gnomes[0]->id()), "Could not set the guard");
+    }
+    for (int i = 0; i < raiders; ++i) {
+        const auto id = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", Position(at.x + 13, at.y - 2 + i % 5, at.z), Gender::MALE, true, false, 1);
+        game->cm()->monster(id)->setRaider();
+        battle.goblins.append(id);
+    }
+    return battle;
+}
+
+static void saveAndLoad(GameManager& manager, EventConnector* connector, const QString& root) {
+    auto* game = fresh(manager, connector, 4);
+    const auto battle = setup(game, true, 5);
+    int guard = 0;
+    for (; guard < 1000 && !(game->combat()->stats.intercepts && game->combat()->stats.casts > 3); ++guard) advance(manager, 1);
+    require(guard < 1000, "The fight never got going");
+    const auto snapshot = [&](Game* g) {
+        QStringList out;
+        const auto add = [&](Creature* c) {
+            const auto map = saved(c);
+            const auto state = map.value("Combat").toMap();
+            QStringList line{QString::number(c->id()), c->getPos().toString(), QString::number(health(c)),
+                             map.value("Anatomy").toMap().value("Bleeding").toString(), map.value("CurrentAttackTarget").toString()};
+            for (auto key : {"globalCooldown", "biteCooldown", "leftHandCooldown", "rightHandCooldown", "LastOnTick"}) line << map.value(key).toString();
+            for (auto it = state.begin(); it != state.end(); ++it) line << it.key() + "=" + (it.value().typeId() == QMetaType::QVariantMap
+                ? QString::fromUtf8(QJsonDocument::fromVariant(it.value()).toJson(QJsonDocument::Compact)) : it.value().toString());
+            out << line.join(' ');
+        };
+        for (auto* gnome : g->gm()->gnomes()) add(gnome);
+        for (auto id : battle.goblins) if (auto* c = g->cm()->creature(id)) add(c);
+        if (auto* c = g->cm()->creature(battle.yak)) add(c);
+        return out;
+    };
+    const auto before = snapshot(game);
+    const auto squad = game->mil()->squads().first().id;
+    connector->onSaveGame();
+    QString folder = root + "/save";
+    for (int level = 0; level < 2; ++level) {
+        const auto entries = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+        require(!entries.isEmpty(), "No save was written");
+        folder += "/" + entries.first();
+    }
+    connector->onLoadGame(folder);
+    game = manager.game();
+    require(game && GameState::magicMissile && GameState::healingMagic && GameState::battleBeasts && GameState::beastGuard, "Switches were not saved");
+    const auto after = snapshot(game);
+    for (int i = 0; i < before.size() && i < after.size(); ++i)
+        if (before[i] != after[i]) std::printf("Saved  %s\nLoaded %s\n", qPrintable(before[i]), qPrintable(after[i]));
+    require(before == after, "Loading changed the fight");
+    require(game->combat()->beasts(squad) == QList<unsigned int>{battle.yak}, "The battle roster was not rebuilt");
+    const auto intercepted = game->combat()->stats.intercepts;
+    for (int i = 0; i < 6000 && game->cm()->count("Goblin") && !game->gm()->gnomes().isEmpty(); ++i) advance(manager, 1);
+    require(!game->cm()->count("Goblin") || game->gm()->gnomes().isEmpty(), "The reloaded fight never ended");
+    std::printf("Reloaded mid-fight: %d units unchanged, fight finished, %llu more intercepts\n", int(before.size()), game->combat()->stats.intercepts - intercepted);
+
+    // An older save has none of this and must come back as ordinary units.
+    QVariantMap old;
+    GameState::serialize(old);
+    old.remove("combatRules");
+    GameState::load(old);
+    require(!GameState::magicMissile && !GameState::healingMagic && !GameState::battleBeasts && !GameState::beastGuard, "An older save turned features on");
+}
+
+// A sword squad arms itself, fights and leaves every item behind exactly once. Also drives the HUD buttons.
+static void gearAndControls(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 14);
+    const auto gnomes = game->gm()->gnomes();
+    const auto role = game->mil()->addRole();
+    game->mil()->setArmorType(role, "RightHandHeld", "Sword", "any");
+    game->mil()->setArmorType(role, "ChestArmor", "Leather", "any");
+    QSet<unsigned int> gear;
+    for (auto* gnome : gnomes) {
+        gnome->forceMove(at);
+        gnome->setRole(role);
+        require(game->mil()->moveGnomeDown(gnome->id()), "Could not form a squad");
+        gear.insert(game->inv()->createItem(at, "Sword", QList<unsigned int>{game->inv()->createItem(at, "SwordBlade", "Iron"), game->inv()->createItem(at, "Hilt", "Iron")}));
+        gear.insert(game->inv()->createItem(at, "LeatherCuirass", QString("CowLeather")));
+    }
+    const auto worn = [&] {
+        QMap<unsigned int, int> count;
+        for (auto* gnome : game->gm()->gnomes()) for (auto id : gnome->equipment().wornItems()) if (gear.contains(id)) ++count[id];
+        return count;
+    };
+    int waited = 0;
+    for (; waited < 8000 && worn().size() < gear.size(); waited += 20) advance(manager, 20);
+    std::printf("Gear: %d of %d pieces worn after %d ticks\n", int(worn().size()), int(gear.size()), waited);
+    require(worn().size() == gear.size(), "The squad did not arm itself");
+    const auto settler = gnomes[0]->id();
+    const auto press = [&](const char* id) { return CombatControls::act(game, settler, id); };
+    require(press("teach_missile").contains("first") && press("beast_enlist").contains("first"), "A control ignored its switch");
+    require(!CombatControls::attacksRaiders(CombatControls::squadOf(game, settler)), "Squads attack by default");
+    for (auto id : {"combat_missile", "combat_healing", "combat_beasts", "combat_guard"}) press(id);
+    press("squad_raiders");
+    const auto message = press("combat_practice");
+    press("teach_missile"); press("teach_healing"); press("beast_enlist"); press("beast_guard");
+    auto* beast = CombatControls::beastOf(game, settler);
+    require(CombatControls::attacksRaiders(CombatControls::squadOf(game, settler)) && gnomes[0]->combatState()->missile && gnomes[0]->combatState()->healer &&
+            beast && beast->combatState()->guardedID == settler && beast->battleSkill() == 5 && game->cm()->count("Goblin") == 5, "The combat controls did not work");
+    std::printf("Controls: %s %s\n", qPrintable(message), qPrintable(CombatControls::status(game, settler)));
+    int killed = 0;
+    for (int i = 0; i < 40000 && game->cm()->count("Goblin") && !game->gm()->gnomes().isEmpty(); i += 5) {
+        advance(manager, 5);
+        // One settler falls mid-fight, to check what happens to the gear.
+        if (!killed && game->combat()->stats.status[0] > 20) { gnomes[1]->attack(DT_BLUNT, AH_HIGH, 500, 200, at, 0); ++killed; }
+        for (auto count : worn()) require(count == 1, "Two settlers wear the same item");
+    }
+    advance(manager, 5);
+    require(killed && !game->cm()->count("Goblin") && !game->gm()->gnomes().isEmpty(), "The practice raid did not finish");
+    int held = 0, ground = 0;
+    for (auto id : gear) {
+        require(game->inv()->itemExists(id), "Gear vanished");
+        const bool isWorn = worn().contains(id);
+        held += isWorn;
+        ground += !isWorn && !game->inv()->isHeldBy(id);
+    }
+    std::printf("Gear after the raid: %d worn, %d on the ground\n", held, ground);
+    require(held + ground == gear.size() && ground >= 2, "Fallen settlers kept or lost their gear");
+    // Everything off again returns ordinary units to ordinary behaviour.
+    for (auto id : {"combat_missile", "combat_healing", "combat_beasts", "combat_guard"}) press(id);
+    const auto used = game->combat()->stats;
+    advance(manager, 200);
+    require(game->combat()->stats.casts == used.casts && game->combat()->stats.heals == used.heals && game->combat()->stats.intercepts == used.intercepts,
+            "Switched off features kept running");
+}
+
+static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed) {
+    auto* game = fresh(manager, connector, seed);
+    const auto battle = setup(game, features, 5);
+    const quint64 start = GameState::tick;
+    const auto items = game->inv()->numItems();
+    quint64 lastHit = GameState::tick, cursor = 0, fingerprint = 0;
+    Global::logger().since(cursor);
+    while (game->cm()->count("Goblin") && !game->gm()->gnomes().isEmpty()) {
+        advance(manager, 1);
+        for (const auto& e : Global::logger().since(cursor)) {
+            if (e.type != LogType::COMBAT) continue;
+            lastHit = e.tick;
+            for (auto c : e.message) fingerprint = fingerprint * 1099511628211ull + c.unicode();
+        }
+        require(GameState::tick - start < 40000, "The raid never finished");
+        require(GameState::tick - lastHit < 3000, "Squad and raiders got stuck");
+        QSet<unsigned int> worn;
+        for (auto* gnome : game->gm()->gnomes())
+            for (auto id : gnome->equipment().wornItems()) if (id) { require(!worn.contains(id), "Two settlers wear the same item"); worn.insert(id); }
+    }
+    advance(manager, 5);
+    const auto& s = game->combat()->stats;
+    if (!features) require(!s.casts && !s.heals && !s.intercepts && !game->cm()->animal(battle.yak)->combatState(), "A switched off feature took part");
+    std::printf("Raid seed %d %s: %d settlers left, goblins %d, yak %s, %llu ticks, attacks %llu, casts %llu, heals %llu, guarded %llu, searches %llu\n",
+                seed, features ? "on " : "off", int(game->gm()->gnomes().size()), game->cm()->count("Goblin"),
+                game->cm()->animal(battle.yak) ? "alive" : "dead", quint64(GameState::tick - start), s.status[0], s.casts, s.heals, s.intercepts, s.targetSearches);
+    (void)items;
+    return QString("%1 %2 %3 %4").arg(game->gm()->gnomes().size()).arg(GameState::tick - start).arg(s.status[0]).arg(fingerprint);
+}
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("ALSOFT_DRIVERS", "null");
+    QHashSeed::setDeterministicGlobalSeed();
+    QApplication app(argc, argv);
+    const QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
+    if (qEnvironmentVariableIntValue("KNOMIRA_RUN_SQUAD_RAID") != 1 || content.isEmpty()) {
+        qInfo("SKIP: set KNOMIRA_RUN_SQUAD_RAID=1 and authorized KNOMIRA_TEST_CONTENT_DIR");
+        return 77;
+    }
+    try {
+        require(QDir::isAbsolutePath(content) && QFileInfo::exists(content + "/tilesheet/default.png"),
+                "Invalid authorized content directory");
+        QTemporaryDir root;
+        require(root.isValid(), "Could not allocate temporary root");
+        QFile marker(root.filePath(".knomira-isolated-test-root"));
+        require(marker.open(QIODevice::WriteOnly) && marker.write("squad-raid\n") > 0,
+                "Could not mark temporary root");
+        marker.close();
+        const QString canonical = QDir(root.path()).canonicalPath();
+        qputenv("KNOMIRA_TEST_DATA_ROOT", canonical.toLocal8Bit());
+        require(Knomira::DataPaths::validateIsolatedTestRoot(canonical) == canonical &&
+                IO::getDataFolder() == canonical, "Unsafe data root");
+        Config config;
+        require(config.valid(), "Config initialization failed");
+        Global::cfg = &config;
+        require(DB::init(), "Database initialization failed");
+        DB::initStructs();
+        require(Strings::gi().init(), "Strings initialization failed");
+        config.set("dataPath", content);
+        config.set("CurrentVersion", "0.9.0.0");
+        GameManager manager;
+        auto* connector = manager.eventConnector();
+        QObject::connect(connector, &EventConnector::signalHeartbeat,
+                         connector, &EventConnector::onHeartbeatResponse);
+        auto* settings = Global::newGameSettings;
+        settings->setSeed("120531");
+        settings->setKingdomName("Squad Raid");
+        settings->setWorldSize(64);
+        settings->setZLevels(130);
+        settings->setGround(100);
+        settings->setNumGnomes(4);
+        settings->setPeaceful(true);
+        settings->setOceanSize(0);
+        settings->setRivers(0);
+        std::srand(120531);
+
+
+        rules(manager, connector);
+        healing(manager, connector);
+        yakAndGuard(manager, connector);
+        saveAndLoad(manager, connector, root.path());
+        gearAndControls(manager, connector);
+
+        // The same raid with everything off, twice, then on, twice. Equal runs must match exactly.
+        const auto plain = encounter(manager, connector, false, 7);
+        require(plain == encounter(manager, connector, false, 7), "The same raid played out differently with features off");
+        const auto magic = encounter(manager, connector, true, 7);
+        require(magic == encounter(manager, connector, true, 7), "The same raid played out differently with features on");
+        for (int seed = 8; seed < 12; ++seed) { encounter(manager, connector, false, seed); encounter(manager, connector, true, seed); }
+
+        connector->onEndGame();
+        Global::cfg = nullptr;
+        qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+        std::puts("PASS: shared combat, spells, battle yak, guard, reload and raids.");
+        std::fflush(stdout);
+        return 0;
+    } catch (const std::exception& error) {
+        std::fflush(stdout);
+        std::fprintf(stderr, "Squad raid: %s\n", error.what());
+        std::fflush(stderr);
+        std::_Exit(1);
+    }
+}

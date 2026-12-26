@@ -192,7 +192,7 @@ void EventManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayChang
 	if ( seasonChanged )
 	{
 		auto ev = createEvent( "EventMigration" );
-		srand( std::chrono::system_clock::now().time_since_epoch().count() );
+		Global::reseedRandom();
 		ev.tick = GameState::tick + Global::util->ticksPerDayRandomized( 50 );
 		m_eventList.append( ev );
 	}
@@ -247,7 +247,7 @@ Event EventManager::createEvent( QString eventID )
 	int num = min;
 	if ( min != max )
 	{
-		srand( std::chrono::system_clock::now().time_since_epoch().count() );
+		Global::reseedRandom();
 		num = qMax( min, rand() % max + 1 );
 	}
 	em.insert( "Amount", num );

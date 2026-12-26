@@ -37,6 +37,7 @@
 #include "../game/gnomemanager.h"
 #include "../game/mechanismmanager.h"
 #include "../game/militarymanager.h"
+#include "../game/combat.h"
 #include "../game/newgamesettings.h"
 #include "../game/roommanager.h"
 #include "../game/soundmanager.h"
@@ -113,6 +114,7 @@ Game::Game( QObject* parent ) :
 	m_jobManager		= new JobManager( this );
 	
 	m_creatureManager	= new CreatureManager( this );
+	m_combat.reset( new Combat( this ) );
 	m_gnomeManager		= new GnomeManager( this );
 	m_militaryManager	= new MilitaryManager( this );
 
@@ -609,6 +611,11 @@ World*				Game::w(){ return m_world.get(); }
 SpriteFactory*		Game::sf(){ return m_sf.get(); }
 RoomManager*		Game::rm(){ return m_roomManager; }
 GnomeManager*		Game::gm(){ return m_gnomeManager; }
+Combat* Game::combat()
+{
+	return m_combat.get();
+}
+
 CreatureManager*	Game::cm(){ return m_creatureManager; }
 EventManager*		Game::em(){ return m_eventManager; }
 MechanismManager*	Game::mcm(){ return m_mechanismManager; }

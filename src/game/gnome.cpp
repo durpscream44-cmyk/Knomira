@@ -19,6 +19,7 @@
  *  @brief Player-controlled gnome: tick logic, sprite building, need evaluation, and skill/schedule management.
  */
 #include "gnome.h"
+#include "combat.h"
 #include "../game/gnomemanager.h"
 #include "../game/roommanager.h"
 #include "../game/game.h"
@@ -787,6 +788,11 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 		}
 	}
 
+	if ( m_combat && m_combat->healer )
+	{
+		g->combat()->tryHeal( *this );
+	}
+
 #ifdef CHECKTIME
 	QElapsedTimer timer;
 	timer.start();
@@ -1107,9 +1113,9 @@ void Gnome::updateAttackValues()
 /// @param sourcePos  World position of the attacker.
 /// @param attackerID UID of the attacking creature.
 /// @return Always true.
-bool Gnome::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID )
+bool Gnome::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result, int penetration )
 {
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 
 	// from which side is the attack coming
 	AnatomySide ds = AS_CENTER;
@@ -1178,29 +1184,14 @@ bool Gnome::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Po
 
 	if ( hit )
 	{
-		Global::logger().log( LogType::COMBAT, m_name + " took " + QString::number( strength ) + " damage.", m_id );
-		m_anatomy.damage( &m_equipment, dt, da, ds, strength );
+		applyBlow( dt, da, ds, strength, penetration, result );
 	}
 	else
 	{
 		Global::logger().log( LogType::COMBAT, m_name + " dodged the attack. Skill:" + QString::number( skill ) + " Dodge: " + QString::number( dodge ), m_id );
 	}
 
-	bool aeExists = false;
-	for ( auto& ae : m_aggroList )
-	{
-		if ( ae.id == attackerID )
-		{
-			ae.aggro += strength;
-			aeExists = true;
-			break;
-		}
-	}
-	if ( !aeExists )
-	{
-		AggroEntry newAE { strength, attackerID };
-		m_aggroList.append( newAE );
-	}
+	noteAttacker( attackerID, strength );
 
 	return true;
 }

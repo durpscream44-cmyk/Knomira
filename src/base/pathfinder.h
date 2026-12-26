@@ -67,6 +67,7 @@ public:
 	~PathFinder();
 
 private:
+	quint64 m_requests = 0;
 	struct PathFinderJob
 	{
 		Position start;
@@ -94,4 +95,7 @@ public:
 	void onResult( Position start, Position goal, bool ignoreNoPass, std::vector<Position> path );
 	// Dispatch workers for all outstanding pathfinding requests
 	void findPaths();
+
+	/** @brief Paths asked for since the colony started, for benchmarks. */
+	quint64 requests() const { return m_requests; }
 };

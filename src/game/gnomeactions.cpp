@@ -27,6 +27,7 @@
 #include "../base/position.h"
 #include "../base/util.h"
 #include "../game/creaturemanager.h"
+#include "../game/combat.h"
 #include "../game/eventmanager.h"
 #include "../game/farmingmanager.h"
 #include "../game/gnomemanager.h"
@@ -250,6 +251,12 @@ BT_RESULT Gnome::actionMove( bool halt )
 	}
 
 	Position targetPos = currentTarget();
+
+	// a caster that already has its target in range needs no path
+	if ( m_combat && m_currentAttackTarget && conditionTargetAdjacent( false ) == BT_RESULT::SUCCESS )
+	{
+		return BT_RESULT::SUCCESS;
+	}
 
 	// check if we are already on the tile
 	if ( m_position == targetPos )
@@ -2305,48 +2312,35 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 	{
 		m_facing = getFacing( m_position, creature->getPos() );
 
-		//do we have
+		if ( g->combat()->tryCast( *this, *creature ) || !Combat::adjacent( m_position, creature->getPos() ) )
+		{
+			// A caster without a target in reach holds until its next cast.
+			return BT_RESULT::RUNNING;
+		}
+
 		if ( m_globalCooldown <= 0 )
 		{
-			if ( m_rightHandArmed || m_leftHandArmed )
+			const bool armed   = m_rightHandArmed || m_leftHandArmed;
+			const bool offHand = m_rightHandCooldown > 0;
+			// Armed settlers only use the off hand if it holds a weapon.
+			if ( !offHand || ( m_leftHandCooldown <= 0 && ( !armed || m_leftHandHasWeapon ) ) )
 			{
-				if ( m_rightHandCooldown <= 0 )
+				AttackRequest swing;
+				swing.attackerID = m_id;
+				swing.targetID   = m_currentAttackTarget;
+				swing.slot       = offHand ? AttackSlot::OFF_HAND : AttackSlot::MAIN_HAND;
+				swing.type       = armed ? DT_SLASH : DT_BLUNT;
+				swing.skill      = offHand ? m_leftHandAttackSkill : m_rightHandAttackSkill;
+				swing.damage     = offHand ? m_leftHandAttackValue : m_rightHandAttackValue;
+				swing.interval   = qMax( 5, 20 - swing.skill );
+				swing.recovery   = 5;
+				swing.verb       = armed ? " attacks " : " punches ";
+				const auto status = g->combat()->request( swing ).status;
+				if ( status == AttackStatus::NO_TARGET || status == AttackStatus::NOT_HOSTILE )
 				{
-					Global::logger().log( LogType::COMBAT, m_name + " attacks " + creature->name(), m_id );
-					// attack with main hand
-					creature->attack( DT_SLASH, m_anatomy.randomAttackHeight(), m_rightHandAttackSkill, m_rightHandAttackValue, m_position, m_id );
-					m_rightHandCooldown = qMax( 5, 20 - m_rightHandAttackSkill );
-					m_globalCooldown    = 5;
-				}
-				else if ( m_leftHandCooldown <= 0 )
-				{
-					// wielding an offhand weapon?
-					if ( m_leftHandHasWeapon )
-					{
-						Global::logger().log( LogType::COMBAT, m_name + " attacks " + creature->name(), m_id );
-						creature->attack( DT_SLASH, m_anatomy.randomAttackHeight(), m_leftHandAttackSkill, m_leftHandAttackValue, m_position, m_id );
-						m_leftHandCooldown = qMax( 5, 20 - m_leftHandAttackSkill );
-						m_globalCooldown   = 5;
-					}
-				}
-			}
-			else //unarmed combat
-			{
-				if ( m_rightHandCooldown <= 0 )
-				{
-					Global::logger().log( LogType::COMBAT, m_name + " punches " + creature->name(), m_id );
-					// attack with main hand
-					creature->attack( DT_BLUNT, m_anatomy.randomAttackHeight(), m_rightHandAttackSkill, m_rightHandAttackValue, m_position, m_id );
-					m_rightHandCooldown = qMax( 5, 20 - m_rightHandAttackSkill );
-					m_globalCooldown    = 5;
-				}
-				else if ( m_leftHandCooldown <= 0 )
-				{
-					// wielding an offhand weapon?
-					Global::logger().log( LogType::COMBAT, m_name + " punches " + creature->name(), m_id );
-					creature->attack( DT_BLUNT, m_anatomy.randomAttackHeight(), m_leftHandAttackSkill, m_leftHandAttackValue, m_position, m_id );
-					m_leftHandCooldown = qMax( 5, 20 - m_leftHandAttackSkill );
-					m_globalCooldown   = 5;
+					// Killed this tick or never a legal target. Look for another one.
+					m_currentAttackTarget = 0;
+					return BT_RESULT::FAILURE;
 				}
 			}
 		}
@@ -2521,6 +2515,7 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 
 	if ( !m_currentAttackTarget )
 	{
+		++g->combat()->stats.targetSearches;
 		const Creature* bestCandidate = nullptr;
 		unsigned int bestDistance     = std::numeric_limits<unsigned int>::max();
 
@@ -2556,7 +2551,7 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 						for ( const auto& targetID : targetSet )
 						{
 							const Creature* creature = g->cm()->creature( targetID );
-							if ( creature && !creature->isDead() && g->cm()->hasPathTo( m_position, targetID ) )
+							if ( creature && !creature->isDead() && !creature->isBattleBeast() && g->cm()->hasPathTo( m_position, targetID ) )
 							{
 								const unsigned int dist = m_position.distSquare( creature->getPos() );
 								if ( prio.attitude == MilAttitude::ATTACK && ( dist >= 100 || !g->cm()->hasLineOfSightTo( m_position, targetID ) ) )

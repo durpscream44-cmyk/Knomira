@@ -1006,7 +1006,7 @@ QToolButton* Util::createToolButton( QIcon icon, QString text, QString toolTip )
 QString Util::getRandomString( int length )
 {
 	const QString possibleCharacters( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" );
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 	QString randomString;
 	for ( int i = 0; i < length; ++i )
 	{

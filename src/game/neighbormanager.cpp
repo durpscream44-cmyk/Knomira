@@ -137,7 +137,7 @@ void NeighborManager::deserialize( QVariantList in )
 /// @param type KingdomType::GNOME or KingdomType::GOBLIN.
 void NeighborManager::addRandomKingdom( KingdomType type )
 {
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 
 	NeighborKingdom nk;
 	nk.id = GameState::createID();
@@ -243,7 +243,7 @@ void NeighborManager::spy( Mission* mission )
 	{
 		if ( k.id == kingdomID )
 		{
-			srand( std::chrono::system_clock::now().time_since_epoch().count() );
+			Global::reseedRandom();
 			int chance   = 75;
 			bool success = ( rand() % 100 ) < chance;
 			if ( success )
@@ -273,7 +273,7 @@ void NeighborManager::sabotage( Mission* mission )
 	{
 		if ( k.id == kingdomID )
 		{
-			srand( std::chrono::system_clock::now().time_since_epoch().count() );
+			Global::reseedRandom();
 
 			int chance = 50;
 			chance += ( mission->gnomes.size() - 2 ) * 10;
@@ -308,7 +308,7 @@ void NeighborManager::raid( Mission* mission )
 	{
 		if ( k.id == kingdomID )
 		{
-			srand( std::chrono::system_clock::now().time_since_epoch().count() );
+			Global::reseedRandom();
 
 			int chance = 50;
 			chance += ( mission->gnomes.size() - 2 ) * 10;

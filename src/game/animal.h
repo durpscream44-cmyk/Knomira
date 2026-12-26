@@ -36,6 +36,7 @@
 class Animal : public Creature
 {
 	friend class AnimalWidget;
+	friend class Combat;
 
 public:
 	Animal( QString species, Position& pos, Gender gender, bool adult, Game* game );
@@ -68,7 +69,14 @@ public:
 	bool toButcher();
 	void setToButcher( bool value );
 
-	bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID );
+	/** @brief Ticks between attacks of an enlisted beast, 15 untrained down to 10. */
+	int battleInterval() const;
+	int battleSkill() const;
+	void trainForBattle( int xp );
+	/** @brief Sets training directly, for practice battles and tests. */
+	void setBattleTraining( int xp );
+
+	bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result = nullptr, int penetration = 0 );
 
 	BT_RESULT conditionIsEgg( bool halt = false );
 	BT_RESULT conditionIsYoung( bool halt = false );
@@ -145,6 +153,10 @@ private:
 	void initTaskMap();
 
 	void checkInJob();
+
+	void beginBattleDuty();
+	void endBattleDuty();
+	void battleTick();
 
 
 	bool m_isMulti = false;

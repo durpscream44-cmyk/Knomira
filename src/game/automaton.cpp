@@ -175,7 +175,7 @@ void Automaton::updateSprite()
 			bsa.remove( 0, 1 );
 			auto bsl = bsa.split( "|" );
 
-			srand( std::chrono::system_clock::now().time_since_epoch().count() );
+			Global::reseedRandom();
 			int rn = rand() % bsl.size();
 			randTemp.insert( pm.value( "Part" ).toString() + "Rand", rn );
 			pm.insert( "BaseSprite", bsl[rn] );
@@ -220,7 +220,7 @@ void Automaton::updateSprite()
 			bsa.remove( 0, 1 );
 			auto bsl = bsa.split( "|" );
 
-			srand( std::chrono::system_clock::now().time_since_epoch().count() );
+			Global::reseedRandom();
 			int rn = randTemp.value( pm.value( "Part" ).toString() + "Rand" ).toInt();
 			pm.insert( "BaseSprite", bsl[rn] + "Back" );
 		}

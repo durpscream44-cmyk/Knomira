@@ -181,9 +181,13 @@ void Anatomy::deserialize( QVariantMap in )
  * @param da The height of the attack (low, middle, high).
  * @param ds The side of the attack (left, right, center/front/back).
  * @param strength The raw damage value of the attack.
+ * @param penetration Points of armor the attack ignores.
+ * @return The part that was hit and what happened to it.
  */
-void Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySide ds, int strength )
+DamageResult Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySide ds, int strength, int penetration )
 {
+	DamageResult result;
+	const bool wasDead = m_status & AS_DEAD;
 	// get part that is hit
 	CreaturePart hitPart = KCP_NONE;
 
@@ -303,16 +307,19 @@ void Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySid
 			{
 				m_status        = AnatomyStatus( m_status | AS_DEAD );
 				m_statusChanged = true;
-				return;
+				result.killed   = !wasDead;
+				return result;
 			}
 			target = &parent.value();
 		}
 		AnatomyPart& part = *target;
 
-		float dr          = eq->getDamageReduction( part.id );
+		float dr          = qMax( 0.0f, eq->getDamageReduction( part.id ) - penetration );
 		// Armor can stop a hit completely but must never heal.
 		float finalDamage = qMax( 0.0f, strength - dr );
 		part.hp           = part.hp - finalDamage;
+		result.part       = part.id;
+		result.damage     = finalDamage;
 		if ( finalDamage > 0 )
 		{
 			m_status = AnatomyStatus( m_status | AS_WOUNDED );
@@ -322,6 +329,7 @@ void Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySid
 			if ( finalDamage > ( ( part.maxHP / 100 ) * 10 ) )
 			{
 				m_bleeding += 0.5;
+				result.bleeding = true;
 			}
 		}
 
@@ -334,6 +342,8 @@ void Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, AnatomySid
 			}
 		}
 	}
+	result.killed = !wasDead && m_status & AS_DEAD;
+	return result;
 }
 
 /**
@@ -387,7 +397,7 @@ bool Anatomy::statusChanged()
  * @brief Returns the current anatomy status flags (alive, wounded, unconscious, dead).
  * @return The combined AnatomyStatus bitmask.
  */
-AnatomyStatus Anatomy::status()
+AnatomyStatus Anatomy::status() const
 {
 	return m_status;
 }
@@ -418,7 +428,7 @@ void Anatomy::setFluidLevelonTile( unsigned char fluidLevel )
  */
 AnatomyHeight Anatomy::randomAttackHeight() const
 {
-	srand( std::chrono::system_clock::now().time_since_epoch().count() );
+	Global::reseedRandom();
 	auto ra = rand() % 100;
 
 	if ( ra < 50 )
@@ -458,4 +468,30 @@ void Anatomy::heal()
 			m_statusChanged    = true;
 		}
 	}
+}
+
+float Anatomy::worstPart() const
+{
+	float worst = 1;
+	for ( const auto& part : m_parts )
+	{
+		if ( part.hp > 0 && part.maxHP > 0 ) worst = qMin( worst, float( part.hp ) / part.maxHP );
+	}
+	return worst;
+}
+
+int Anatomy::restore( int amount )
+{
+	AnatomyPart* worst = nullptr;
+	for ( auto& part : m_parts )
+	{
+		if ( part.hp <= 0 || part.hp >= part.maxHP ) continue;
+		// Compare by share of health, then by ID so the choice never depends on hash order.
+		if ( !worst || part.hp * worst->maxHP < worst->hp * part.maxHP ||
+			 ( part.hp * worst->maxHP == worst->hp * part.maxHP && part.id < worst->id ) ) worst = &part;
+	}
+	if ( !worst || m_status & AS_DEAD ) return 0;
+	const int gained = qMin( amount, worst->maxHP - worst->hp );
+	worst->hp += gained;
+	return gained;
 }

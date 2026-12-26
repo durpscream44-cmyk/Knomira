@@ -52,7 +52,7 @@ public:
 	/** @brief True once this raider has given up and is walking off the map. */
 	bool isLeaving() const { return m_leavingSince != 0; }
 
-	bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID );
+	bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID, AttackResult* result = nullptr, int penetration = 0 );
 
 private:
 	void initTaskMap();
@@ -63,6 +63,7 @@ private:
 	BT_RESULT actionAttackTarget( bool halt );
 	BT_RESULT actionGetTarget( bool halt );
 	BT_RESULT findTarget();
+	Creature* enemy( unsigned int id );
 
 	
 	int m_level;
