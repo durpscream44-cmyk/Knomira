@@ -202,3 +202,5 @@ Speed: `BT_Node` no longer halts branches that did not run since the last halt, 
 | 400 | 1.47 (2.63) | 1.19 (2.29) | 1.83 (3.35) | 1.58 (2.72) |
 
 These timings are from a different machine session than the T127 table, so compare only within a table.
+
+Ten-year `raids` runs on T130 code, exhaustion off: seeds 120531 and 120532 both kept 10 of 10 original settlers, with 34 and 35 shelter closings and no unmatched hauls. The second map had a bush in the wall line. Windows run 52022870750 passed.
