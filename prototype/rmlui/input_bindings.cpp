@@ -62,11 +62,11 @@ bool validate(const QVector<Action>& actions, QString* error) {
                 return false;
             }
         }
-        if (action.activeInShell && action.keys[0] == 0 && action.keys[1] == 0) {
+        if (action.group == "Menu" && action.keys[0] == 0 && action.keys[1] == 0) {
             if (error) *error = "Keep at least one keyboard binding for " + action.label;
             return false;
         }
-        if (action.activeInShell && action.pads[0].isEmpty() && action.pads[1].isEmpty()) {
+        if (action.group == "Menu" && action.pads[0].isEmpty() && action.pads[1].isEmpty()) {
             if (error) *error = "Keep at least one gamepad binding for " + action.label;
             return false;
         }
@@ -116,22 +116,28 @@ void Profile::resetDefaults() {
     add("menu_accept", "Activate / select", "Menu", Qt::Key_Return, Qt::Key_Space, "A", "Start", true);
     add("menu_back", "Back / cancel", "Menu", Qt::Key_Escape, Qt::Key_Backspace, "B", "Back", true);
 
-    // Stored now, dispatched once the world simulation/input router is attached.
-    add("camera_up", "Camera up", "World (planned)", Qt::Key_W, 0, "LSUp", "");
-    add("camera_down", "Camera down", "World (planned)", Qt::Key_S, 0, "LSDown", "");
-    add("camera_left", "Camera left", "World (planned)", Qt::Key_A, 0, "LSLeft", "");
-    add("camera_right", "Camera right", "World (planned)", Qt::Key_D, 0, "LSRight", "");
-    add("zoom_in", "Zoom in", "World (planned)", Qt::Key_Plus, Qt::Key_Equal, "RT", "");
-    add("zoom_out", "Zoom out", "World (planned)", Qt::Key_Minus, 0, "LT", "");
-    add("level_up", "Level up", "World (planned)", Qt::Key_PageUp, 0, "Y", "");
-    add("level_down", "Level down", "World (planned)", Qt::Key_PageDown, 0, "X", "");
-    add("rotate_left", "Rotate left", "World (planned)", Qt::Key_Q, 0, "DPadLeft", "");
-    add("rotate_right", "Rotate right", "World (planned)", Qt::Key_E, 0, "DPadRight", "");
-    add("pause", "Pause / resume", "World (planned)", Qt::Key_Space, 0, "Start", "");
-    add("speed_up", "Increase game speed", "World (planned)", Qt::Key_Period, 0, "RB", "");
-    add("speed_down", "Decrease game speed", "World (planned)", Qt::Key_Comma, 0, "LB", "");
-    add("select_tile", "Select tile / confirm tool", "World (planned)", 0, 0, "A", "");
-    add("cancel_tool", "Cancel current tool", "World (planned)", Qt::Key_Escape, 0, "B", "");
+    // Used while a colony is on screen.
+    add("camera_up", "Camera up", "World", Qt::Key_W, 0, "LSUp", "", true);
+    add("camera_down", "Camera down", "World", Qt::Key_S, 0, "LSDown", "", true);
+    add("camera_left", "Camera left", "World", Qt::Key_A, 0, "LSLeft", "", true);
+    add("camera_right", "Camera right", "World", Qt::Key_D, 0, "LSRight", "", true);
+    add("zoom_in", "Zoom in", "World", Qt::Key_Plus, Qt::Key_Equal, "RT", "", true);
+    add("zoom_out", "Zoom out", "World", Qt::Key_Minus, 0, "LT", "", true);
+    add("level_up", "Level up", "World", Qt::Key_PageUp, 0, "Y", "", true);
+    add("level_down", "Level down", "World", Qt::Key_PageDown, 0, "X", "", true);
+    add("rotate_left", "Rotate left", "World", Qt::Key_Q, 0, "DPadLeft", "", true);
+    add("rotate_right", "Rotate right", "World", Qt::Key_E, 0, "DPadRight", "", true);
+    add("pause", "Pause / resume", "World", Qt::Key_Space, 0, "Start", "", true);
+    add("speed_up", "Increase game speed", "World", Qt::Key_Period, 0, "RB", "", true);
+    add("speed_down", "Decrease game speed", "World", Qt::Key_Comma, 0, "LB", "", true);
+    add("select_tile", "Select tile / confirm tool", "World", 0, 0, "A", "", true);
+    add("cancel_tool", "Cancel current tool", "World", Qt::Key_Escape, 0, "B", "", true);
+    add("pointer_up", "Pointer up", "World", 0, 0, "RSUp", "", true);
+    add("pointer_down", "Pointer down", "World", 0, 0, "RSDown", "", true);
+    add("pointer_left", "Pointer left", "World", 0, 0, "RSLeft", "", true);
+    add("pointer_right", "Pointer right", "World", 0, 0, "RSRight", "", true);
+    add("hud_prev", "Previous panel button", "World", 0, 0, "DPadUp", "", true);
+    add("hud_next", "Next panel button", "World", 0, 0, "DPadDown", "", true);
     add("build", "Open build menu", "Panels (planned)", Qt::Key_B, 0, "", "");
     add("inventory", "Open inventory", "Panels (planned)", Qt::Key_I, 0, "", "");
     add("stockpiles", "Open stockpiles", "Panels (planned)", Qt::Key_K, 0, "", "");
@@ -263,6 +269,15 @@ bool Profile::loadFromFile(const QString& path, QString* error) {
         item.keys[1] = keys[1].toInt();
         item.pads[0] = pads[0].toString();
         item.pads[1] = pads[1].toString();
+    }
+    // Actions newer than the file give way to what the player already chose.
+    for (auto& item : draft) {
+        if (rows.contains(item.id)) continue;
+        for (const auto& other : draft) {
+            if (other.group != item.group || !rows.contains(other.id)) continue;
+            for (auto& key : item.keys) if (key && (key == other.keys[0] || key == other.keys[1])) key = 0;
+            for (auto& pad : item.pads) if (pad == other.pads[0] || pad == other.pads[1]) pad.clear();
+        }
     }
     if (!validate(draft, error)) return false;
     actions_ = std::move(draft);

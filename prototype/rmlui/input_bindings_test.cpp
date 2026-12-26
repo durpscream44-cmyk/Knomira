@@ -69,6 +69,17 @@ int main(int argc, char** argv) {
                restored.padMatches("menu_prev", QSet<QString>{"DPadUp"}),
                "reset should restore defaults")) return 14;
 
+    // World actions are live, and a file from before the pointer existed keeps the player's choice.
+    for (const auto& action : restored.actions())
+        if (!Check(action.activeInShell == (action.group == "Menu" || action.group == "World"), "Menu and World actions are live")) return 23;
+    QFile older(fileName);
+    if (!Check(older.open(QIODevice::WriteOnly | QIODevice::Truncate), "open older file")) return 24;
+    older.write(R"({"version":1,"actions":{"pause":{"keys":[32,0],"gamepad":["RSUp",""]}}})");
+    older.close();
+    if (!Check(restored.loadFromFile(fileName, &reason) && restored.padMatches("pause", QSet<QString>{"RSUp"}) &&
+               !restored.padMatches("pointer_up", QSet<QString>{"RSUp"}) && restored.padMatches("pointer_down", QSet<QString>{"RSDown"}),
+               "older profile keeps its bindings")) return 25;
+
     QFile corrupt(fileName);
     if (!Check(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate), "open test file")) return 15;
     corrupt.write("{broken json");

@@ -21,12 +21,16 @@
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QExposeEvent>
+#include <QCursor>
+#include <QFile>
 #include <QGuiApplication>
+#include <QHash>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QRandomGenerator>
 #include <QResizeEvent>
+#include <QSet>
 #include <QSurfaceFormat>
 #include <QTimer>
 #include <QWheelEvent>
@@ -1482,6 +1486,7 @@ public:
         WorkshopMenu();
         RefreshAutoSnapshotButton();
         showingEmbark_ = false;
+        RefreshPadHelp();
         RefreshSquadStatus();
         RefreshSimulationStatus();
         UpdateProbeRenderParams();
@@ -1800,11 +1805,11 @@ public:
         selectedButton_ = 0;
         RebuildSettings();
         FocusSelected();
-        SetStatus("Click a binding once to edit it, or navigate with the controller. Menu inputs are active; gameplay inputs are planned.");
+        SetStatus("Click a binding once to edit it, or navigate with the controller. Menu and World inputs are active.");
     }
 
     QString SettingsGroup() const {
-        static const char* groups[] = {"Menu", "World (planned)", "Panels (planned)", "System (planned)"};
+        static const char* groups[] = {"Menu", "World", "Panels (planned)", "System (planned)"};
         return QString::fromUtf8(groups[settingsCategory_]);
     }
 
@@ -1825,8 +1830,8 @@ public:
             if (auto* list = document_->GetElementById("bindings_list"))
                 list->SetScrollTop(0.f);
         }
-        SetStatus(settingsCategory_ == 0
-            ? "Menu controls take effect immediately. Select a key to change it."
+        SetStatus(settingsCategory_ <= 1
+            ? "These controls take effect immediately. Select a key to change it."
             : "These controls are saved for the full game; gameplay actions are not connected yet.");
     }
 
@@ -1850,7 +1855,7 @@ public:
                 markup += "<p class='binding-name'>" +
                     action.label.toHtmlEscaped().toUtf8().toStdString() + "</p>";
                 markup += action.activeInShell
-                    ? "<p class='binding-detail'>ACTIVE IN MENU</p>"
+                    ? (settingsCategory_ == 0 ? "<p class='binding-detail'>ACTIVE IN MENU</p>" : "<p class='binding-detail'>ACTIVE IN COLONY</p>")
                     : "<p class='binding-planned'>AVAILABLE IN FUTURE GAMEPLAY</p>";
                 markup += "</div>";
 
@@ -2555,57 +2560,23 @@ protected:
                     event->accept();
                     return;
                 }
-                switch (event->key()) {
-                case Qt::Key_Escape:
-                    close();
-                    break;
-                case Qt::Key_J:
-                    OpenJobs();
-                    break;
-                case Qt::Key_W:
-                case Qt::Key_Up:
-                    worldRenderer_->move(0.f, 64.f);
-                    break;
-                case Qt::Key_S:
-                case Qt::Key_Down:
-                    worldRenderer_->move(0.f, -64.f);
-                    break;
-                case Qt::Key_A:
-                case Qt::Key_Left:
-                    worldRenderer_->move(64.f, 0.f);
-                    break;
-                case Qt::Key_D:
-                case Qt::Key_Right:
-                    worldRenderer_->move(-64.f, 0.f);
-                    break;
-                case Qt::Key_Q:
-                    worldRenderer_->rotate(-1);
-                    break;
-                case Qt::Key_E:
-                    worldRenderer_->rotate(1);
-                    break;
-                case Qt::Key_Plus:
-                case Qt::Key_Equal:
-                    worldRenderer_->scale(1.2f);
-                    break;
-                case Qt::Key_Minus:
-                    worldRenderer_->scale(1.f / 1.2f);
-                    break;
-                case Qt::Key_PageUp:
-                case Qt::Key_PageDown: {
-                    const int direction = event->key() == Qt::Key_PageUp ? 1 : -1;
-                    const int level = qBound(0, GameState::viewLevel + direction,
-                                             qMax(0, Global::dimZ - 1));
-                    if (level != GameState::viewLevel) {
-                        GameState::viewLevel = level;
-                        worldRenderer_->onRenderParamsChanged();
-                        UpdateProbeRenderParams();
-                    }
-                    break;
-                }
-                default:
-                    break;
-                }
+                const int chord = KnomiraInput::Profile::normalizeKey(event->key(), int(event->modifiers() & ~Qt::KeypadModifier));
+                const auto on = [&](const char* action) { return controls_.keyMatches(action,chord); };
+                const int key = event->key();
+                if (on("cancel_tool") && CancelTool()) {}
+                else if (key == Qt::Key_Escape) close();
+                else if (on("camera_up") || key == Qt::Key_Up) worldRenderer_->move(0.f, 64.f);
+                else if (on("camera_down") || key == Qt::Key_Down) worldRenderer_->move(0.f, -64.f);
+                else if (on("camera_left") || key == Qt::Key_Left) worldRenderer_->move(64.f, 0.f);
+                else if (on("camera_right") || key == Qt::Key_Right) worldRenderer_->move(-64.f, 0.f);
+                else if (on("rotate_left")) worldRenderer_->rotate(-1);
+                else if (on("rotate_right")) worldRenderer_->rotate(1);
+                else if (on("zoom_in") || key == Qt::Key_Plus) worldRenderer_->scale(1.2f);
+                else if (on("zoom_out")) worldRenderer_->scale(1.f / 1.2f);
+                else if (on("level_up") || on("level_down")) ChangeLevel(on("level_up") ? 1 : -1);
+                else if (on("pause")) SetSimulationPaused(engineProbe_ && !engineProbe_->paused());
+                else if (on("speed_up") || on("speed_down")) SetSimulationFast(on("speed_up"));
+                else if (key == Qt::Key_J) OpenJobs();
             }
             UpdateProbeRenderParams();
             RefreshWorldCameraStatus();
@@ -2813,82 +2784,97 @@ private:
         requestUpdate();
     }
 
-    void PollGamepad() {
+    // Every input as a name and a strength from 0 to 1. False without a pad.
+    bool ReadPad(QHash<QString,float>& input, qint64 now) {
+        static const QString testPad = qEnvironmentVariable("KNOMIRA_TEST_PAD"); // Names in a file, for tests.
+        if (!testPad.isEmpty()) {
+            QFile file(testPad);
+            if (!file.open(QIODevice::ReadOnly)) return false;
+            for (const auto& word : QString::fromUtf8(file.readAll()).split(' ',Qt::SkipEmptyParts)) {
+                const auto parts = word.trimmed().split(':');
+                if (!parts[0].isEmpty()) input[parts[0]] = parts.size() > 1 ? parts[1].toFloat() : 1.f;
+            }
+            return true;
+        }
 #ifdef _WIN32
-        if (!isActive() || !document_) return;
-        const qint64 now = pollClock_.elapsed();
         XINPUT_STATE state{};
         DWORD result = ERROR_DEVICE_NOT_CONNECTED;
-
-        if (controllerIndex_ < XUSER_MAX_COUNT)
-            result = ReadControllerState(controllerIndex_, &state);
-
+        if (controllerIndex_ < XUSER_MAX_COUNT) result = ReadControllerState(controllerIndex_, &state);
         if (result != ERROR_SUCCESS) {
             controllerIndex_ = XUSER_MAX_COUNT;
-            previousButtons_ = 0;
-            heldDirection_ = 0;
-#ifdef KNOMIRA_GAME_SHELL
-            lastPadTokens_.clear();
-#endif
-            if (now < nextScanMs_) return;
+            if (now < nextScanMs_) return false;
             nextScanMs_ = now + 250; // Cheap polling when no gamepad exists.
-            for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i) {
-                if (ReadControllerState(i, &state) == ERROR_SUCCESS) {
-                    controllerIndex_ = i;
-                    result = ERROR_SUCCESS;
-#ifdef KNOMIRA_GAME_SHELL
-                    SetStatus("Xbox controller detected. Custom bindings available in Settings / Controls.");
+            for (DWORD i = 0; i < XUSER_MAX_COUNT && result != ERROR_SUCCESS; ++i)
+                if ((result = ReadControllerState(i, &state)) == ERROR_SUCCESS) controllerIndex_ = i;
+        }
+        if (result != ERROR_SUCCESS) return false;
+        const auto& pad = state.Gamepad;
+        // These exact names are persisted in controls.json.
+        static constexpr std::pair<WORD,const char*> buttons[] = {
+            {XINPUT_GAMEPAD_DPAD_UP,"DPadUp"}, {XINPUT_GAMEPAD_DPAD_DOWN,"DPadDown"},
+            {XINPUT_GAMEPAD_DPAD_LEFT,"DPadLeft"}, {XINPUT_GAMEPAD_DPAD_RIGHT,"DPadRight"},
+            {XINPUT_GAMEPAD_A,"A"}, {XINPUT_GAMEPAD_B,"B"}, {XINPUT_GAMEPAD_X,"X"}, {XINPUT_GAMEPAD_Y,"Y"},
+            {XINPUT_GAMEPAD_LEFT_SHOULDER,"LB"}, {XINPUT_GAMEPAD_RIGHT_SHOULDER,"RB"},
+            {XINPUT_GAMEPAD_BACK,"Back"}, {XINPUT_GAMEPAD_START,"Start"},
+            {XINPUT_GAMEPAD_LEFT_THUMB,"LThumb"}, {XINPUT_GAMEPAD_RIGHT_THUMB,"RThumb"}};
+        for (const auto& [mask,name] : buttons)
+            if (pad.wButtons & mask) input[QString::fromLatin1(name)] = 1.f;
+        const auto axis = [&](int value, int drift, int limit, const char* name) {
+            if (value > drift) input[QString::fromLatin1(name)] = qMin(1.f,float(value - drift) / float(limit - drift));
+        };
+        constexpr int drift = 8000, limit = 32767;
+        axis(pad.sThumbLY,drift,limit,"LSUp");    axis(-pad.sThumbLY,drift,limit,"LSDown");
+        axis(-pad.sThumbLX,drift,limit,"LSLeft"); axis(pad.sThumbLX,drift,limit,"LSRight");
+        axis(pad.sThumbRY,drift,limit,"RSUp");    axis(-pad.sThumbRY,drift,limit,"RSDown");
+        axis(-pad.sThumbRX,drift,limit,"RSLeft"); axis(pad.sThumbRX,drift,limit,"RSRight");
+        axis(pad.bLeftTrigger,30,255,"LT");       axis(pad.bRightTrigger,30,255,"RT");
+        return true;
 #else
-                    SetStatus("Xbox controller detected. D-pad / left stick: navigate; A: select; B: back.");
+        Q_UNUSED(now);
+        return false;
 #endif
-                    break;
-                }
-            }
+    }
+
+    void PollGamepad() {
+        QHash<QString,float> input;
+        const qint64 now = pollClock_.elapsed();
+        const float seconds = float(qBound(qint64(0), now - lastPadMs_, qint64(50))) / 1000.f;
+        lastPadMs_ = now;
+        // Another program in front must not receive or leak any input.
+        QWindow* dialog = QGuiApplication::modalWindow();
+        const bool ours = QGuiApplication::applicationState() == Qt::ApplicationActive && (dialog || isActive());
+        const bool connected = document_ && ours && ReadPad(input,now);
+        if (connected != padConnected_ && (connected || ours)) {
+            padConnected_ = connected;
+#ifdef KNOMIRA_GAME_SHELL
+            if (connected) SetStatus("Xbox controller detected. Custom bindings available in Settings / Controls.");
+#else
+            if (connected) SetStatus("Xbox controller detected. D-pad / left stick: navigate; A: select; B: back.");
+#endif
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            RefreshPadHelp();
+#endif
+        }
+        if (!connected) {
+            lastPadTokens_.clear();
+            heldDirection_ = 0;
+            return;
         }
 
-        if (result != ERROR_SUCCESS) return;
-
-        const WORD buttons = state.Gamepad.wButtons;
-        [[maybe_unused]] const WORD pressed = static_cast<WORD>(buttons & ~previousButtons_);
-        previousButtons_ = buttons;
-
-#ifdef KNOMIRA_GAME_SHELL
-        // Convert physical XInput state into logical tokens. These exact names
-        // are persisted in controls.json and shared with future world actions.
+        // A stick or trigger counts as a button only when pushed well in.
         QSet<QString> held;
-        auto add = [&held](bool on, const char* token) {
-            if (on) held.insert(QString::fromLatin1(token));
-        };
-        add((buttons & XINPUT_GAMEPAD_DPAD_UP) != 0, "DPadUp");
-        add((buttons & XINPUT_GAMEPAD_DPAD_DOWN) != 0, "DPadDown");
-        add((buttons & XINPUT_GAMEPAD_DPAD_LEFT) != 0, "DPadLeft");
-        add((buttons & XINPUT_GAMEPAD_DPAD_RIGHT) != 0, "DPadRight");
-        add((buttons & XINPUT_GAMEPAD_A) != 0, "A");
-        add((buttons & XINPUT_GAMEPAD_B) != 0, "B");
-        add((buttons & XINPUT_GAMEPAD_X) != 0, "X");
-        add((buttons & XINPUT_GAMEPAD_Y) != 0, "Y");
-        add((buttons & XINPUT_GAMEPAD_LEFT_SHOULDER) != 0, "LB");
-        add((buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0, "RB");
-        add((buttons & XINPUT_GAMEPAD_BACK) != 0, "Back");
-        add((buttons & XINPUT_GAMEPAD_START) != 0, "Start");
-        add((buttons & XINPUT_GAMEPAD_LEFT_THUMB) != 0, "LThumb");
-        add((buttons & XINPUT_GAMEPAD_RIGHT_THUMB) != 0, "RThumb");
-        constexpr SHORT stickThreshold = 16000; // Exceeds normal stick drift.
-        add(state.Gamepad.sThumbLY > stickThreshold, "LSUp");
-        add(state.Gamepad.sThumbLY < -stickThreshold, "LSDown");
-        add(state.Gamepad.sThumbLX < -stickThreshold, "LSLeft");
-        add(state.Gamepad.sThumbLX > stickThreshold, "LSRight");
-        add(state.Gamepad.sThumbRY > stickThreshold, "RSUp");
-        add(state.Gamepad.sThumbRY < -stickThreshold, "RSDown");
-        add(state.Gamepad.sThumbRX < -stickThreshold, "RSLeft");
-        add(state.Gamepad.sThumbRX > stickThreshold, "RSRight");
-        add(state.Gamepad.bLeftTrigger > 140, "LT");
-        add(state.Gamepad.bRightTrigger > 140, "RT");
-
+        for (auto it = input.cbegin(); it != input.cend(); ++it)
+            if (it.value() >= (it.key() == "LT" || it.key() == "RT" ? 0.49f : 0.32f)) held.insert(it.key());
         QSet<QString> justPressed = held;
-        for (const QString& old : lastPadTokens_) justPressed.remove(old);
+        justPressed.subtract(lastPadTokens_);
         lastPadTokens_ = held;
 
+        if (dialog) {
+            PadDialog(dialog,held,justPressed,now);
+            return;
+        }
+
+#ifdef KNOMIRA_GAME_SHELL
         if (captureAction_ >= 0) {
             if (captureController_) {
                 // Use deterministic order if a player presses multiple inputs.
@@ -2907,75 +2893,167 @@ private:
         }
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        if (worldViewActive_ && jobsOpen_) {
-            JobsPad(held, justPressed, now);
-            return;
-        }
         if (worldViewActive_) {
-            int direction = 0;
-            if (controls_.padMatches("menu_prev", held)) direction = -1;
-            else if (controls_.padMatches("menu_next", held)) direction = 1;
-            if (!direction) heldDirection_ = 0;
-            else if (direction != heldDirection_) {
-                heldDirection_ = direction;
-                nextRepeatMs_ = now + 360;
-                NavigateWorldHud(direction);
-            } else if (now >= nextRepeatMs_) {
-                nextRepeatMs_ = now + 140;
-                NavigateWorldHud(direction);
-            }
-            if (controls_.padMatches("menu_accept", justPressed)) ActivateWorldHud();
-            else if (controls_.padMatches("menu_back", justPressed)) {
-                if (Global::sel && Global::sel->hasAction()) {
-                    Global::sel->clear();
-                    designationActive_ = false;
-                    RefreshDesignationMode();
-                } else {
-                    worldHudIndex_ = -1;
-                }
-            }
+            if (worldIoPending_) return;
+            if (jobsOpen_) JobsPad(held, justPressed, now);
+            else WorldPad(input, held, justPressed, now, seconds);
             return;
         }
 #endif
-        int direction = 0;
-        if (controls_.padMatches("menu_prev", held)) direction = -1;
-        else if (controls_.padMatches("menu_next", held)) direction = 1;
+        const auto on = [&](const char* action, const QSet<QString>& tokens) { return controls_.padMatches(action,tokens); };
 #else
         // Unmodified Qt host prototype keeps its verified fixed XInput controls.
-        constexpr SHORT stickThreshold = 16000;
-        int direction = 0;
-        if ((buttons & XINPUT_GAMEPAD_DPAD_UP) || state.Gamepad.sThumbLY > stickThreshold)
-            direction = -1;
-        else if ((buttons & XINPUT_GAMEPAD_DPAD_DOWN) || state.Gamepad.sThumbLY < -stickThreshold)
-            direction = 1;
+        const auto on = [](const char* action, const QSet<QString>& tokens) {
+            const std::string id = action;
+            return id == "menu_prev" ? tokens.contains("DPadUp") || tokens.contains("LSUp")
+                 : id == "menu_next" ? tokens.contains("DPadDown") || tokens.contains("LSDown")
+                 : tokens.contains(id == "menu_accept" ? "A" : "B");
+        };
 #endif
-        if (direction == 0) {
-            heldDirection_ = 0;
-        } else if (direction != heldDirection_) {
-            heldDirection_ = direction;
-            nextRepeatMs_ = now + 360;
-            Navigate(direction);
-        } else if (now >= nextRepeatMs_) {
-            nextRepeatMs_ = now + 140;
-            Navigate(direction);
-        }
-
-#ifdef KNOMIRA_GAME_SHELL
-        if (controls_.padMatches("menu_accept", justPressed)) {
-            ActivateSelected();
-            return;
-        }
-        if (controls_.padMatches("menu_back", justPressed))
-            BackToMenu();
-#else
-        if (pressed & XINPUT_GAMEPAD_A) {
-            ActivateSelected();
-            return;
-        }
-        if (pressed & XINPUT_GAMEPAD_B) BackToMenu();
-#endif
-#endif
+        Q_UNUSED(seconds);
+        if (const int direction = Repeat(on("menu_prev",held) ? -1 : on("menu_next",held) ? 1 : 0,now)) Navigate(direction);
+        // Queued: a dialog opened from here must not stop the pad from being read.
+        if (on("menu_accept",justPressed)) QMetaObject::invokeMethod(this, [this] { ActivateSelected(); }, Qt::QueuedConnection);
+        else if (on("menu_back",justPressed)) BackToMenu();
     }
+
+    // A held direction acts at once, then repeats.
+    int Repeat(int direction, qint64 now) {
+        if (direction == heldDirection_ && (!direction || now < nextRepeatMs_)) return 0;
+        nextRepeatMs_ = now + (direction == heldDirection_ ? 140 : 360);
+        heldDirection_ = direction;
+        return direction;
+    }
+
+    // Choice boxes: up and down change the choice, A accepts, B cancels.
+    void PadDialog(QWindow* dialog, const QSet<QString>& held, const QSet<QString>& pressed, qint64 now) {
+        const auto press = [dialog](int key) {
+            for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease})
+                QCoreApplication::postEvent(dialog,new QKeyEvent(type,key,Qt::NoModifier));
+        };
+        const int direction = Repeat(held.contains("DPadUp") || held.contains("LSUp") ? -1
+                                   : held.contains("DPadDown") || held.contains("LSDown") ? 1 : 0, now);
+        if (direction) press(direction < 0 ? Qt::Key_Up : Qt::Key_Down);
+        if (pressed.contains("A")) press(Qt::Key_Return);
+        else if (pressed.contains("B")) press(Qt::Key_Escape);
+    }
+
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+    void ChangeLevel(int direction) {
+        const int level = qBound(0, GameState::viewLevel + direction, qMax(0, Global::dimZ - 1));
+        if (level == GameState::viewLevel) return;
+        GameState::viewLevel = level;
+        worldRenderer_->onRenderParamsChanged();
+        UpdateProbeRenderParams();
+    }
+
+    bool CancelTool() {
+        if (!Global::sel || !Global::sel->hasAction()) return false;
+        Global::sel->clear();
+        designationActive_ = false;
+        RefreshDesignationMode();
+        return true;
+    }
+
+    void RefreshPadHelp() {
+        auto* help = document_ ? document_->GetElementById("pad_help") : nullptr;
+        if (!help) return;
+        help->SetProperty("display",padConnected_ ? "block" : "none");
+        const auto name = [this](const char* id) {
+            for (const auto& action : controls_.actions())
+                if (action.id == id) return KnomiraInput::Profile::padLabel(action.pads[0].isEmpty() ? action.pads[1] : action.pads[0]).remove("Xbox ");
+            return QString();
+        };
+        help->SetInnerRML(EscapeRmlText(QString("Controller: %1 / %2 pick a button, right stick points, %3 selects, %4 cancels, left stick moves the map, %5 / %6 zoom, %7 / %8 floor, %9 pauses.")
+            .arg(name("hud_prev"),name("hud_next"),name("select_tile"),name("cancel_tool"),name("zoom_out"),name("zoom_in"),name("level_down"),name("level_up"),name("pause"))));
+    }
+
+    // The pad moves the real pointer and clicks with it, so tools, panels and
+    // tile selection take exactly the same path as with a mouse.
+    QPointF PadPointer() const {
+        const QPointF at = mapFromGlobal(QPointF(QCursor::pos()));
+        if (QRectF(QPointF(),QSizeF(size())).contains(at)) return at;
+        return {width() / 2.0, height() / 2.0};
+    }
+
+    void PadClick(Qt::MouseButton button) {
+        const QPointF at = PadPointer();
+        QCursor::setPos(mapToGlobal(at).toPoint());
+        QMetaObject::invokeMethod(this, [this, at, button] {
+            const QPointF global = mapToGlobal(at);
+            QMouseEvent move(QEvent::MouseMove,at,global,Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+            QMouseEvent down(QEvent::MouseButtonPress,at,global,button,button,Qt::NoModifier);
+            QMouseEvent up(QEvent::MouseButtonRelease,at,global,button,Qt::NoButton,Qt::NoModifier);
+            for (auto* event : {&move,&down,&up}) QCoreApplication::sendEvent(this,event);
+        }, Qt::QueuedConnection);
+    }
+
+    void WorldPad(const QHash<QString,float>& input, const QSet<QString>& held, const QSet<QString>& pressed, qint64 now, float seconds) {
+        if (!worldRenderer_ || !engineProbe_) return;
+        const auto strength = [&](const char* id) {
+            float most = 0;
+            for (const auto& action : controls_.actions())
+                if (action.id == id) for (const auto& token : action.pads) most = qMax(most,input.value(token));
+            return most;
+        };
+        const auto on = [&](const char* id) { return controls_.padMatches(id,pressed); };
+
+        // Squaring the push makes small movements precise.
+        const float dx = strength("pointer_right") - strength("pointer_left"), dy = strength("pointer_down") - strength("pointer_up");
+        if (dx || dy) {
+            worldHudIndex_ = -1;
+            const QPointF at = PadPointer();
+            // Whole pixels only: carry what is left over to the next frame.
+            padCarry_ += QPointF(dx * std::abs(dx), dy * std::abs(dy)) * (double(height()) * 1.1 * seconds);
+            const QPoint step(int(padCarry_.x()),int(padCarry_.y()));
+            padCarry_ -= step;
+            const QPointF next(qBound(0.0,at.x() + step.x(),width() - 1.0),qBound(0.0,at.y() + step.y(),height() - 1.0));
+            QCursor::setPos(mapToGlobal(next).toPoint());
+        }
+        const float mapX = strength("camera_left") - strength("camera_right"), mapY = strength("camera_up") - strength("camera_down");
+        const QPointF pointer = PadPointer() * devicePixelRatio();
+        bool cameraMoved = false;
+        if (mapY && IsWorldHudPointer(Rml::Vector2f(float(pointer.x()),float(pointer.y())))) {
+            // Pointing at the panel: the same stick scrolls it.
+            context_->ProcessMouseWheel(Rml::Vector2f(0.f,-mapY * seconds * 14.f),0);
+        } else if (mapX || mapY) {
+            const float pixels = float(height() * devicePixelRatio()) * 1.1f * seconds;
+            worldRenderer_->move(mapX * pixels,mapY * pixels);
+            cameraMoved = true;
+        }
+        if (const float zoom = strength("zoom_in") - strength("zoom_out")) {
+            worldRenderer_->scale(std::pow(2.5f,zoom * seconds));
+            cameraMoved = true;
+        }
+        if (on("rotate_left") || on("rotate_right")) {
+            worldRenderer_->rotate(on("rotate_left") ? -1 : 1);
+            cameraMoved = true;
+        }
+        if (on("level_up") || on("level_down")) {
+            ChangeLevel(on("level_up") ? 1 : -1);
+            cameraMoved = true;
+        }
+        if (cameraMoved) {
+            UpdateProbeRenderParams();
+            RefreshWorldCameraStatus();
+            requestUpdate();
+        }
+        if (on("pause")) SetSimulationPaused(!engineProbe_->paused());
+        if (on("speed_up") || on("speed_down")) SetSimulationFast(on("speed_up"));
+        if (const int direction = Repeat(controls_.padMatches("hud_prev",held) ? -1 : controls_.padMatches("hud_next",held) ? 1 : 0,now))
+            NavigateWorldHud(direction);
+        if (on("select_tile")) {
+            if (worldHudIndex_ < 0) PadClick(Qt::LeftButton);
+            else QMetaObject::invokeMethod(this, [this] {
+                ActivateWorldHud();
+                if (designationActive_) worldHudIndex_ = -1; // The next press uses the tool.
+            }, Qt::QueuedConnection);
+        } else if (on("cancel_tool") && !CancelTool()) {
+            if (worldHudIndex_ >= 0) worldHudIndex_ = -1;
+            else PadClick(Qt::RightButton);
+        }
+    }
+#endif
 
     void ResizeUi() {
         if (!context_ || !renderer_) return;
@@ -3228,13 +3306,15 @@ private:
     QString embarkSeed_ = QStringLiteral("120531");
 #endif
     bool swallowBindingMouseRelease_ = false;
-    QSet<QString> lastPadTokens_;
 #endif
-#ifdef _WIN32
-    DWORD controllerIndex_ = XUSER_MAX_COUNT;
-    WORD previousButtons_ = 0;
+    QSet<QString> lastPadTokens_;
+    QPointF padCarry_;
+    bool padConnected_ = false;
     int heldDirection_ = 0;
     qint64 nextRepeatMs_ = 0;
+    qint64 lastPadMs_ = 0;
+#ifdef _WIN32
+    DWORD controllerIndex_ = XUSER_MAX_COUNT;
     qint64 nextScanMs_ = 0;
 #endif
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
