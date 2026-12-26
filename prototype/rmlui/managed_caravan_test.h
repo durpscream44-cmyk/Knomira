@@ -263,9 +263,12 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         }
         if (useShelter && fortified) {
             if (shelter.gates.isEmpty()) {
-                int open = 0;
-                for (auto pos : wall) if (game->w()->isWalkableGnome(pos)) ++open;
-                if (open == 4)
+                int open = 0, entrances = 0; // Fewer than four when a tree already blocks a lane.
+                for (auto pos : wall) {
+                    if (game->w()->isWalkableGnome(pos)) ++open;
+                    entrances += pos.x == 32 || pos.y == 32;
+                }
+                if (open == entrances)
                     for (auto pos : wall) if (pos.x == 32 || pos.y == 32) shelter.toggleGate(game,pos);
                 // Terrain can leave a hole that takes no wall order at first. The shelter says where.
                 for (int i = 0; i < 4 && !shelter.gates.isEmpty(); ++i) {
@@ -276,7 +279,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                         int(tile.wallType),int(tile.floorType),quint64(tile.flags),int(game->w()->plants().contains(hole.toInt())));
                     shelter.toggleGate(game,hole);
                 }
-                if (shelter.gates.size() >= 4) raids ? shelter.toggleAutomatic() : shelter.toggle(game);
+                if (!shelter.gates.isEmpty()) raids ? shelter.toggleAutomatic() : shelter.toggle(game);
             }
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);
