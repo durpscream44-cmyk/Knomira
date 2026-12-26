@@ -65,6 +65,7 @@ public:
 	static bool healingMagic;
 	static bool battleBeasts;
 	static bool beastGuard;
+	static bool exhaustion; // stamina for everyone, falling back and fainting
 	
 	static bool daylight;
 	static bool initialSave;

@@ -1469,7 +1469,7 @@ bool Animal::attack( DamageType dt, AnatomyHeight da, int skill, int strength, P
 	}
 	// attacker skill vs our dodge or block chance
 
-	int dodge = getSkillLevel( "Dodge" );
+	int dodge = Combat::dodge( *this );
 	if ( ds & AS_BACK )
 	{
 		skill *= 1.5;

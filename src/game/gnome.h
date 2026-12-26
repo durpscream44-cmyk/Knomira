@@ -159,6 +159,9 @@ protected:
 	/** @brief Tame animals belong to the colony. Squad orders for their species only mean wild ones. */
 	static bool isLivestock( const Creature* creature );
 	BT_RESULT conditionHasHuntTarget( bool halt = false );
+	BT_RESULT conditionIsInCombat( bool halt = false );
+	BT_RESULT conditionIsFallingBack( bool halt = false );
+	BT_RESULT actionFallBack( bool halt = false );
 
 	BT_RESULT actionSleep( bool halt );
 	BT_RESULT actionFindBed( bool halt );

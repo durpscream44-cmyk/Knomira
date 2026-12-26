@@ -252,13 +252,13 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 78> WorldButtonIds{
+constexpr std::array<const char*, 79> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
     "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
-    "squad_next", "squad_remove", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "squad_raiders", "combat_practice", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
+    "squad_next", "squad_remove", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "squad_raiders", "combat_exhaustion", "combat_practice", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
     "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
 constexpr std::array<const char*, 4> EmbarkNames{
@@ -783,6 +783,7 @@ public:
         label("combat_healing", onOff("Healing", GameState::healingMagic));
         label("combat_beasts", onOff("Battle yaks", GameState::battleBeasts));
         label("combat_guard", onOff("Guarding", GameState::beastGuard));
+        label("combat_exhaustion", onOff("Exhaustion", GameState::exhaustion));
         label("teach_missile", state && state->missile ? "Forget missile" : "Teach missile");
         label("teach_healing", state && state->healer ? "Forget healing" : "Teach healing");
         label("beast_enlist", beast ? "Retire yak" : "Enlist yak");
@@ -3179,7 +3180,7 @@ private:
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
-                               "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "squad_raiders", "combat_practice",
+                               "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "squad_raiders", "combat_exhaustion", "combat_practice",
                                "world_pause", "world_resume", "world_normal", "world_fast",
 #endif
                                "controls_reset", "controls_back",

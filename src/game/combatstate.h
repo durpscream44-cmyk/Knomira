@@ -51,6 +51,11 @@ struct CombatState
 	CombatPool stamina;
 	quint64 nextHealCheck = 0;
 
+	// Exhaustion. A settler that fell back stays out until it has recovered.
+	enum class FallBack { NO, BREATHE, SLEEP };
+	FallBack fallBack    = FallBack::NO;
+	quint64 nextFallBack = 0;
+
 	// Regeneration on whoever received it
 	quint64 regenUntil = 0;
 	quint64 regenNext  = 0;

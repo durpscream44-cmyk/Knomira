@@ -503,6 +503,8 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "IsTrainer", std::bind( &Gnome::conditionIsTrainer, this, _1 ) );
 
 	m_behaviors.insert( "HasHuntTarget", std::bind( &Gnome::conditionHasHuntTarget, this, _1 ) );
+	m_behaviors.insert( "IsFallingBack", std::bind( &Gnome::conditionIsFallingBack, this, _1 ) );
+	m_behaviors.insert( "FallBack", std::bind( &Gnome::actionFallBack, this, _1 ) );
 
 	m_behaviors.insert( "IsOnMission", std::bind( &Gnome::conditionIsOnMission, this, _1 ) );
 
@@ -690,7 +692,13 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 		if ( status & AS_DEAD )
 		{
 			die();
-			// TODO check for other statuses
+		}
+		else if ( Combat::fainted( *this ) )
+		{
+			m_behaviorTree->halt();
+			m_currentAttackTarget = 0;
+			setThoughtBubble( "Sleeping" );
+			Global::logger().log( LogType::COMBAT, m_name + " fainted from blood loss.", m_id );
 		}
 	}
 
@@ -791,6 +799,16 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 	if ( m_combat && m_combat->healer )
 	{
 		g->combat()->tryHeal( *this );
+	}
+
+	if ( GameState::exhaustion )
+	{
+		if ( Combat::fainted( *this ) )
+		{
+			m_lastOnTick = tickNumber;
+			return CreatureTickResult::OK;
+		}
+		g->combat()->updateFallBack( *this );
 	}
 
 #ifdef CHECKTIME
@@ -1162,7 +1180,7 @@ bool Gnome::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Po
 	}
 	// attacker skill vs our dodge or block chance
 
-	int dodge = getSkillLevel( "Dodge" );
+	int dodge = Combat::dodge( *this );
 	if ( ds & AS_BACK )
 	{
 		skill *= 1.5;

@@ -41,6 +41,7 @@ struct CombatControls {
         if (action == "combat_healing") return flip(GameState::healingMagic, "Healing magic");
         if (action == "combat_beasts") return flip(GameState::battleBeasts, "Battle yaks");
         if (action == "combat_guard") return flip(GameState::beastGuard, "Guarding");
+        if (action == "combat_exhaustion") return flip(GameState::exhaustion, "Exhaustion");
         if (action == "combat_practice") return practice(game);
 
         auto* gnome = settler ? game->gm()->gnome(settler) : nullptr;
@@ -109,6 +110,11 @@ struct CombatControls {
             auto mana = state->mana;
             mana.settle(GameState::tick, state->manaPerInterval(), CombatState::ManaInterval);
             parts << QString("mana %1/%2").arg(mana.value).arg(mana.capacity);
+        }
+        if (GameState::exhaustion) {
+            parts << QString("stamina %1/100").arg(Combat::stamina(*gnome));
+            if (Combat::fainted(*gnome)) parts << "unconscious";
+            else if (Combat::fallenBack(*gnome)) parts << "resting";
         }
         if (auto* beast = beastOf(game, settler))
             parts << QString("yak rank %1%2").arg(beast->combatState()->beastRank())

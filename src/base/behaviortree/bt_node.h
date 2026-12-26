@@ -91,4 +91,14 @@ protected:
 	BT_RESULT m_status = BT_RESULT::IDLE; ///< Last tick result.
 
 	int m_index = 0; ///< Current child index used by composites with memory.
+
+	/** @brief Runs a child and remembers that it has something to halt. */
+	BT_RESULT tickChild( int index )
+	{
+		m_children[index]->m_touched = true;
+		return m_children[index]->tick();
+	}
+
+private:
+	bool m_touched = true; ///< Ran since it was last halted. Halting anything else does nothing, so it is skipped.
 };

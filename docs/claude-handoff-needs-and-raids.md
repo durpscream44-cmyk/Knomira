@@ -172,10 +172,35 @@ These rules apply to every fight. They are not behind a switch.
 
 The shelter part came from the ten-year test. On some layouts the test wall had a bush in it, the shelter could never close, and both colonies died in year 2 or 3. This was an old fault that T126 and T127 happened to miss: the layout differs between runs with the same seed. The test now gates such a tile.
 
-Still open: `AS_UNCONSCIOUS` has no effect on settlers, and there is no job that treats wounds.
+Still open: there is no job that treats wounds. Fainting came with T130.
 
 ## T129: Controller in the colony
 
 The World bindings are live for keyboard and controller. `prototype/rmlui/CONTROLS.md` lists the defaults. The right stick moves the real pointer and A sends a normal click, so tools and panels need no pad code of their own. Choice boxes accept the pad too. `KNOMIRA_TEST_PAD` feeds a scripted pad, one line per frame, on any platform. Controls saved by older builds keep the player's choices, and new actions give way to them.
 
 Checked under Linux with the scripted pad: menu, new colony, pause, speed, floors, rotation, zoom, map and panel scrolling, tile selection, placing a food stockpile through its choice box, cancelling a tool, combat switches, jobs screen. XInput reading itself needs a check on Windows with a real pad.
+
+## T130: Exhaustion, falling back and fainting
+
+Off by default like the other combat features: "Exhaustion" in the HUD, `GameState::exhaustion`, saved in `combatRules`. The rule follows the user's description: a tired fighter retreats, recovers and returns, and one that is dead tired goes to sleep first.
+
+- **Before this:** the engine had no stamina in a fight. A settler who was attacked stayed until someone died, even with no sleep left, and an unconscious one kept fighting.
+- **Stamina:** 100 for everyone, raiders and yaks included. A swing costs 5, the off hand 2, a cast 8, less with Endurance. 3 return per swing interval in a fight, 15 at rest. Without enough stamina a swing waits (`EXHAUSTED`), so a spent fighter hits about half as often.
+- **Falling back:** below 20 stamina, or with a body part under 40 %, a settler steps out and returns at 50. It only does so while those left standing within 8 tiles match the enemy and someone else holds every adjacent foe. Otherwise it stays locked in the fight. It returns early when the line faces two to one, and stands for 200 ticks before it may leave again.
+- **Sleep:** below 5 sleep it gets clear of the enemy, goes to bed and stays out until 50.
+- **Fainting:** an unconscious settler or raider lies still and cannot dodge.
+- `content/ai/gnome_standard.xml` has a new `FallBack` tree. With older AI files a tired settler goes back to work instead.
+
+Tuning: `KNOMIRA_COMBAT_SWEEP=16` runs paired raids, four unarmed settlers against 3, 5 and 7 raiders. With seven raiders 3.19 of 4 settlers survived with exhaustion and 3.00 without. Smaller raids and raids with spells and a yak lost nobody either way. The first version cost lives: settlers walked too far, recovered no faster at rest and left the others outnumbered.
+
+Speed: `BT_Node` no longer halts branches that did not run since the last halt, and `worstPart()` skips unwounded bodies. Fights are identical event for event. CPU ms per tick, median of 4 runs of 1,000 ticks, p95 in brackets:
+
+| Units | T130 before | T130 | All rules on, before | All rules on |
+| --- | --- | --- | --- | --- |
+| 100 | 0.34 (0.67) | 0.29 (0.65) | 0.42 (1.08) | 0.36 (0.89) |
+| 200 | 0.71 (1.37) | 0.57 (1.04) | 0.85 (1.68) | 0.76 (1.51) |
+| 400 | 1.47 (2.63) | 1.19 (2.29) | 1.83 (3.35) | 1.58 (2.72) |
+
+These timings are from a different machine session than the T127 table, so compare only within a table.
+
+Ten-year `raids` runs on T130 code, exhaustion off: seeds 120531 and 120532 both kept 10 of 10 original settlers, with 34 and 35 shelter closings and no unmatched hauls. The second map had a bush in the wall line. Windows run 52022870750 passed.

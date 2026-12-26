@@ -41,7 +41,7 @@ BT_RESULT BT_NodeInverter::tick()
 {
 	if ( m_children.size() > 0 )
 	{
-		BT_RESULT result = m_children[0]->tick();
+		BT_RESULT result = tickChild( 0 );
 		if ( result == BT_RESULT::RUNNING )
 		{
 			m_status = BT_RESULT::RUNNING;

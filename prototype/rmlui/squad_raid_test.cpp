@@ -445,6 +445,7 @@ static Battle setup(Game* game, bool features, int raiders) {
 static void saveAndLoad(GameManager& manager, EventConnector* connector, const QString& root) {
     auto* game = fresh(manager, connector, 4);
     const auto battle = setup(game, true, 5);
+    GameState::exhaustion = true;
     int guard = 0;
     for (; guard < 1000 && !(game->combat()->stats.intercepts && game->combat()->stats.casts > 3); ++guard) advance(manager, 1);
     require(guard < 1000, "The fight never got going");
@@ -476,7 +477,7 @@ static void saveAndLoad(GameManager& manager, EventConnector* connector, const Q
     }
     connector->onLoadGame(folder);
     game = manager.game();
-    require(game && GameState::magicMissile && GameState::healingMagic && GameState::battleBeasts && GameState::beastGuard, "Switches were not saved");
+    require(game && GameState::magicMissile && GameState::healingMagic && GameState::battleBeasts && GameState::beastGuard && GameState::exhaustion, "Switches were not saved");
     const auto after = snapshot(game);
     for (int i = 0; i < before.size() && i < after.size(); ++i)
         if (before[i] != after[i]) std::printf("Saved  %s\nLoaded %s\n", qPrintable(before[i]), qPrintable(after[i]));
@@ -492,7 +493,7 @@ static void saveAndLoad(GameManager& manager, EventConnector* connector, const Q
     GameState::serialize(old);
     old.remove("combatRules");
     GameState::load(old);
-    require(!GameState::magicMissile && !GameState::healingMagic && !GameState::battleBeasts && !GameState::beastGuard, "An older save turned features on");
+    require(!GameState::magicMissile && !GameState::healingMagic && !GameState::battleBeasts && !GameState::beastGuard && !GameState::exhaustion, "An older save turned features on");
 }
 
 // Wounds heal, bleeding stops, dodging helps and squads leave livestock alone.
@@ -579,6 +580,120 @@ static void wounds(GameManager& manager, EventConnector* connector) {
     require(settlerDone && yakDone, "Wounds did not heal in the colony");
 }
 
+// Everyone tires. A tired settler steps out while others hold, a sleepy one goes to bed and a drained one lies down.
+static void exhaustion(GameManager& manager, EventConnector* connector) {
+    const auto place = [&](int seed) {
+        auto* game = fresh(manager, connector, seed);
+        for (const auto& type : game->cm()->types())
+            game->mil()->onSetAttitude(game->mil()->squads().first().id, type, type == "Goblin" ? MilAttitude::HUNT : MilAttitude::FLEE);
+        GameState::exhaustion = true;
+        return game;
+    };
+    const auto pool = [](Creature* c) { return const_cast<CombatState*>(c->combatState()); };
+    const auto feed = [](Game* game) { for (auto* g : game->gm()->gnomes()) { g->addNeed("Thirst", 60); g->addNeed("Hunger", 60); } };
+
+    // Swinging without a break empties the pool, then only half as many swings are possible.
+    auto* game = place(20);
+    auto at = arena(game, 14);
+    auto* gnome = game->gm()->gnomes()[0];
+    auto* target = game->cm()->animal(game->cm()->addCreature(CreatureType::ANIMAL, "Yak", at, Gender::MALE, true, false, 1));
+    require(Combat::stamina(*gnome) == 100, "A rested settler is not fresh");
+    int early = 0, late = 0, refused = 0;
+    for (int i = 0; i < 160; ++i) {
+        gnome->forceMove(target->getPos().eastOf());
+        const auto status = game->combat()->request(swing(gnome, target, 3, 0)).status;
+        if (status == AttackStatus::COMMITTED) ++(i < 40 ? early : late);
+        refused += status == AttackStatus::EXHAUSTED;
+        advance(manager, 11);
+    }
+    std::printf("Swings: %d of the first 40, %d of the last 120, %d refused, %d stamina left\n", early, late, refused, Combat::stamina(*gnome));
+    require(early == 40 && refused > 20 && late > 60 && late < 110, "Stamina does not limit swings as described");
+
+    // Alone and tired: stay and fight. With a comrade in the line: step out, recover, return.
+    game = place(21);
+    at = arena(game, 14);
+    auto* tired = game->gm()->gnomes()[0];
+    auto* ally = game->gm()->gnomes()[1];
+    for (int i = 2; i < 4; ++i) game->gm()->gnomes()[i]->forceMove(Position(at.x + 14, at.y, at.z));
+    auto* goblin = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", at, Gender::MALE, true, false, 1));
+    goblin->setSkillLevel("Dodge", 100000000);
+    ally->forceMove(Position(at.x + 14, at.y + 1, at.z));
+    tired->forceMove(at.eastOf());
+    require(game->combat()->request(swing(tired, goblin, 3, 0)).committed(), "No fight");
+    require(game->mil()->moveGnomeDown(tired->id()), "Could not form a squad");
+    pool(tired)->stamina.value = 10;
+    for (int i = 0; i < 40; ++i) { advance(manager, 1); require(!Combat::fallenBack(*tired), "Left the fight with nobody to hold the line"); }
+    ally->forceMove(goblin->getPos().westOf());
+    require(game->mil()->moveGnomeDown(ally->id()), "Could not form a squad");
+    require(game->combat()->request(swing(ally, goblin, 3, 0)).committed(), "The comrade does not fight");
+    pool(tired)->stamina.value = 10;
+    int out = 0, back = 0, away = 0;
+    for (int t = 0; t < 1500 && !back; ++t) {
+        advance(manager, 1);
+        if (!out && Combat::fallenBack(*tired)) out = t + 1;
+        if (out && Combat::fallenBack(*tired)) away = std::max(away, int(std::max(std::abs(tired->getPos().x - goblin->getPos().x), std::abs(tired->getPos().y - goblin->getPos().y))));
+        if (out && !Combat::fallenBack(*tired)) back = t + 1;
+        require(!Combat::fallenBack(*ally) || Combat::stamina(*ally) < 50, "The rested comrade left");
+    }
+    std::printf("Tired settler stepped out after %d ticks, %d tiles away, back after %d with %d stamina\n", out, away, back, Combat::stamina(*tired));
+    require(out && back && away > 1, "Did not step out and return");
+
+    // Too sleepy: leaves for bed and stays asleep.
+    game = place(22);
+    at = arena(game, 14);
+    auto* sleepy = game->gm()->gnomes()[0];
+    ally = game->gm()->gnomes()[1];
+    goblin = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", at, Gender::MALE, true, false, 1));
+    sleepy->forceMove(at.eastOf());
+    ally->forceMove(at.westOf());
+    require(game->combat()->request(swing(sleepy, goblin, 3, 0)).committed() && game->combat()->request(swing(ally, goblin, 3, 0)).committed(), "No fight");
+    for (auto* g : {sleepy, ally}) require(game->mil()->moveGnomeDown(g->id()), "Could not form a squad");
+    sleepy->addNeed("Sleep", -sleepy->need("Sleep"));
+    // Make the goblin outlast the comrade's punches, so that there is somebody to get away from.
+    goblin->setSkillLevel("Dodge", 100000000);
+    float lowest = 0;
+    const auto enemy = goblin->id();
+    int slept = 0, fit = 0, away2 = 0;
+    for (int t = 0; t < 9000 && !fit; t += 10) {
+        feed(game);
+        advance(manager, 10);
+        const float need = sleepy->need("Sleep");
+        lowest = std::min(lowest, need);
+        if (!slept && Combat::fallenBack(*sleepy) && need > lowest + 1) {
+            slept = t;
+            away2 = std::max(std::abs(sleepy->getPos().x - at.x), std::abs(sleepy->getPos().y - at.y));
+            if (game->cm()->monster(enemy)) game->cm()->removeCreature(enemy);
+        }
+        if (slept && !Combat::fallenBack(*sleepy)) fit = t;
+    }
+    std::printf("Sleepy settler asleep after %d ticks, %d tiles from the goblin, fit after %d with %d sleep\n", slept, away2, fit, int(sleepy->need("Sleep")));
+    for (int i = 0; i < 100 && sleepy->thoughtBubble() == "Tired"; ++i) advance(manager, 10);
+    require(sleepy->thoughtBubble() != "Tired", "Kept resting after the fight");
+    require(slept && away2 > 4 && fit && int(sleepy->need("Sleep")) >= 50, "Did not leave the fight to sleep");
+
+    // Drained of blood: lies still until it wakes. With the rule off it would keep going.
+    game = place(23);
+    at = arena(game, 14);
+    auto* hurt = game->gm()->gnomes()[0];
+    hurt->forceMove(at);
+    for (int i = 0; i < 40 && !(saved(hurt).value("Anatomy").toMap().value("Bleeding").toFloat() > 0.9f); ++i) hurt->attack(DT_SLASH, AH_HIGH, 500, 6, hurt->getPos(), 0);
+    int down = 0, woke = 0;
+    Position lay;
+    for (int t = 0; t < 40000 && !woke; t += 10) {
+        feed(game);
+        hurt->addNeed("Sleep", 60);
+        advance(manager, 10);
+        require(!hurt->isDead(), "Bled to death from two cuts");
+        if (!down && Combat::fainted(*hurt)) { down = t; lay = hurt->getPos(); }
+        if (down && Combat::fainted(*hurt)) require(hurt->getPos() == lay && Combat::dodge(*hurt) == 0, "An unconscious settler moved");
+        if (down && !Combat::fainted(*hurt)) woke = t;
+    }
+    std::printf("Fainted after %d ticks, woke after %d\n", down, woke);
+    require(down && woke, "Never fainted or never woke");
+    for (int i = 0; i < 300 && hurt->getPos() == lay; ++i) advance(manager, 10);
+    require(hurt->getPos() != lay, "Did not get up again");
+}
+
 // A sword squad arms itself, fights and leaves every item behind exactly once. Also drives the HUD buttons.
 static void gearAndControls(GameManager& manager, EventConnector* connector) {
     auto* game = fresh(manager, connector, 5);
@@ -608,7 +723,7 @@ static void gearAndControls(GameManager& manager, EventConnector* connector) {
     const auto press = [&](const char* id) { return CombatControls::act(game, settler, id); };
     require(press("teach_missile").contains("first") && press("beast_enlist").contains("first"), "A control ignored its switch");
     require(!CombatControls::attacksRaiders(CombatControls::squadOf(game, settler)), "Squads attack by default");
-    for (auto id : {"combat_missile", "combat_healing", "combat_beasts", "combat_guard"}) press(id);
+    for (auto id : {"combat_missile", "combat_healing", "combat_beasts", "combat_guard", "combat_exhaustion"}) press(id);
     press("squad_raiders");
     const auto message = press("combat_practice");
     press("teach_missile"); press("teach_healing"); press("beast_enlist"); press("beast_guard");
@@ -635,16 +750,20 @@ static void gearAndControls(GameManager& manager, EventConnector* connector) {
     std::printf("Gear after the raid: %d worn, %d on the ground\n", held, ground);
     require(held + ground == gear.size() && ground >= 2, "Fallen settlers kept or lost their gear");
     // Everything off again returns ordinary units to ordinary behaviour.
-    for (auto id : {"combat_missile", "combat_healing", "combat_beasts", "combat_guard"}) press(id);
+    for (auto id : {"combat_missile", "combat_healing", "combat_beasts", "combat_guard", "combat_exhaustion"}) press(id);
     const auto used = game->combat()->stats;
     advance(manager, 200);
     require(game->combat()->stats.casts == used.casts && game->combat()->stats.heals == used.heals && game->combat()->stats.intercepts == used.intercepts,
             "Switched off features kept running");
 }
 
-static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed) {
+struct Outcome { double settlers = 0, wins = 0, ticks = 0, fallBacks = 0; };
+static Outcome lastOutcome;
+
+static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed, int raiders = 5, bool exhaustion = false) {
     auto* game = fresh(manager, connector, seed);
-    const auto battle = setup(game, features, 5);
+    const auto battle = setup(game, features, raiders);
+    GameState::exhaustion = exhaustion;
     const quint64 start = GameState::tick;
     const auto items = game->inv()->numItems();
     quint64 lastHit = GameState::tick, cursor = 0, fingerprint = 0;
@@ -664,10 +783,12 @@ static QString encounter(GameManager& manager, EventConnector* connector, bool f
     }
     advance(manager, 5);
     const auto& s = game->combat()->stats;
-    if (!features) require(!s.casts && !s.heals && !s.intercepts && !game->cm()->animal(battle.yak)->combatState(), "A switched off feature took part");
-    std::printf("Raid seed %d %s: %d settlers left, goblins %d, yak %s, %llu ticks, attacks %llu, casts %llu, heals %llu, guarded %llu, searches %llu\n",
-                seed, features ? "on " : "off", int(game->gm()->gnomes().size()), game->cm()->count("Goblin"),
-                game->cm()->animal(battle.yak) ? "alive" : "dead", quint64(GameState::tick - start), s.status[0], s.casts, s.heals, s.intercepts, s.targetSearches);
+    lastOutcome = {double(game->gm()->gnomes().size()), double(!game->cm()->count("Goblin")), double(GameState::tick - start), double(s.fallBacks)};
+    if (!exhaustion) require(!s.fallBacks, "Settlers fell back while exhaustion was off");
+    if (!features && !exhaustion) require(!s.casts && !s.heals && !s.intercepts && !game->cm()->animal(battle.yak)->combatState(), "A switched off feature took part");
+    std::printf("Raid seed %d %s%s: %d settlers left, goblins %d, yak %s, %llu ticks, attacks %llu, casts %llu, heals %llu, guarded %llu, searches %llu, fell back %llu\n",
+                seed, features ? "on " : "off", exhaustion ? " tiring" : "", int(game->gm()->gnomes().size()), game->cm()->count("Goblin"),
+                game->cm()->animal(battle.yak) ? "alive" : "dead", quint64(GameState::tick - start), s.status[0], s.casts, s.heals, s.intercepts, s.targetSearches, s.fallBacks);
     (void)items;
     return QString("%1 %2 %3 %4").arg(game->gm()->gnomes().size()).arg(GameState::tick - start).arg(s.status[0]).arg(fingerprint);
 }
@@ -720,10 +841,28 @@ int main(int argc, char** argv) {
         std::srand(120531);
 
 
+        // Balance: many paired raids, KNOMIRA_COMBAT_SWEEP of each kind.
+        if (const int sweep = qEnvironmentVariableIntValue("KNOMIRA_COMBAT_SWEEP")) {
+            QStringList table;
+            for (int raiders : {3, 5, 7}) for (bool features : {false, true}) for (bool tiring : {false, true}) {
+                Outcome sum;
+                for (int seed = 100; seed < 100 + sweep; ++seed) {
+                    encounter(manager, connector, features, seed, raiders, tiring);
+                    sum.settlers += lastOutcome.settlers; sum.wins += lastOutcome.wins; sum.ticks += lastOutcome.ticks; sum.fallBacks += lastOutcome.fallBacks;
+                }
+                table << QString("Sweep raiders %1 features %2 tiring %3: settlers %4 won %5 ticks %6 fell back %7").arg(raiders).arg(features).arg(tiring)
+                    .arg(sum.settlers / sweep, 0, 'f', 2).arg(sum.wins / sweep, 0, 'f', 2).arg(sum.ticks / sweep, 0, 'f', 0).arg(sum.fallBacks / sweep, 0, 'f', 2);
+            }
+            std::puts(qPrintable(table.join('\n')));
+            std::fflush(stdout);
+            std::_Exit(0);
+        }
+
         rules(manager, connector);
         healing(manager, connector);
         yakAndGuard(manager, connector);
         wounds(manager, connector);
+        exhaustion(manager, connector);
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
 
@@ -732,6 +871,8 @@ int main(int argc, char** argv) {
         require(plain == encounter(manager, connector, false, 7), "The same raid played out differently with features off");
         const auto magic = encounter(manager, connector, true, 7);
         require(magic == encounter(manager, connector, true, 7), "The same raid played out differently with features on");
+        const auto tiring = encounter(manager, connector, true, 7, 7, true);
+        require(tiring == encounter(manager, connector, true, 7, 7, true), "The same raid played out differently with exhaustion on");
         for (int seed = 8; seed < 12; ++seed) { encounter(manager, connector, false, seed); encounter(manager, connector, true, seed); }
 
         connector->onEndGame();

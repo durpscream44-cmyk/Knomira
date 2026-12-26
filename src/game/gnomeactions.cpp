@@ -2302,6 +2302,36 @@ BT_RESULT Gnome::actionAlwaysRunning( bool halt )
 ///        Chooses Slash for armed attacks and Blunt for unarmed.
 /// @param halt Unused.
 /// @return RUNNING while target is alive; FAILURE if target died or doesn't exist.
+BT_RESULT Gnome::actionFallBack( bool halt )
+{
+	if ( halt )
+	{
+		m_currentPath.clear();
+		return BT_RESULT::IDLE;
+	}
+	// The tree does not ask the condition again while this runs.
+	if ( conditionIsFallingBack( false ) == BT_RESULT::FAILURE )
+	{
+		m_currentPath.clear();
+		setCurrentTarget( Position() );
+		setThoughtBubble( "" );
+		return BT_RESULT::FAILURE;
+	}
+	setThoughtBubble( "Tired" );
+	if ( m_currentPath.empty() && ( currentTarget().isZero() || m_position == currentTarget() ) )
+	{
+		// Look around once in a while, not every tick.
+		if ( GameState::tick % 10 != m_id % 10 ) return BT_RESULT::RUNNING;
+		setCurrentTarget( g->combat()->refuge( *this ) );
+		if ( currentTarget().isZero() || m_position == currentTarget() ) return BT_RESULT::RUNNING;
+	}
+	if ( actionMove( false ) == BT_RESULT::FAILURE )
+	{
+		setCurrentTarget( Position() );
+	}
+	return BT_RESULT::RUNNING;
+}
+
 BT_RESULT Gnome::actionAttackTarget( bool halt )
 {
 	if ( Global::debugMode )

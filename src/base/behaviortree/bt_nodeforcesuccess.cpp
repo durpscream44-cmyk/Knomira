@@ -40,7 +40,7 @@ BT_RESULT BT_NodeForceSuccess::tick()
 {
 	if ( m_children.size() > 0 )
 	{
-		BT_RESULT result = m_children[0]->tick();
+		BT_RESULT result = tickChild( 0 );
 		if ( result == BT_RESULT::RUNNING )
 		{
 			return BT_RESULT::RUNNING;

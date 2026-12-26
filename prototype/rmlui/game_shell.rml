@@ -436,6 +436,7 @@
       <button class="sim_control" id="combat_guard">Guarding OFF</button>
       <button class="sim_control" id="beast_guard">Guard settler</button>
     </div>
+    <button id="combat_exhaustion">Exhaustion OFF</button>
     <button id="combat_practice">Practice raid (5 goblins)</button>
     <p id="combat_result">All features here are off until you turn them on.</p>
     <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
