@@ -14,10 +14,12 @@
 #include "../../src/game/inventory.h"
 #include "../../src/game/job.h"
 #include "../../src/game/jobmanager.h"
+#include "../../src/game/plant.h"
 #include "../../src/game/room.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/world.h"
+#include <QHash>
 #include <QQueue>
 #include <QSet>
 
@@ -71,11 +73,13 @@ struct ColonyShelter {
         if (!game || tile.isZero()) { status = "Select a tile first."; return; }
         if (phase != Phase::Open) { status = "Open the gates before changing them."; return; }
         if (gates.removeAll(tile)) status = QString("Gate removed. %1 marked.").arg(gates.size());
-        else if (!game->w()->isWalkableGnome(tile) || game->rm()->getRoomAtPos(tile) || game->wsm()->workshopAt(tile))
-            status = "A gate must be an open walkway.";
+        else if (!game->w()->isWalkableGnome(tile) || game->rm()->getRoomAtPos(tile) || game->wsm()->workshopAt(tile) ||
+                 (game->w()->getTile(tile).flags & (TileFlag::TF_STOCKPILE + TileFlag::TF_GROVE + TileFlag::TF_FARM + TileFlag::TF_NOPASS)))
+            status = "A gate must be an open walkway, not part of a stockpile, farm or room.";
         else {
             gates.append(tile);
             status = QString("%1 gates marked.").arg(gates.size());
+            if (clearPlant(game, tile)) status += " A plant there will be removed.";
         }
         area.clear();
         nextPatrol = 0;
@@ -161,11 +165,66 @@ struct ColonyShelter {
         if (start.isZero()) return "Build a dorm first. It is the meeting place.";
         bool leak = false;
         inside(game, start, leak);
-        if (leak) return "There is another opening in your wall.";
+        if (leak) {
+            const auto hole = opening(game);
+            return hole.isZero() ? QString("There are other openings in your wall.")
+                : QString("There is another opening at %1 %2. Wall it up or mark it as a gate.").arg(hole.x).arg(hole.y);
+        }
         const int open = openGates(game);
         if (open > material(game, "Block").second && open > material(game, "Plank").second)
             return QString("Needs %1 matching blocks or planks to close the gates.").arg(open);
         return {};
+    }
+
+    // The one tile that still lets walkers out besides the gates. Zero when there is none or more than one.
+    Position opening(Game* game) const {
+        const auto start = home(game);
+        if (gates.isEmpty() || start.isZero()) return Position();
+        const auto edge = [](const Position& at) {
+            return at.x <= 1 || at.y <= 1 || at.x >= Global::dimX - 2 || at.y >= Global::dimY - 2;
+        };
+        const auto next = [&](const Position& at) {
+            QList<Position> tiles;
+            for (const auto& to : game->w()->connectedNeighbors(at))
+                if (!gates.contains(to) && game->w()->isWalkableGnome(to)) tiles.append(to);
+            return tiles;
+        };
+        // The shortest way out.
+        QHash<unsigned int, Position> from{{start.toInt(), start}};
+        QQueue<Position> queue;
+        queue.enqueue(start);
+        QList<Position> way;
+        while (!queue.isEmpty() && way.isEmpty()) {
+            const auto at = queue.dequeue();
+            if (edge(at)) for (auto step = at; way.prepend(step), !(step == start);) step = from.value(step.toInt());
+            else for (const auto& to : next(at)) if (!from.contains(to.toInt())) {
+                from.insert(to.toInt(), at);
+                queue.enqueue(to);
+            }
+        }
+        // Follow it and look for detours. A tile no detour gets around is a bottleneck. The tiles just before and
+        // after a hole are bottlenecks too, so take the narrowest one.
+        queue.clear();
+        QHash<unsigned int, int> onWay;
+        for (int i = 0; i < way.size(); ++i) onWay.insert(way[i].toInt(), i);
+        QSet<unsigned int> seen;
+        Position hole;
+        int reach = 0, narrowest = 9;
+        for (int i = 0; i + 1 < way.size() && reach < way.size(); ++i) {
+            queue.enqueue(way[i]);
+            while (!queue.isEmpty()) {
+                const auto at = queue.dequeue();
+                if (edge(at)) reach = int(way.size());
+                for (const auto& to : next(at)) {
+                    if (onWay.contains(to.toInt())) reach = qMax(reach, onWay.value(to.toInt()));
+                    else if (!seen.contains(to.toInt())) { seen.insert(to.toInt()); queue.enqueue(to); }
+                }
+            }
+            if (reach != i + 1 || edge(way[i + 1])) continue;
+            const int width = int(next(way[i + 1]).size());
+            if (width <= narrowest) { hole = way[i + 1]; narrowest = width; }
+        }
+        return hole;
     }
 
 private:
@@ -245,6 +304,7 @@ private:
             const auto found = inside(game, start, leak);
             if (!leak) {
                 area = found;
+                if (phase == Phase::Open) for (const auto& gate : gates) clearPlant(game, gate);
                 if (gates.size() == before.size()) return;
                 say(QString("Found a new opening in your wall at %1. It is now a gate.").arg(gates.last().toString()));
                 save();
@@ -298,6 +358,13 @@ private:
         }
         Global::sel->clear();
         return placed;
+    }
+
+    // Walkers pass through a small plant, but no wall can stand on it.
+    static bool clearPlant(Game* game, Position tile) {
+        auto plant = game->w()->plants().find(tile.toInt());
+        return plant != game->w()->plants().end() && plant->isPlant() && game->jm()->getJobAtPos(tile).isNull() &&
+               order("RemovePlant", tile);
     }
 
     static void urgent(Game* game, Position tile) {
@@ -385,6 +452,7 @@ private:
         case Phase::Closing: {
             const auto ways = exits(game);
             int open = 0, blocked = 0;
+            QString where;
             for (const auto& gate : gates) {
                 const auto job = game->jm()->getJobAtPos(gate);
                 if (!ways.contains(gate)) {
@@ -394,6 +462,7 @@ private:
                 }
                 ++open;
                 if (!game->jm()->getJobAtPos(gate).isNull()) continue;
+                if (clearPlant(game, gate)) { urgent(game, gate); continue; }
                 const auto block = material(game, "Block"), plank = material(game, "Plank");
                 const bool stone = block.second > 0;
                 if ((stone || plank.second > 0) &&
@@ -402,10 +471,13 @@ private:
                     buildFromInside(game, gate);
                     urgent(game, gate);
                 }
-                else ++blocked;
+                else {
+                    ++blocked;
+                    where += QString(" %1 %2,").arg(gate.x).arg(gate.y);
+                }
             }
             if (!open) { phase = Phase::Closed; strandedSince = 0; say("Gates closed."); }
-            else status = blocked ? QString("Cannot close %1 gates. Check blocks and planks.").arg(blocked)
+            else status = blocked ? QString("Cannot wall the gate at%1. Check blocks and planks, or what stands there.").arg(where.chopped(1))
                                   : QString("Closing %1 gates.").arg(open);
             break;
         }

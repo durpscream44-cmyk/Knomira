@@ -55,7 +55,7 @@ public:
 	CreatureTickResult onTick( quint64 tick, bool seasonChanged, bool dayChanged, bool hourChanged, bool minuteChanged );
 
 	void setTame( bool tame );
-	bool isTame();
+	bool isTame() const;
 
 	void setPregnant( bool pregnant );
 	bool isPregnant();

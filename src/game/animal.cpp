@@ -514,6 +514,12 @@ CreatureTickResult Animal::onTick( quint64 tickNumber, bool seasonChanged, bool 
 
 	setThoughtBubble( "" );
 
+	// Animals recover slowly whenever they are not fighting.
+	if ( !m_currentAttackTarget )
+	{
+		m_anatomy.heal( Anatomy::RestHealing );
+	}
+
 	if ( isBattleBeast() && GameState::battleBeasts )
 	{
 		battleTick();
@@ -954,7 +960,7 @@ void Animal::setTame( bool tame )
 /** @brief Returns whether the animal is tame.
  *  @return True if tame.
  */
-bool Animal::isTame()
+bool Animal::isTame() const
 {
 	return m_tame;
 }
@@ -1469,13 +1475,7 @@ bool Animal::attack( DamageType dt, AnatomyHeight da, int skill, int strength, P
 		skill *= 1.5;
 	}
 
-	bool hit = skill >= dodge;
-	if ( dodge > skill )
-	{
-		int diff = dodge - skill;
-		diff     = qMax( 5, 20 - diff );
-		hit |= rand() % 100 > diff;
-	}
+	const bool hit = rand() % 100 < Combat::hitChance( skill, dodge );
 
 	if ( hit )
 	{
