@@ -156,4 +156,6 @@ Simulation tick, Linux Release, 2 cores, median of 4 runs of 1,000 ticks. Fallen
 
 "All on" gives every fourth unit on both sides Magic Missile, one settler in ten healing and one guard yak per ten settlers, so it also has a few more units. Its p95 is 8 to 40 % above "all off" and below T126 everywhere. c53e52e cannot order a squad to attack goblins, so its settlers only fight back.
 
+Ten-year `raids` runs on this code: seeds 120531 and 120532 both kept 10 of 10 original settlers, 314 and 315 raiders gave up, no lockouts, no unmatched hauls. Features were off in both.
+
 Savings: no body sprite for monsters and animals that are removed at once, faster sprite tinting and upload (400 random sprites compared, identical), job lookup skips kinds of work with nothing waiting, raiders test distance before reachability, no reseeding per blow, log time cached per minute.
