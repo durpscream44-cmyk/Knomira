@@ -775,7 +775,7 @@ public:
         auto* gnome = settler ? game->gm()->gnome(settler) : nullptr;
         const auto* state = gnome ? gnome->combatState() : nullptr;
         auto* beast = CombatControls::beastOf(game, settler);
-        label("combat_missile", onOff("Magic Missile", GameState::magicMissile));
+        label("combat_missile", onOff("Missile", GameState::magicMissile));
         label("combat_healing", onOff("Healing", GameState::healingMagic));
         label("combat_beasts", onOff("Battle yaks", GameState::battleBeasts));
         label("combat_guard", onOff("Guarding", GameState::beastGuard));

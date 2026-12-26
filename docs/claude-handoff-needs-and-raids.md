@@ -120,3 +120,40 @@ Raiders used to stay forever, so gates could never be opened again after the fir
 Earlier builds of this branch lost settlers on 120531 before the gap and blocked gate fixes. Raid timing is seeded from the clock, so repeat runs differ.
 
 Not tested: controller hardware, licensed art, manual closing with raiders already on the map in the live game.
+
+## Shared combat, first milestone (T127)
+
+Squads and raids still choose targets and move. An attack now goes through `Combat::request()` (`src/game/combat.h`), which validates attacker, target, hostility, range, sight, cooldown and mana, then spends, then resolves once with the original hit rules. A rejected request spends nothing.
+
+Switches are stored per colony as `combatRules` and are off by default, also for older saves: `magicMissile`, `healingMagic`, `battleBeasts`, `beastGuard`. Turning one off stops the feature at once and keeps the saved data. The original d20-free resolver is still the only damage resolver.
+
+| Feature | Rules in this version |
+| --- | --- |
+| Magic Missile | 5 mana, 8 stamina less Endurance / 5 (minimum 3), base 8, ignores 3 armor, no bleeding, one target on the same level with line of sight. 10 tiles, provisional: no weapon in the database has a range. |
+| Heal | 10 mana, stops bleeding, 15 HP to the worst working part |
+| Regeneration | 8 mana, 1 HP per 10 ticks for 200 ticks, refresh does not stack |
+| Battle yak | tame adult only, own roster beside `Squad::gnomes`, damage 9, rating 1 to 5, interval 15 to 10 ticks by rank. Rank uses 5 x rank x (rank + 1) XP, 3 XP per committed attack (provisional). |
+| Guard | one assigned squad member, melee only, beast next to both ally and attacker, once per 60 ticks, next attack delayed by one interval |
+
+The healing spells were requested by the owner during this milestone. Costs and amounts are first guesses.
+
+Differences from the prototype: `setBearTraining` (damage by rank) was not carried over, only the fixed profile. Armor mana surcharges, d20 rolls, directional tables and fittings are not included. Weapon attacks do not test line of sight, as before.
+
+Fixed on the way: loaded animals were healed because `Animal::init` rebuilt the body; every cooldown expired on load (`LastOnTick` was read as `LastonTick`), `biteCooldown` was not saved; a new colony inherited the squads of the previously saved or loaded one; units kept hitting targets killed earlier in the same tick.
+
+Found and not changed: wounds do not heal during sleep, because `Anatomy::heal` adds 0.025 to an integer. Bleeding never stops without the Heal spell. In the original hit rule a much higher Dodge is hit more often, not less. New squads defend against every adjacent species, tame livestock included.
+
+Tests: `squad_raid_test.cpp` (rules, cast counts 24 / 29 / 34 from the design, healing, yak, guard, mid-fight reload, gear, HUD actions, paired raids that repeat exactly). `combat_bench.cpp` times constant size fights (`KNOMIRA_BENCH_UNITS`, `KNOMIRA_BENCH_MODE` = fight, magic or peace).
+
+Simulation tick, Linux Release, 2 cores, median of 4 runs of 1,000 ticks. Fallen units are replaced. No rendering. CPU ms per tick, p95 in brackets.
+
+| Units | c53e52e | T126 | T127 all off | T127 all on |
+| --- | --- | --- | --- | --- |
+| 50 | 0.31 (1.05) | 0.29 (0.80) | 0.24 (0.58) | 0.25 (0.63) |
+| 100 | 0.68 (1.70) | 0.56 (1.37) | 0.46 (0.89) | 0.49 (1.24) |
+| 200 | 1.16 (2.67) | 1.10 (2.30) | 0.90 (1.63) | 0.98 (1.90) |
+| 400 | 2.47 (5.60) | 2.06 (4.05) | 1.84 (3.15) | 1.99 (3.61) |
+
+"All on" gives every fourth unit on both sides Magic Missile, one settler in ten healing and one guard yak per ten settlers, so it also has a few more units. Its p95 is 8 to 40 % above "all off" and below T126 everywhere. c53e52e cannot order a squad to attack goblins, so its settlers only fight back.
+
+Savings: no body sprite for monsters and animals that are removed at once, faster sprite tinting and upload (400 random sprites compared, identical), job lookup skips kinds of work with nothing waiting, raiders test distance before reachability, no reseeding per blow, log time cached per minute.

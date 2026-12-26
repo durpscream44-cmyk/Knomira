@@ -420,7 +420,7 @@
     <p id="combat_status">Select a settler under Squads to give orders.</p>
     <button id="squad_raiders">Squad attacks raiders OFF</button>
     <div>
-      <button class="sim_control" id="combat_missile">Magic Missile OFF</button>
+      <button class="sim_control" id="combat_missile">Missile OFF</button>
       <button class="sim_control" id="teach_missile">Teach missile</button>
     </div>
     <div>

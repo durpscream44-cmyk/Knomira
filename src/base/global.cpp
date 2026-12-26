@@ -324,10 +324,3 @@ bool Global::addBehaviorTree( QString id, QString path )
 
 	return true;
 }
-
-bool Global::repeatableRandom = false;
-
-void Global::reseedRandom()
-{
-	if ( !repeatableRandom ) srand( std::chrono::system_clock::now().time_since_epoch().count() );
-}
