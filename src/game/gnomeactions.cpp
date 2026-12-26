@@ -2551,7 +2551,7 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 						for ( const auto& targetID : targetSet )
 						{
 							const Creature* creature = g->cm()->creature( targetID );
-							if ( creature && creature->isAlive() && !creature->isBattleBeast() && g->cm()->hasPathTo( m_position, targetID ) )
+							if ( creature && creature->isAlive() && !isLivestock( creature ) && g->cm()->hasPathTo( m_position, targetID ) )
 							{
 								const unsigned int dist = m_position.distSquare( creature->getPos() );
 								if ( prio.attitude == MilAttitude::ATTACK && ( dist >= 100 || !g->cm()->hasLineOfSightTo( m_position, targetID ) ) )

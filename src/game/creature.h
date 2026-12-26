@@ -306,8 +306,8 @@ public:
 		return m_claimedItems;
 	}
 
-	bool isAnimal() { return m_type == CreatureType::ANIMAL; }
-	bool isMonster() { return m_type == CreatureType::MONSTER; }
+	bool isAnimal() const { return m_type == CreatureType::ANIMAL; }
+	bool isMonster() const { return m_type == CreatureType::MONSTER; }
 
 	bool hasTransparency() { return m_hasTransparency; }
 

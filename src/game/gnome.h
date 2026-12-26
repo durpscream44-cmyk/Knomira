@@ -156,6 +156,8 @@ protected:
 	BT_RESULT conditionIsTrainingTime( bool halt = false );
 	BT_RESULT conditionIsTrainer( bool halt = false );
 	BT_RESULT conditionIsCivilian( bool halt = false );
+	/** @brief Tame animals belong to the colony. Squad orders for their species only mean wild ones. */
+	static bool isLivestock( const Creature* creature );
 	BT_RESULT conditionHasHuntTarget( bool halt = false );
 
 	BT_RESULT actionSleep( bool halt );

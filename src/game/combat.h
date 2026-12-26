@@ -107,6 +107,9 @@ public:
 
 	AttackResult request( const AttackRequest& request );
 
+	/** @brief Chance to hit in percent: 75 at equal skill, 5 more or less per level, never below 5. */
+	static int hitChance( int skill, int dodge ) { return qBound( 5, 75 + 5 * ( skill - dodge ), 100 ); }
+
 	static bool adjacent( const Position& a, const Position& b );
 
 	// Magic Missile

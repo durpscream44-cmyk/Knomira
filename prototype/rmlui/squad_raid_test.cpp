@@ -51,6 +51,8 @@
 #include <QJsonDocument>
 #include <QQueue>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <ctime>
 #include <cstdio>
 #include <cstdlib>
@@ -493,6 +495,87 @@ static void saveAndLoad(GameManager& manager, EventConnector* connector, const Q
     require(!GameState::magicMissile && !GameState::healingMagic && !GameState::battleBeasts && !GameState::beastGuard, "An older save turned features on");
 }
 
+// Wounds heal, bleeding stops, dodging helps and squads leave livestock alone.
+static void wounds(GameManager& manager, EventConnector* connector) {
+    // Hit chance falls with every level of Dodge and never rises again.
+    require(Combat::hitChance(3, 3) == 75 && Combat::hitChance(8, 3) == 100 && Combat::hitChance(0, 14) == 5 && Combat::hitChance(0, 60) == 5, "Wrong hit chance");
+    for (int d = 0; d < 40; ++d) require(Combat::hitChance(10, d + 1) <= Combat::hitChance(10, d), "More Dodge was hit more often");
+
+    auto* game = fresh(manager, connector, 6);
+    const auto at = arena(game, 14);
+    auto* goblin = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", at, Gender::MALE, true, false, 1));
+    int landed[4] = {};
+    for (int level = 0; level < 4; ++level) {
+        // Skill levels in this game: 1, 5, 8 and 13 for this much experience.
+        goblin->setSkillLevel("Dodge", std::array{0, 1250, 5250, 58250}[level]);
+        const int dodge = goblin->getSkillLevel("Dodge");
+        for (int i = 0; i < 4000; ++i) {
+            AttackResult result;
+            goblin->attack(DT_BLUNT, AH_MIDDLE, 5, 0, goblin->getPos(), 0, &result);
+            landed[level] += result.hit;
+        }
+        const double seen = landed[level] / 40.0;
+        std::printf("Skill 5 against Dodge %d: %.1f%% hit, expected %d%%\n", dodge, seen, Combat::hitChance(5, dodge));
+        require(std::abs(seen - Combat::hitChance(5, dodge)) < 3 && (!level || landed[level] < landed[level - 1]), "Dodging does not work as described");
+    }
+
+    // Bleeding from 1, 2 and 3 serious wounds, without help. A scratch does not bleed.
+    Equipment bare;
+    Anatomy scratch;
+    scratch.init("Humanoid", false);
+    scratch.damage(&bare, DT_SLASH, AH_HIGH, AS_FRONT, 5);
+    require(!scratch.isBleeding(), "A scratch bleeds");
+    for (int cuts = 1; cuts <= 3; ++cuts) {
+        Anatomy body;
+        body.init("Humanoid", false);
+        for (int i = 0; i < cuts; ++i) body.damage(&bare, DT_SLASH, AH_HIGH, AS_FRONT, 6);
+        int ticks = 0, passedOut = 0;
+        for (; body.isBleeding() && !(body.status() & AS_DEAD) && ticks < 40000; ++ticks) {
+            body.statusChanged();
+            if (!passedOut && body.status() & AS_UNCONSCIOUS) passedOut = ticks;
+        }
+        std::printf("%d cuts: %s after %d ticks%s\n", cuts, body.status() & AS_DEAD ? "dead" : "closed", ticks, passedOut ? ", passed out" : "");
+        require(bool(body.status() & AS_DEAD) == (cuts == 3), "Wrong outcome for bleeding");
+        for (int i = 0; cuts < 3 && i < 40000; ++i) body.statusChanged();
+        require(cuts == 3 || !(body.status() & AS_UNCONSCIOUS), "Never woke up after bleeding");
+    }
+
+    // Sleep heals, also across a save. A destroyed part stays destroyed.
+    Anatomy body;
+    body.init("Humanoid", false);
+    body.damage(&bare, DT_BLUNT, AH_HIGH, AS_FRONT, 20);
+    for (int i = 0; i < 390; ++i) body.heal();
+    Anatomy loaded;
+    loaded.deserialize(body.serialize());
+    for (int i = 0; i < 20; ++i) loaded.heal();
+    require(std::abs(loaded.worstPart() - 0.8f) < 0.001f, "Sleep does not heal 10 HP in 400 ticks, or a save lost part of it");
+    for (int i = 0; i < 500; ++i) loaded.heal();
+    require(loaded.worstPart() == 1 && !(loaded.status() & AS_WOUNDED), "Healed wounds are still counted");
+
+    // In the colony: a wounded settler recovers overnight and a wounded yak within two days.
+    auto* gnome = game->gm()->gnomes()[0];
+    auto* yak = game->cm()->animal(game->cm()->addCreature(CreatureType::ANIMAL, "Yak", at, Gender::MALE, true, true, 1));
+    game->cm()->removeCreature(goblin->id());
+    const int whole = health(gnome), wholeYak = health(yak);
+    gnome->attack(DT_BLUNT, AH_MIDDLE, 500, 20, gnome->getPos(), 0);
+    yak->attack(DT_BLUNT, AH_HIGH, 500, 20, yak->getPos(), 0);
+    require(health(gnome) == whole - 20 && health(yak) == wholeYak - 20, "Could not wound the test units");
+    const auto squad = game->mil()->squads().first().id;
+    for (auto* g : game->gm()->gnomes()) require(game->mil()->moveGnomeDown(g->id()), "Could not form a squad");
+    // Even an order to hunt yaks must not reach the colony's own.
+    for (const auto& type : game->cm()->types()) game->mil()->onSetAttitude(squad, type, type == "Yak" ? MilAttitude::HUNT : MilAttitude::FLEE);
+    int settlerDone = 0, yakDone = 0;
+    for (int t = 0; t < 2 * 14400 && !(settlerDone && yakDone); t += 100) {
+        for (auto* g : game->gm()->gnomes()) { g->addNeed("Thirst", 60); g->addNeed("Hunger", 60); }
+        advance(manager, 100);
+        if (!settlerDone && health(gnome) == whole) settlerDone = t + 100;
+        if (!yakDone && health(yak) == wholeYak) yakDone = t + 100;
+        require(!gnome->attackTarget(), "The squad hunts livestock");
+    }
+    std::printf("Recovered: settler after %d ticks, yak after %d\n", settlerDone, yakDone);
+    require(settlerDone && yakDone, "Wounds did not heal in the colony");
+}
+
 // A sword squad arms itself, fights and leaves every item behind exactly once. Also drives the HUD buttons.
 static void gearAndControls(GameManager& manager, EventConnector* connector) {
     auto* game = fresh(manager, connector, 5);
@@ -637,6 +720,7 @@ int main(int argc, char** argv) {
         rules(manager, connector);
         healing(manager, connector);
         yakAndGuard(manager, connector);
+        wounds(manager, connector);
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
 

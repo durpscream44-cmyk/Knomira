@@ -119,6 +119,7 @@ QVariantMap Anatomy::serialize() const
 	out.insert( "Type", m_type );
 	out.insert( "Blood", m_blood );
 	out.insert( "Bleeding", m_bleeding );
+	out.insert( "Healing", m_healing );
 	out.insert( "Status", m_status );
 	out.insert( "Aquatic", m_isAquatic );
 
@@ -154,6 +155,7 @@ void Anatomy::deserialize( QVariantMap in )
 	m_status        = (AnatomyStatus)in.value( "Status" ).toUInt();
 	m_blood         = in.value( "Blood" ).toFloat();
 	m_bleeding      = in.value( "Bleeding" ).toFloat();
+	m_healing       = in.value( "Healing" ).toFloat();
 
 	auto vl = in.value( "Parts" ).toList();
 	for ( auto vpart : vl )
@@ -326,7 +328,8 @@ DamageResult Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, An
 		}
 		if ( dt == DT_SLASH || dt == DT_PIERCING )
 		{
-			if ( finalDamage > ( ( part.maxHP / 100 ) * 10 ) )
+			// Only a wound worth more than a tenth of the part bleeds.
+			if ( finalDamage * 10 > part.maxHP )
 			{
 				m_bleeding += 0.5;
 				result.bleeding = true;
@@ -350,6 +353,8 @@ DamageResult Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, An
  * @brief Processes per-tick bleeding and blood regeneration, and checks for status changes.
  *
  * If bleeding, reduces blood level; death occurs below 1000, unconsciousness below 3000.
+ * Wounds clot by themselves: from full blood one costs about 500 blood, two about 2000 and
+ * three about 4500, which is fatal without help.
  * If not bleeding, slowly regenerates blood and recovers from unconsciousness above 4000.
  * Returns true once when any status flag has changed since the last call.
  *
@@ -362,6 +367,7 @@ bool Anatomy::statusChanged()
 	if ( m_bleeding > 0 )
 	{
 		m_blood -= m_bleeding;
+		m_bleeding = qMax( 0.0f, m_bleeding - Clotting );
 
 		if ( m_blood < 1000 )
 		{
@@ -440,32 +446,41 @@ AnatomyHeight Anatomy::randomAttackHeight() const
 /**
  * @brief Slowly heals all wounded body parts that still have positive HP.
  *
- * Each damaged part regenerates 0.025 HP per call. Once all parts are fully
- * healed, clears the AS_WOUNDED status flag.
+ * Parts have whole HP, so the amount is collected until it reaches one. Once all
+ * parts are fully healed, clears the AS_WOUNDED status flag. Destroyed parts stay
+ * destroyed and do not count as wounds.
+ *
+ * @param amount HP per call for each wounded part.
  */
-void Anatomy::heal()
+void Anatomy::heal( float amount )
 {
-	if ( m_status | AS_WOUNDED )
+	if ( !( m_status & AS_WOUNDED ) || m_status & AS_DEAD )
 	{
-		bool stillWounded = false;
+		return;
+	}
+	m_healing += amount;
+	const int points = int( m_healing );
+	if ( points < 1 )
+	{
+		return;
+	}
+	m_healing -= points;
 
-		for ( auto& part : m_parts )
+	bool stillWounded = false;
+	for ( auto& part : m_parts )
+	{
+		if ( part.hp > 0 && part.hp < part.maxHP )
 		{
-			if ( part.hp > 0 && part.hp < part.maxHP )
-			{
-				part.hp += 0.025;
-				if ( part.hp < part.maxHP )
-				{
-					stillWounded = true;
-				}
-			}
+			part.hp = qMin( part.maxHP, part.hp + points );
+			stillWounded |= part.hp < part.maxHP;
 		}
-		if ( !stillWounded )
-		{
-			unsigned char mask = 0xFF ^ AS_WOUNDED;
-			m_status           = ( AnatomyStatus )( m_status & mask );
-			m_statusChanged    = true;
-		}
+	}
+	if ( !stillWounded )
+	{
+		unsigned char mask = 0xFF ^ AS_WOUNDED;
+		m_status           = ( AnatomyStatus )( m_status & mask );
+		m_statusChanged    = true;
+		m_healing          = 0;
 	}
 }
 

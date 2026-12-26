@@ -1168,13 +1168,7 @@ bool Gnome::attack( DamageType dt, AnatomyHeight da, int skill, int strength, Po
 		skill *= 1.5;
 	}
 
-	bool hit = skill >= dodge;
-	if ( dodge > skill )
-	{
-		int diff = dodge - skill;
-		diff     = qMax( 5, 20 - diff );
-		hit |= rand() % 100 > diff;
-	}
+	const bool hit = rand() % 100 < Combat::hitChance( skill, dodge );
 
 	if ( hit ) // check block
 	{

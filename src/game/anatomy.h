@@ -92,7 +92,11 @@ public:
 	/** @brief True if the body has this part and it still works. */
 	bool usable( CreaturePart part ) const { return m_parts.contains( part ) && m_parts.value( part ).hp > 0; }
 
-	void heal();
+	static constexpr float SleepHealing = 0.025f; // HP per tick for every wounded part
+	static constexpr float RestHealing  = 0.005f; // animals, which never lie down to sleep
+	static constexpr float Clotting     = 0.00025f;
+	/** @brief Heals every wounded part that still works. Small amounts add up between calls. */
+	void heal( float amount = SleepHealing );
 
 	bool statusChanged();
 	AnatomyStatus status() const;
@@ -108,6 +112,7 @@ private:
 
 	float m_blood    = 5000;
 	float m_bleeding = 0.0;
+	float m_healing  = 0.0; // healing that has not reached a whole HP yet
 
 	bool m_statusChanged   = false;
 	AnatomyStatus m_status = AS_HEALTHY;
