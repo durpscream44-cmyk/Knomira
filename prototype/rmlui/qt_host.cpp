@@ -1248,11 +1248,14 @@ public:
     void NavigateWorldHud(int direction) {
         if (!document_ || !direction) return;
         const int count = int(WorldButtonIds.size());
-        do {
+        // After a click on the map, continue from the button used last.
+        if (worldHudIndex_ < 0 && lastHudIndex_ >= 0) worldHudIndex_ = lastHudIndex_;
+        else do {
             worldHudIndex_ = worldHudIndex_ < 0 ? (direction > 0 ? 0 : count - 1)
                 : (worldHudIndex_ + direction + count) % count;
         } while (!historyMode_ && (std::string(WorldButtonIds[size_t(worldHudIndex_)]) == "history_newer"
                                 || std::string(WorldButtonIds[size_t(worldHudIndex_)]) == "history_older"));
+        lastHudIndex_ = worldHudIndex_;
         if (auto* button = document_->GetElementById(WorldButtonIds[size_t(worldHudIndex_)]))
             button->Focus(true);
         pendingWorldScroll_ = true;
@@ -2576,7 +2579,7 @@ protected:
                 else if (on("level_up") || on("level_down")) ChangeLevel(on("level_up") ? 1 : -1);
                 else if (on("pause")) SetSimulationPaused(engineProbe_ && !engineProbe_->paused());
                 else if (on("speed_up") || on("speed_down")) SetSimulationFast(on("speed_up"));
-                else if (key == Qt::Key_J) OpenJobs();
+                else if (on("jobs")) OpenJobs();
             }
             UpdateProbeRenderParams();
             RefreshWorldCameraStatus();
@@ -2786,13 +2789,19 @@ private:
 
     // Every input as a name and a strength from 0 to 1. False without a pad.
     bool ReadPad(QHash<QString,float>& input, qint64 now) {
-        static const QString testPad = qEnvironmentVariable("KNOMIRA_TEST_PAD"); // Names in a file, for tests.
+        // Tests: a file with one line of inputs for each frame. Lines are used up from the top.
+        static const QString testPad = qEnvironmentVariable("KNOMIRA_TEST_PAD");
         if (!testPad.isEmpty()) {
             QFile file(testPad);
-            if (!file.open(QIODevice::ReadOnly)) return false;
-            for (const auto& word : QString::fromUtf8(file.readAll()).split(' ',Qt::SkipEmptyParts)) {
-                const auto parts = word.trimmed().split(':');
-                if (!parts[0].isEmpty()) input[parts[0]] = parts.size() > 1 ? parts[1].toFloat() : 1.f;
+            if (!file.open(QIODevice::ReadWrite)) return false;
+            const QString line = QString::fromUtf8(file.readLine()).trimmed();
+            const QByteArray rest = file.readAll();
+            file.resize(0);
+            file.seek(0);
+            file.write(rest);
+            for (const auto& word : line.split(' ',Qt::SkipEmptyParts)) {
+                const auto parts = word.split(':');
+                input[parts[0]] = parts.size() > 1 ? parts[1].toFloat() : 1.f;
             }
             return true;
         }
@@ -2964,8 +2973,8 @@ private:
                 if (action.id == id) return KnomiraInput::Profile::padLabel(action.pads[0].isEmpty() ? action.pads[1] : action.pads[0]).remove("Xbox ");
             return QString();
         };
-        help->SetInnerRML(EscapeRmlText(QString("Controller: %1 / %2 pick a button, right stick points, %3 selects, %4 cancels, left stick moves the map, %5 / %6 zoom, %7 / %8 floor, %9 pauses.")
-            .arg(name("hud_prev"),name("hud_next"),name("select_tile"),name("cancel_tool"),name("zoom_out"),name("zoom_in"),name("level_down"),name("level_up"),name("pause"))));
+        help->SetInnerRML(EscapeRmlText(QString("Controller: %1 / %2 pick a button, right stick points, %3 selects, %4 cancels, left stick moves the map, %5 / %6 zoom, %7 / %8 floor, %9 pauses, %10 opens jobs.")
+            .arg(name("hud_prev"),name("hud_next"),name("select_tile"),name("cancel_tool"),name("zoom_out"),name("zoom_in"),name("level_down"),name("level_up"),name("pause")).arg(name("jobs"))));
     }
 
     // The pad moves the real pointer and clicks with it, so tools, panels and
@@ -3042,7 +3051,8 @@ private:
         if (on("speed_up") || on("speed_down")) SetSimulationFast(on("speed_up"));
         if (const int direction = Repeat(controls_.padMatches("hud_prev",held) ? -1 : controls_.padMatches("hud_next",held) ? 1 : 0,now))
             NavigateWorldHud(direction);
-        if (on("select_tile")) {
+        if (on("jobs")) OpenJobs();
+        else if (on("select_tile")) {
             if (worldHudIndex_ < 0) PadClick(Qt::LeftButton);
             else QMetaObject::invokeMethod(this, [this] {
                 ActivateWorldHud();
@@ -3298,7 +3308,7 @@ private:
     bool captureController_ = false;
     bool pendingScrollToFocus_ = false;
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-    int worldHudIndex_ = -1;
+    int worldHudIndex_ = -1, lastHudIndex_ = -1;
     bool pendingWorldScroll_ = false;
     bool showingEmbark_ = false;
     int embarkNameIndex_ = 0;

@@ -271,7 +271,9 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 for (int i = 0; i < 4 && !shelter.gates.isEmpty(); ++i) {
                     const auto hole = shelter.opening(game);
                     if (hole.isZero()) break;
-                    std::printf("Order %llu also gate the opening at %s\n",now,qPrintable(hole.toString()));
+                    const auto& tile = game->w()->getTile(hole);
+                    std::printf("Order %llu also gate the opening at %s: wall %d floor %d flags %llx plant %d\n",now,qPrintable(hole.toString()),
+                        int(tile.wallType),int(tile.floorType),quint64(tile.flags),int(game->w()->plants().contains(hole.toInt())));
                     shelter.toggleGate(game,hole);
                 }
                 if (shelter.gates.size() >= 4) raids ? shelter.toggleAutomatic() : shelter.toggle(game);

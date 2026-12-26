@@ -281,7 +281,7 @@
     <p class="eyebrow">ORIGINAL WORLD RENDERER · TEST ONLY</p>
     <button id="exit_world_probe">Exit Test</button>
     <p id="camera_status">Floor 100 | Zoom 1.00 | Rotation 0</p>
-    <p id="pad_help" style="display: none; color: #cbb995;"></p>
+    <p id="pad_help" style="display: none; color: #cbb995; font-size: 14px; margin: 6px 0px;"></p>
     <p id="cursor_status">Hover: —</p>
     <p id="selection_status">Selected: —</p>
     <p id="action_status">Mode: tile inspection</p>
@@ -443,7 +443,7 @@
   <div id="jobs_screen">
     <div id="jobs_panel">
       <h2>Jobs</h2>
-      <p id="jobs_help">10 is done first, 1 last, blank never. Ties go left to right. Gold outline: most skilled.<br/>Click raises, right-click lowers. Click a heading to change everyone. Or use the arrow keys and type a number.</p>
+      <p id="jobs_help">10 is done first, 1 last, blank never. Ties go left to right. Gold outline: most skilled.<br/>Click raises, right-click lowers. Click a heading to change everyone. Or use the arrow keys and type a number. Controller: A raises, X lowers, Y saves, B closes.</p>
       <div id="jobs_header"></div>
       <div id="jobs_body"></div>
       <p id="jobs_detail"></p>

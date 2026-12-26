@@ -102,8 +102,21 @@ static void raidCycle(GameManager& manager, Room* dorm, Position corner) {
     GameState::alarmRoomID = 0;
     advance(manager, 60);
 
+    // A bush lets walkers through but takes no wall. Marking the gate has it removed.
+    game->w()->addPlant(Plant(gate, "Strawberry", true, game));
+    require(game->w()->isWalkableGnome(gate) && game->w()->plants().contains(gate.toInt()), "The bush blocks the gate");
+    Global::sel->setAction("BuildWall");
+    Global::sel->setItemID("BlockWall");
+    Global::sel->setMaterials({"Granite"});
+    Global::sel->updateSelection(gate, false, false);
+    const bool refused = Global::sel->getSelection().isEmpty() || !Global::sel->getSelection().first().second;
+    Global::sel->clear();
+    require(refused, "A wall can be ordered on a bush");
+
     ColonyShelter shelter;
     shelter.toggleGate(game, gate);
+    for (int i = 0; i < 100 && game->w()->plants().contains(gate.toInt()); ++i) { feed(); advance(manager, 60); }
+    require(!game->w()->plants().contains(gate.toInt()), "The bush in the gate was not removed");
     require(shelter.gates.size() == 1 && shelter.check(game).isEmpty(), "Walled dorm is not a valid shelter");
     require(shelter.opening(game).isZero(), "A sealed wall reports an opening");
     ColonyShelter unsure;

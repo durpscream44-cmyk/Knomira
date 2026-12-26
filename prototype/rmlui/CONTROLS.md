@@ -13,14 +13,38 @@ buttons, bumpers, triggers, thumb-stick directions, and stick clicks. Controller
 triggers and stick directions use drift-resistant thresholds.
 
 - **Menu (active)**: Previous, Next, Select, Back. These are dispatched now.
-- **World (planned)**: camera movement, zoom, z-levels, rotation, pause, time
-  speed, select tile, cancel tool.
+- **World (active)**: camera movement, zoom, z-levels, rotation, pause, time
+  speed, select tile, cancel tool, pointer, panel buttons, jobs. Used while a
+  colony is on screen, by keyboard and controller.
 - **Panels (planned)**: construction, inventory, stockpiles, workshops, farms.
 - **System (planned)**: save and load shortcuts.
 
 Planned actions are **editable and saved** but not yet connected to the game
 simulation. This ensures users can design their preferred layout now without
 claiming unfinished gameplay functions work.
+
+### Controller in a colony (defaults)
+
+| Input | Effect |
+| --- | --- |
+| Right stick | Moves the pointer |
+| A | Clicks where the pointer is, or presses the highlighted panel button |
+| B | Cancels the current tool, then leaves the panel, then clears the selection |
+| D-pad up / down | Previous / next panel button, continuing from the last one used |
+| Left stick | Moves the map, or scrolls the panel while the pointer is over it |
+| LT / RT | Zoom out / in |
+| X / Y | Floor down / up |
+| D-pad left / right | Rotate |
+| LB / RB | Normal / fast speed |
+| Start | Pause or resume |
+| Back | Opens the jobs screen (there: D-pad moves, A raises, X lowers, Y saves the job, B closes) |
+
+The pad moves the real pointer, so every tool works as with a mouse. In choice
+boxes, up and down change the choice, A accepts and B cancels. The Windows
+folder window for exports still needs a mouse or keyboard.
+
+`KNOMIRA_TEST_PAD=<file>` replaces the pad in tests: one line of input names
+(`A`, `RSRight:0.7`) is used up for each frame.
 
 ### How to customize
 
@@ -80,7 +104,7 @@ and Xbox, and the pointer position is updated before each mouse release.
 - Exit confirmation should still default to Cancel, respond to mouse/keyboard
   and Xbox, and never close on an accidental first click.
 - Original Qt-hosted prototype should remain unaffected.
-- World and panel binding edits should persist but not invoke gameplay yet.
+- World binding edits apply in a colony. Panel and System edits persist but do nothing yet.
 
 **Next step:** replace the remaining Noesis-only command paths, then attach
 the saved world/panel action IDs to engine state and input routing. When
