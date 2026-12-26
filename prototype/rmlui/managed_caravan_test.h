@@ -164,7 +164,11 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     const QString plan = qEnvironmentVariable("KNOMIRA_RAID_PLAN");
     const bool militia = plan == "militia" || plan == "both", seal = plan == "seal" || plan == "both";
     // shelter: the same idea through the control the player uses.
-    const bool useShelter = plan == "shelter";
+    // raids: gates stand open and close by themselves for each raid.
+    const bool raids = plan == "raids", useShelter = plan == "shelter" || raids;
+    quint64 openTicks = 0, shutTicks = 0, watched = 0;
+    int raidClosings = 0;
+    QString raidWarning;
     ColonyShelter shelter;
     QString shelterStatus;
     require(plan.isEmpty() || militia || seal || useShelter, "Unknown raid plan");
@@ -263,9 +267,21 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 for (auto pos : wall) if (game->w()->isWalkableGnome(pos)) ++open;
                 if (open == 4)
                     for (auto pos : wall) if (pos.x == 32 || pos.y == 32) shelter.toggleGate(game,pos);
-                if (shelter.gates.size() == 4) shelter.toggle(game);
+                if (shelter.gates.size() == 4) raids ? shelter.toggleAutomatic() : shelter.toggle(game);
             }
+            const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);
+            if (shelter.active() && !wasActive) ++raidClosings;
+            if (watched && !shelter.gates.isEmpty())
+                (shelter.phase == ColonyShelter::Phase::Open ? openTicks : shutTicks) += now - watched;
+            watched = now;
+            if (raids && shelter.raiders && !shelter.leaving && shelter.phase != ColonyShelter::Phase::Closed &&
+                raidWarning != shelter.warning) std::printf("Exposed %llu phase %d raiders %d\n",now,int(shelter.phase),shelter.raiders);
+            raidWarning = shelter.warning;
+            if (raids && shelter.phase == ColonyShelter::Phase::Closed && !wasClosed)
+                for (auto gate : shelter.gates) if (game->w()->isWalkableGnome(gate))
+                    std::printf("Blocked gate %llu %s neighbours %d\n",now,qPrintable(gate.toString()),
+                        int(game->w()->connectedNeighbors(gate).size()));
             if (shelter.status != shelterStatus) {
                 shelterStatus = shelter.status;
                 std::printf("Shelter %llu %s\n",now,qPrintable(shelterStatus));
@@ -352,6 +368,8 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     }
     recordEvents();
     reportHauls();
+    if (useShelter) std::printf("Shelter closings %d admissions %d openDays %llu shutDays %llu\n",
+        raidClosings,shelter.admissions,openTicks/day,shutTicks/day);
     if (seal) std::printf("Lanes closings %d reopenings %d\n",closings,reopenings);
     std::printf("UnmatchedHauls %d\n",unmatched);
     require(!unmatched,"Unmatched stockpile dispatch or return");

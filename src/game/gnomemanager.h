@@ -26,6 +26,8 @@
 #include "../game/gnometrader.h"
 
 #include <QList>
+#include <QPair>
+#include <QSet>
 
 class Game;
 
@@ -39,6 +41,7 @@ class GnomeManager : public QObject
 	Q_OBJECT
 	Q_DISABLE_COPY_MOVE( GnomeManager )
 private:
+	QSet<QPair<unsigned int, unsigned int>> m_blockedSteps;
 	QPointer<Game> g;
 
 	QList<Gnome*> m_gnomes;
@@ -52,6 +55,13 @@ private:
 	int m_startIndex = 0;
 
 public:
+	/** @brief One-way steps settlers may not take, such as out through a gate that is being closed. */
+	void setBlockedSteps( const QSet<QPair<unsigned int, unsigned int>>& steps ) { m_blockedSteps = steps; }
+	bool isStepBlocked( const Position& from, const Position& to ) const
+	{
+		return !m_blockedSteps.isEmpty() && m_blockedSteps.contains( { from.toInt(), to.toInt() } );
+	}
+
 	GnomeManager( Game* parent );
 	~GnomeManager();
 

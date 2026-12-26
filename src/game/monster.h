@@ -46,6 +46,12 @@ public:
 
 	virtual void updateMoveSpeed();
 
+	/** @brief Marks this monster as part of a raid, so it leaves once the siege is hopeless. */
+	void setRaider() { m_raider = true; }
+	bool isRaider() const { return m_raider; }
+	/** @brief True once this raider has given up and is walking off the map. */
+	bool isLeaving() const { return m_leavingSince != 0; }
+
 	bool attack( DamageType dt, AnatomyHeight da, int skill, int strength, Position sourcePos, unsigned int attackerID );
 
 private:
@@ -56,7 +62,14 @@ private:
 	BT_RESULT actionMove( bool halt );
 	BT_RESULT actionAttackTarget( bool halt );
 	BT_RESULT actionGetTarget( bool halt );
+	BT_RESULT findTarget();
 
 	
 	int m_level;
+
+	bool leaveMap();
+
+	bool m_raider = false;
+	quint64 m_blockedSince = 0; // first tick without a reachable target
+	quint64 m_leavingSince = 0;
 };

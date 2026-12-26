@@ -550,6 +550,10 @@ void Creature::randomMove()
 						{
 							return;
 						}
+						if ( m_type == CreatureType::GNOME && g->gm()->isStepBlocked( m_position, newPos ) )
+						{
+							return;
+						}
 						if ( g->w()->getTileFlag( newPos ) & TileFlag::TF_NOPASS )
 						{
 							return;
@@ -648,6 +652,12 @@ bool Creature::moveOnPath()
 						}
 						break;
 				}
+			}
+
+			if ( m_type == CreatureType::GNOME && g->gm()->isStepBlocked( m_position, p ) )
+			{
+				m_currentPath.clear();
+				return false;
 			}
 
 			switch ( m_type )

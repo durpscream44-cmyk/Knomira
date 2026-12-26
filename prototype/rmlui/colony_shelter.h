@@ -5,6 +5,9 @@
 #include "../../src/base/logger.h"
 #include "../../src/base/selection.h"
 #include "../../src/base/global.h"
+#include "../../src/base/util.h"
+#include "../../src/game/creaturemanager.h"
+#include "../../src/game/eventmanager.h"
 #include "../../src/game/game.h"
 #include "../../src/game/gnome.h"
 #include "../../src/game/gnomemanager.h"
@@ -23,8 +26,20 @@ struct ColonyShelter {
     QList<Position> gates;
     Phase phase = Phase::Open;
     QString status = "Mark a gate in your wall to use the shelter.";
-    quint64 nextCheck = 0, strandedSince = 0;
+    quint64 nextCheck = 0, strandedSince = 0, recallSince = 0;
     int admissions = 0;
+
+    // Raids. The game schedules each raid days ahead, so arrivals are known.
+    static constexpr int WarnHours = 12;
+    bool automatic = false;  // close for raids and open again afterwards
+    bool closedForRaid = false, held = false;  // held: the player opened during a raid
+    int raiders = 0, leaving = 0;
+    quint64 raidTick = 0, warnedTick = 0, nextWatch = 0;
+    QString warning;
+
+    // Ground enclosed when the wall was last whole, used to find a new gap.
+    QSet<unsigned int> area;
+    quint64 nextPatrol = 0;
 
     bool active() const { return phase != Phase::Open && phase != Phase::Opening; }
 
@@ -33,12 +48,18 @@ struct ColonyShelter {
         for (const auto& gate : gates) tiles.append(gate.toString());
         GameState::colonyPlan.insert("Gates", tiles);
         GameState::colonyPlan.insert("ShelterPhase", int(phase));
+        GameState::colonyPlan.insert("ShelterAuto", automatic);
+        GameState::colonyPlan.insert("ShelterForRaid", closedForRaid);
+        GameState::colonyPlan.insert("ShelterHeld", held);
     }
 
     void restore() {
         *this = {};
         for (const auto& tile : GameState::colonyPlan.value("Gates").toList()) gates.append(Position(tile.toString()));
         phase = Phase(qBound(0, GameState::colonyPlan.value("ShelterPhase").toInt(), int(Phase::Opening)));
+        automatic = GameState::colonyPlan.value("ShelterAuto").toBool();
+        closedForRaid = GameState::colonyPlan.value("ShelterForRaid").toBool();
+        held = GameState::colonyPlan.value("ShelterHeld").toBool();
         if (gates.isEmpty()) phase = Phase::Open;
         else status = active() ? "Shelter restored." : "Gates ready.";
         // Nothing else in this shell can end an alarm, so never load into a stuck one.
@@ -56,30 +77,80 @@ struct ColonyShelter {
             gates.append(tile);
             status = QString("%1 gates marked.").arg(gates.size());
         }
+        area.clear();
+        nextPatrol = 0;
         save();
     }
 
+    // The player's button. Their choice wins over the automatic one until the raid is over.
     void toggle(Game* game) {
         if (!game) return;
-        if (active()) {
-            stand(0);
-            phase = Phase::Opening;
-            say("Opening the gates.");
-        } else {
-            const auto problem = check(game);
-            if (!problem.isEmpty()) { status = problem; return; }
-            begin(game);
-            say("Everyone is called home.");
-        }
-        nextCheck = 0;
+        closedForRaid = false;
+        held = active() && danger();
+        if (active()) open();
+        else close(game);
         save();
+    }
+
+    void toggleAutomatic() {
+        automatic = !automatic;
+        held = false;
+        save();
+    }
+
+    // Raiders on the map, or close enough that settlers should stay near home.
+    bool danger() const { return raiders || warningHours() > 0; }
+
+    // Hours until a raid that is close enough to warn about, otherwise 0.
+    int warningHours() const {
+        const quint64 hour = Global::util->ticksPerMinute * Global::util->minutesPerHour;
+        if (!raidTick) return 0;
+        if (raidTick <= GameState::tick) return 1;  // landing this very moment
+        if (raidTick - GameState::tick > WarnHours * hour) return 0;
+        return int((raidTick - GameState::tick + hour - 1) / hour);
+    }
+
+    void watch(Game* game) {
+        if (!game || GameState::tick < nextWatch) return;
+        nextWatch = GameState::tick + 60;
+        raiders = leaving = 0;
+        for (auto* monster : game->cm()->monsters()) {
+            if (!monster->isRaider() || monster->isDead()) continue;
+            ++raiders;
+            leaving += monster->isLeaving();
+        }
+        raidTick = game->em()->nextRaid();
+        patrol(game);
+        const int hours = warningHours();
+        const auto in = QString("%1 %2").arg(hours).arg(hours == 1 ? "hour" : "hours");
+        if (raiders) {
+            warning = leaving == raiders ? QString("%1 raiders are leaving.").arg(raiders)
+                                         : QString("Raid! %1 raiders on the map.").arg(raiders);
+            if (hours) warning += QString(" More in about %1.").arg(in);
+        } else warning = hours ? QString("Raiders will arrive in about %1.").arg(in) : QString();
+        if (hours && warnedTick != raidTick) {
+            warnedTick = raidTick;
+            Global::logger().log(LogType::RAID, QString("Scouts saw raiders. They will arrive in about %1.").arg(in), 0);
+        }
+
+        if (!danger()) {
+            const bool changed = held || closedForRaid;
+            if (closedForRaid && active()) open();
+            held = closedForRaid = false;
+            if (changed) save();
+        } else if (automatic && !held && !active() && close(game)) {
+            closedForRaid = true;
+            save();
+        }
     }
 
     void update(Game* game) {
+        watch(game);
         if (!game || phase == Phase::Open || GameState::tick < nextCheck) return;
         nextCheck = GameState::tick + 60;
         const auto before = phase;
         step(game);
+        keepIndoors(game);
         if (phase != before) save();
     }
 
@@ -98,6 +169,24 @@ struct ColonyShelter {
     }
 
 private:
+    mutable Position breach;  // first tile the last search reached beyond the known area
+
+    void open() {
+        stand(0);
+        phase = Phase::Opening;
+        nextCheck = 0;
+        say("Opening the gates.");
+    }
+
+    bool close(Game* game) {
+        const auto problem = check(game);
+        if (!problem.isEmpty()) { status = problem; return false; }
+        begin(game);
+        nextCheck = 0;
+        say("Everyone is called home.");
+        return true;
+    }
+
     void say(const QString& text) {
         status = text;
         Global::logger().log(LogType::COLONY, "Shelter: " + text, 0);
@@ -130,10 +219,12 @@ private:
         QQueue<Position> next;
         next.enqueue(start);
         leak = false;
+        breach = Position();
         while (!next.isEmpty()) {
             const auto at = next.dequeue();
+            if (breach.isZero() && !area.contains(at.toInt())) breach = at;
             if (at.x <= 1 || at.y <= 1 || at.x >= Global::dimX - 2 || at.y >= Global::dimY - 2) { leak = true; continue; }
-            for (const auto& to : {at.northOf(), at.southOf(), at.eastOf(), at.westOf()})
+            for (const auto& to : game->w()->connectedNeighbors(at))
                 if (!found.contains(to.toInt()) && !blocked.contains(to.toInt()) && game->w()->isWalkableGnome(to)) {
                     found.insert(to.toInt());
                     next.enqueue(to);
@@ -142,11 +233,45 @@ private:
         return found;
     }
 
-    int openGates(Game* game) const {
-        int open = 0;
-        for (const auto& gate : gates) if (game->w()->isWalkableGnome(gate)) ++open;
+    // A tree in the wall line can fall, or a wall can be taken down. Close the new gap with the gates.
+    void patrol(Game* game) {
+        if (gates.isEmpty() || GameState::tick < nextPatrol) return;
+        nextPatrol = GameState::tick + 600;
+        const auto start = home(game);
+        if (start.isZero()) return;
+        const auto before = gates;
+        for (int i = 0; i <= 8; ++i) {
+            bool leak = false;
+            const auto found = inside(game, start, leak);
+            if (!leak) {
+                area = found;
+                if (gates.size() == before.size()) return;
+                say(QString("Found a new opening in your wall at %1. It is now a gate.").arg(gates.last().toString()));
+                save();
+                return;
+            }
+            if (area.isEmpty() || breach.isZero()) break;
+            gates.append(breach);
+        }
+        gates = before;
+    }
+
+    // Gates someone can walk through from home. One blocked by a tree or a workshop needs no wall.
+    QList<Position> exits(Game* game) const {
+        QList<Position> open;
+        const auto start = home(game);
+        if (start.isZero()) return open;
+        bool leak = false;
+        const auto safe = inside(game, start, leak);
+        for (const auto& gate : gates) {
+            if (!game->w()->isWalkableGnome(gate)) continue;
+            for (const auto& to : game->w()->connectedNeighbors(gate))
+                if (safe.contains(to.toInt())) { open.append(gate); break; }
+        }
         return open;
     }
+
+    int openGates(Game* game) const { return int(exits(game).size()); }
 
     static QPair<QString,int> material(Game* game, const QString& item) {
         QPair<QString,int> best{{}, 0};
@@ -179,9 +304,43 @@ private:
         for (int i = 0; i < 9; ++i) game->jm()->raisePrio(tile);
     }
 
+    // Whoever closes a gate must stand indoors, or they would shut themselves out.
+    void buildFromInside(Game* game, Position gate) const {
+        const auto job = game->jm()->getJobAtPos(gate);
+        const auto start = home(game);
+        if (job.isNull() || start.isZero()) return;
+        bool leak = false;
+        const auto safe = inside(game, start, leak);
+        QList<Position> spots;
+        for (const auto& offset : job->origWorkPosOffsets())
+            if (safe.contains((gate + offset).toInt())) spots.append(offset);
+        if (spots.isEmpty()) return;
+        job->setOrigWorkPosOffsets(spots);
+        job->clearPossibleWorkPositions();
+    }
+
+    // While gates are being closed nobody may walk out through one. Coming in is fine.
+    void keepIndoors(Game* game) const {
+        QSet<QPair<unsigned int, unsigned int>> steps;
+        if (phase == Phase::Closing) {
+            bool leak = false;
+            const auto start = home(game);
+            if (!start.isZero()) {
+                const auto safe = inside(game, start, leak);
+                for (const auto& gate : gates)
+                    for (const auto& to : game->w()->connectedNeighbors(gate))
+                        if (!safe.contains(to.toInt()) && !gates.contains(to)) steps.insert({gate.toInt(), to.toInt()});
+            }
+        }
+        game->gm()->setBlockedSteps(steps);
+    }
+
+    bool besieged() const { return raiders > leaving; }
+
     void begin(Game* game) {
         phase = Phase::Recall;
         strandedSince = 0;
+        recallSince = GameState::tick;
         if (auto* room = homeRoom(game)) stand(room->id());
     }
 
@@ -208,22 +367,41 @@ private:
         case Phase::Open: break;
         case Phase::Recall:
             if (leak) { stand(0); phase = Phase::Open; say("Stopped. There is another opening in your wall."); break; }
-            if (out) { status = QString("Waiting for %1 to get home.").arg(out); break; }
+            if (out && !openGates(game)) {
+                // Nobody can come in until a gate opens, and settlers called home cannot open one.
+                stand(0);
+                phase = Phase::Closed;
+                break;
+            }
+            if (out && !(besieged() && GameState::tick - recallSince >= 600)) {
+                status = QString("Waiting for %1 to get home.").arg(out);
+                break;
+            }
             stand(0);
             phase = Phase::Closing;
-            say("Everyone is home. Closing the gates.");
+            say(out ? QString("Raiders are here. Closing the gates with %1 still outside.").arg(out)
+                    : QString("Everyone is home. Closing the gates."));
             Q_FALLTHROUGH();
         case Phase::Closing: {
+            const auto ways = exits(game);
             int open = 0, blocked = 0;
             for (const auto& gate : gates) {
-                if (!game->w()->isWalkableGnome(gate)) continue;
+                const auto job = game->jm()->getJobAtPos(gate);
+                if (!ways.contains(gate)) {
+                    // Withdraw an opening order that has not been carried out yet.
+                    if (!job.isNull() && job->type() == "Deconstruct") game->jm()->cancelJob(gate);
+                    continue;
+                }
                 ++open;
                 if (!game->jm()->getJobAtPos(gate).isNull()) continue;
                 const auto block = material(game, "Block"), plank = material(game, "Plank");
                 const bool stone = block.second > 0;
                 if ((stone || plank.second > 0) &&
                     order("BuildWall", gate, stone ? "BlockWall" : "PlankWall", stone ? block.first : plank.first))
+                {
+                    buildFromInside(game, gate);
                     urgent(game, gate);
+                }
                 else ++blocked;
             }
             if (!open) { phase = Phase::Closed; strandedSince = 0; say("Gates closed."); }
@@ -235,6 +413,11 @@ private:
             if (openGates(game)) { phase = Phase::Closing; break; }
             if (!out) { strandedSince = 0; status = "Gates closed. Everyone is inside."; break; }
             if (!strandedSince) strandedSince = GameState::tick;
+            if (besieged()) {
+                strandedSince = GameState::tick;
+                status = QString("%1 shut outside. The gates stay closed while raiders are here.").arg(out);
+                break;
+            }
             status = QString("%1 shut outside.").arg(out);
             if (GameState::tick - strandedSince >= 600 && order("Deconstruct", nearest)) {
                 urgent(game, nearest);

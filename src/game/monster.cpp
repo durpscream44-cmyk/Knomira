@@ -21,6 +21,7 @@
 #include "monster.h"
 
 #include "../base/db.h"
+#include "../base/gamestate.h"
 #include "../base/global.h"
 #include "../base/logger.h"
 #include "../base/priorityqueue.h"
@@ -64,6 +65,11 @@ Monster::Monster( QVariantMap in, Game* game ) :
 {
 	m_type = CreatureType::MONSTER;
 
+	// Goblins only ever arrive in raids, so raiders in older saves can leave too.
+	m_raider       = in.value( "Raider", m_species == "Goblin" ).toBool();
+	m_blockedSince = in.value( "BlockedSince" ).value<quint64>();
+	m_leavingSince = in.value( "LeavingSince" ).value<quint64>();
+
 	updateSprite();
 }
 
@@ -73,6 +79,9 @@ void Monster::serialize( QVariantMap& out )
 {
 	// animal
 	out.insert( "Level", m_level );
+	out.insert( "Raider", m_raider );
+	out.insert( "BlockedSince", m_blockedSince );
+	out.insert( "LeavingSince", m_leavingSince );
 	Creature::serialize( out );
 }
 
@@ -259,7 +268,26 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		generateAggroList();
 	}
 
-	if ( m_behaviorTree )
+	if ( m_raider && !m_leavingSince && m_blockedSince && tickNumber - m_blockedSince >= (quint64)Global::util->ticksPerDay )
+	{
+		m_leavingSince        = tickNumber;
+		m_currentAttackTarget = 0;
+		m_currentPath.clear();
+		setCurrentTarget( Position() );
+		Global::logger().log( LogType::RAID, m_name + " gave up the siege.", m_id );
+	}
+
+	if ( m_leavingSince )
+	{
+		if ( leaveMap() )
+		{
+			g->w()->removeCreatureFromPosition( m_position, m_id );
+			destroy();
+			m_lastOnTick = tickNumber;
+			return CreatureTickResult::TODESTROY;
+		}
+	}
+	else if ( m_behaviorTree )
 	{
 		m_behaviorTree->tick();
 	}
@@ -269,6 +297,37 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 	m_lastOnTick = tickNumber;
 
 	return CreatureTickResult::OK;
+}
+
+/** @brief Walks a raider that gave up to a reachable map edge.
+ *  @return True once it is gone, or after a day if it could not find a way out. */
+bool Monster::leaveMap()
+{
+	if ( GameState::tick - m_leavingSince >= (quint64)Global::util->ticksPerDay )
+	{
+		return true;
+	}
+	if ( currentTarget().isZero() )
+	{
+		bool found    = false;
+		const auto to = Global::util->reachableBorderPos( m_position, found );
+		if ( found )
+		{
+			setCurrentTarget( to );
+		}
+		return false;
+	}
+	switch ( actionMove( false ) )
+	{
+		case BT_RESULT::SUCCESS:
+			return true;
+		case BT_RESULT::FAILURE:
+			setCurrentTarget( Position() ); // the way is blocked, pick another edge
+			break;
+		default:
+			break;
+	}
+	return false;
 }
 
 /** @brief Behavior tree action: moves the monster along its current path toward the target.
@@ -360,6 +419,21 @@ BT_RESULT Monster::actionAttackTarget( bool halt )
  *  @param halt Whether to halt (unused).
  *  @return SUCCESS if a target was selected, FAILURE if no valid target exists. */
 BT_RESULT Monster::actionGetTarget( bool halt )
+{
+	const auto result = findTarget();
+	if ( result == BT_RESULT::SUCCESS )
+	{
+		m_blockedSince = 0;
+	}
+	else if ( !m_blockedSince )
+	{
+		m_blockedSince = GameState::tick;
+	}
+	return result;
+}
+
+/** @brief Picks the closest reachable gnome from the aggro list. */
+BT_RESULT Monster::findTarget()
 {
 	if ( m_aggroList.size() )
 	{
@@ -487,6 +561,14 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 	else
 	{
 		Global::logger().log( LogType::COMBAT, m_name + " dodged the attack. Skill:" + QString::number( skill ) + " Dodge: " + QString::number( dodge ), m_id );
+	}
+
+	if ( m_leavingSince && attackerID )
+	{
+		// Turn and fight anyone who attacks on the way out.
+		m_leavingSince = 0;
+		m_blockedSince = 0;
+		m_currentPath.clear();
 	}
 
 	bool aeExists = false;

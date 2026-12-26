@@ -272,8 +272,16 @@ int main(int argc, char** argv) {
                     element("recipe_status")->SetInnerRML("Ready | 1 queued | Repeating");
                     for (auto size : {Rml::Vector2i(1280, 800), Rml::Vector2i(1024, 600)}) {
                         context->SetDimensions(size);
+                        auto* alert = element("raid_alert");
+                        alert->SetInnerRML("Raid! 11 raiders on the map. More in about 12 hours.");
+                        alert->SetProperty("display", "block");
                         context->Update();
-                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                        if (alert->GetAbsoluteLeft() < right(hud) || right(alert) > size.x || alert->GetOffsetHeight() < 20.f) {
+                            std::fprintf(stderr, "Raid alert at %.1f to %.1f, controls end at %.1f\n",
+                                         alert->GetAbsoluteLeft(), right(alert), right(hud));
+                            status = 16;
+                        }
+                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
                                         "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }

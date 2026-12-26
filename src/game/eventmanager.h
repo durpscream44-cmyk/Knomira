@@ -157,6 +157,9 @@ public:
 	void addTraderEvent( NeighborKingdom kingdom );
 	void addRaidEvent( NeighborKingdom kingdom );
 
+	/** @brief Arrival tick of the next raid already on its way, or 0. */
+	quint64 nextRaid() const;
+
 	QList<Mission>& missions();
 	void addMission( Mission mission );
 	Mission* getMission( unsigned int id );

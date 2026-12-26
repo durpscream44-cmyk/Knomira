@@ -67,6 +67,107 @@ static void advance(GameManager& manager, int ticks) {
     require(GameState::tick == start + ticks, "Simulation failed to advance every tick");
 }
 
+// One real raid against a walled dorm: warned, closed, besieged, abandoned, opened.
+static void raidCycle(GameManager& manager, Room* dorm, Position corner) {
+    auto* game = manager.game();
+    const auto feed = [&]() {
+        for (auto* g : game->gm()->gnomes()) { g->addNeed("Thirst", 60); g->addNeed("Hunger", 60); g->addNeed("Sleep", 60); }
+    };
+    // Two clear tiles around the dorm, then a ring of wall with one gap.
+    const int x0 = corner.x - 3, y0 = corner.y - 3, x1 = corner.x + 5, y1 = corner.y + 5;
+    const auto indoors = [&](Position p) { return p.z == corner.z && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1; };
+    int away = 5;
+    for (int i = 0; i < 200 && away; ++i) {
+        feed();
+        advance(manager, 60);
+        away = 0;
+        for (const auto& g : game->gm()->gnomes()) away += !indoors(g->getPos());
+    }
+    require(!away, "Settlers were not inside the test wall");
+    Position gate;
+    for (int y = y0; y <= y1; ++y) for (int x = x0; x <= x1; ++x) {
+        if (x != x0 && x != x1 && y != y0 && y != y1) continue;
+        const Position at(x, y, corner.z);
+        if (!game->w()->isWalkableGnome(at)) continue;
+        const bool side = (x == x0 || x == x1) != (y == y0 || y == y1);
+        const Position out(x + (x == x1) - (x == x0), y + (y == y1) - (y == y0), corner.z);
+        const Position in(x - (x == x1) + (x == x0), y - (y == y1) + (y == y0), corner.z);
+        if (gate.isZero() && side && game->w()->isWalkableGnome(out) && game->w()->isWalkableGnome(in)) { gate = at; continue; }
+        const auto block = game->inv()->createItem(corner, "Block", "Granite");
+        require(game->w()->construct("BlockWall", at, 0, {block}, corner), "Test wall failed");
+    }
+    require(!gate.isZero(), "No gap for a gate");
+    for (int i = 0; i < 4; ++i) game->inv()->createItem(corner, "Block", "Granite");
+    GameState::alarm = 0;
+    GameState::alarmRoomID = 0;
+    advance(manager, 60);
+
+    ColonyShelter shelter;
+    shelter.toggleGate(game, gate);
+    require(shelter.gates.size() == 1 && shelter.check(game).isEmpty(), "Walled dorm is not a valid shelter");
+    shelter.toggleAutomatic();
+
+    GameState::peaceful = false;
+    NeighborKingdom goblins;
+    goblins.type = KingdomType::GOBLIN;
+    goblins.distance = 14;
+    game->em()->addRaidEvent(goblins);
+    const auto start = quint64(GameState::tick), arrival = game->em()->nextRaid();
+    require(arrival == start + 14 * 600, "Raid was not scheduled");
+
+    quint64 warned = 0, closed = 0, gone = 0, opened = 0;
+    int most = 0;
+    while (GameState::tick < arrival + 5 * 14400 && !opened) {
+        feed();
+        advance(manager, 60);
+        shelter.update(game);
+        const auto now = quint64(GameState::tick);
+        if (!shelter.warning.isEmpty() && !warned) warned = now;
+        if (shelter.phase == ColonyShelter::Phase::Closed && !closed) closed = now;
+        most = qMax(most, shelter.raiders);
+        if (now > arrival && !shelter.raiders && !gone) gone = now;
+        if (gone && shelter.phase == ColonyShelter::Phase::Open) opened = now;
+        require(game->gm()->gnomes().size() == 5, "The raid reached the settlers");
+    }
+    std::fflush(stdout);
+    std::printf("Raid: warned %lld closed %lld before arrival, %d raiders, gone %lld opened %lld after\n",
+                qint64(arrival - warned), qint64(arrival - closed), most, qint64(gone - arrival), qint64(opened - arrival));
+    std::fflush(stdout);
+    std::fflush(stdout);
+    require(warned && arrival - warned > 11 * 600 && arrival - warned <= 12 * 600, "Raid warning came at the wrong time");
+    require(closed && closed < arrival, "Gates were not closed before the raid");
+    require(!shelter.admissions, "A gate builder was shut outside");
+    require(most == int(GameState::year) + 1, "Raiders did not arrive");
+    require(gone >= arrival + 14400 && gone < arrival + 3 * 14400, "Raiders did not leave");
+    require(opened && game->w()->isWalkableGnome(gate), "Gates did not open again");
+    require(game->cm()->count("Goblin") == 0, "Raiders are still counted");
+
+    // A gap that appears later is found and closed for the next raid like any other gate.
+    Position gap;
+    for (int x = x0 + 1; x < x1 && gap.isZero(); ++x) {
+        const Position at(x, y1, corner.z);
+        if (at != gate && !game->w()->isWalkableGnome(at) && game->w()->isWalkableGnome(at.northOf()) &&
+            game->w()->isWalkableGnome(at.southOf())) gap = at;
+    }
+    require(!gap.isZero() && game->w()->deconstruct(gap, corner, true) && game->w()->isWalkableGnome(gap), "Test gap failed");
+    for (int i = 0; i < 12; ++i) { feed(); advance(manager, 60); shelter.update(game); }
+    require(shelter.gates.size() == 2 && shelter.gates.contains(gap), "A new gap in the wall was not found");
+
+    // Open during a raid is the player's choice. Close straight after must not leave an opening order behind.
+    game->em()->addRaidEvent(goblins);
+    for (int i = 0; i < 200 && shelter.phase != ColonyShelter::Phase::Closed; ++i) { feed(); advance(manager, 60); shelter.update(game); }
+    require(shelter.phase == ColonyShelter::Phase::Closed, "Second raid did not close the gates");
+    shelter.toggle(game);
+    advance(manager, 1);
+    shelter.update(game);
+    require(shelter.phase != ColonyShelter::Phase::Recall && shelter.held, "Automatic closing overrode the player");
+    shelter.toggle(game);
+    for (int i = 0; i < 60; ++i) { feed(); advance(manager, 60); shelter.update(game); }
+    require(shelter.phase == ColonyShelter::Phase::Closed && !game->w()->isWalkableGnome(gate) &&
+            !game->w()->isWalkableGnome(gap) && game->jm()->getJobAtPos(gate).isNull(), "A withdrawn opening order was still carried out");
+    GameState::peaceful = true;
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("ALSOFT_DRIVERS", "null");
@@ -175,6 +276,9 @@ int main(int argc, char** argv) {
                     int(game->gm()->gnomes().size()), thirst, hunger);
         require(game->gm()->gnomes().size() == 5 && thirst > -20 && hunger > -20, "Recall starved the settlers");
 
+        raidCycle(manager, dorm, corner);
+        shelter.save();
+
         // Plans are stored with the colony. A new colony starts clean.
         ItemLimits limits;
         limits.selected = "Plank";
@@ -182,20 +286,21 @@ int main(int argc, char** argv) {
         ColonyWorkOrders orders;
         orders.toggle();
         orders.adjust(game, true, 1);
+        shelter.toggleAutomatic();
         QVariantMap saved;
         GameState::serialize(saved);
         GameState::colonyPlan.clear();
         GameState::load(saved);
         ColonyShelter shelter2; ItemLimits limits2; ColonyWorkOrders orders2;
         shelter2.restore(); limits2.restore(); orders2.restore();
-        require(shelter2.gates == shelter.gates && limits2.minimums == limits.minimums && limits2.minimums.value("Plank") == 30 &&
+        require(shelter2.gates == shelter.gates && shelter2.automatic && limits2.minimums == limits.minimums && limits2.minimums.value("Plank") == 30 &&
                 orders2.enabled && orders2.needs.foodSetting == orders.needs.foodSetting &&
                 orders2.needs.drinkSetting == ColonyNeeds::Automatic, "Plans were not restored");
         require(!GameState::alarm, "Loaded into an alarm that nothing can end");
         saved.remove("colonyPlan");
         GameState::load(saved);
         shelter2.restore(); limits2.restore(); orders2.restore();
-        require(shelter2.gates.isEmpty() && limits2.minimums.isEmpty() && !orders2.enabled, "Older save gained plans");
+        require(shelter2.gates.isEmpty() && !shelter2.automatic && limits2.minimums.isEmpty() && !orders2.enabled, "Older save gained plans");
         connector->onEndGame();
         GameState::alarm = 2;
         GameState::init();

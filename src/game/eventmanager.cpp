@@ -393,7 +393,9 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 	for ( int i = 0; i < amount; ++i )
 	{
 		const auto uid = g->m_creatureManager->addCreature( CreatureType::MONSTER, type, location, Gender::MALE, true, false, 1 );
-		if ( uid ) Global::logger().log( LogType::RAID, type + " arrived at " + location.toString(), uid );
+		if ( !uid ) continue;
+		if ( auto* raider = g->m_creatureManager->monster( uid ) ) raider->setRaider();
+		Global::logger().log( LogType::RAID, type + " arrived at " + location.toString(), uid );
 	}
 }
 
@@ -640,6 +642,16 @@ void EventManager::addTraderEvent( NeighborKingdom kingdom )
 	e.data = data;
 
 	m_eventList.append( e );
+}
+
+quint64 EventManager::nextRaid() const
+{
+	quint64 next = 0;
+	for ( const auto& event : m_eventList )
+	{
+		if ( event.type == EventType::INVASION && ( !next || event.tick < next ) ) next = event.tick;
+	}
+	return next;
 }
 
 /** @brief Schedules a raid/invasion event from a neighbor kingdom. Skipped if peaceful mode.

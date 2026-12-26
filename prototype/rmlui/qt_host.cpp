@@ -247,9 +247,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 67> WorldButtonIds{
+constexpr std::array<const char*, 68> WorldButtonIds{
     "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -352,6 +352,8 @@ public:
         orders_ = {};
         limits_ = {};
         shelter_ = {};
+        if (document_)
+            if (auto* alert = document_->GetElementById("raid_alert")) alert->SetProperty("display", "none");
         work_ = {};
         planGame_ = nullptr;
         CloseJobs();
@@ -620,6 +622,7 @@ public:
         if (action == "auto_orders") orders_.toggle();
         if (action == "shelter_gate") shelter_.toggleGate(game, selectedFarmTile_ ? Position(selectedFarmTile_) : Position());
         if (action == "shelter_toggle") shelter_.toggle(game);
+        if (action == "shelter_auto") shelter_.toggleAutomatic();
         if (action == "work_open") OpenJobs();
         if (action.rfind("need_",0) == 0)
             orders_.adjust(game,action.rfind("need_food",0) == 0,
@@ -670,6 +673,10 @@ public:
         if (jobsOpen_) RefreshJobs();
         label("shelter_status",EscapeRmlText(shelter_.status));
         label("shelter_toggle",shelter_.active() ? "Open gates" : "Call home and close gates");
+        label("shelter_auto",shelter_.automatic ? "Close for raids ON" : "Close for raids OFF");
+        label("raid_alert",EscapeRmlText(shelter_.warning));
+        if (auto* alert = document_->GetElementById("raid_alert"))
+            alert->SetProperty("display", shelter_.warning.isEmpty() ? "none" : "block");
         label("history_colony", historyMode_ == 1 ? "Close history" : "History");
         label("history_battle", historyMode_ == 2 ? "Close battles" : "Battles");
         if (auto* panel = document_->GetElementById("history_panel"))
@@ -695,6 +702,7 @@ public:
             RestorePlans(game);
             orders_.update(game);
             limits_.update(game);
+            shelter_.watch(game);
             // The shelter borrows the selection tool. Wait while the player is using it.
             if (Global::sel && Global::sel->action().isEmpty()) shelter_.update(game);
         }
@@ -3039,7 +3047,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",

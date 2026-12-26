@@ -126,6 +126,9 @@
     #footer { margin-top: 10px; color: #a7b8b6; font-size: 13px; }
     /* Only the opt-in world-renderer probe shows this transparent HUD.
        Ordinary menus keep their original opaque screen background. */
+    #raid_alert { display: none; position: absolute; top: 16px; left: 100vw; margin-left: -412px; width: 360px;
+                  padding: 10px 16px; background-color: #5b2620ee; border: 2px #e0936f;
+                  color: #ffe9d8; font-size: 18px; text-align: center; pointer-events: none; }
     #world_hud { display: none; position: absolute; top: 16px; left: 16px;
                  width: 410px; max-height: 90vh; overflow-y: auto; padding: 18px; border: 2px solid #bc9760;
                  background-color: #17262ce6; }
@@ -273,6 +276,7 @@
     <div id="status">Use mouse, keyboard or Xbox controller to navigate.</div>
     <p id="footer">Test shell — original game saves are never modified.</p>
   </div>
+  <div id="raid_alert"></div>
   <div id="world_hud">
     <p class="eyebrow">ORIGINAL WORLD RENDERER · TEST ONLY</p>
     <button id="exit_world_probe">Exit Test</button>
@@ -308,6 +312,7 @@
     <p class="need_label" id="shelter_status">Mark a gate in your wall to use the shelter.</p>
     <button id="shelter_gate">Mark gate at selected tile</button>
     <button id="shelter_toggle">Call home and close gates</button>
+    <button id="shelter_auto">Close for raids OFF</button>
     <p class="eyebrow">JOBS</p>
     <p class="need_label" id="work_status">Choose who does what, and what comes first.</p>
     <button id="work_open">Open jobs screen (J)</button>
