@@ -29,6 +29,8 @@
 #include "../game/gnomemanager.h"
 #include "../game/militarymanager.h"
 #include "../game/pasture.h"
+#include "../game/room.h"
+#include "../game/roommanager.h"
 #include "../game/world.h"
 
 namespace
@@ -85,6 +87,13 @@ QVariantMap CombatState::serialize() const
 		out.insert( "RegenUntil", regenUntil );
 		out.insert( "RegenNext", regenNext );
 	}
+	if ( stamina.lastTick )
+	{
+		out.insert( "Endurance", endurance );
+		out.insert( "RecoveryInterval", recoveryInterval );
+		out.insert( "Stamina", stamina.serialize() );
+		if ( fallBack != FallBack::NO ) out.insert( "FallBack", (int)fallBack );
+	}
 	if ( caster() )
 	{
 		out.insert( "Missile", missile );
@@ -92,11 +101,8 @@ QVariantMap CombatState::serialize() const
 		out.insert( "NextHealCheck", nextHealCheck );
 		out.insert( "Casting", casting );
 		out.insert( "ManaControl", manaControl );
-		out.insert( "Endurance", endurance );
-		out.insert( "RecoveryInterval", recoveryInterval );
 		out.insert( "NextCast", nextCast );
 		out.insert( "Mana", mana.serialize() );
-		out.insert( "Stamina", stamina.serialize() );
 	}
 	if ( squadID || beastXP )
 	{
@@ -123,6 +129,7 @@ void CombatState::load( const QVariantMap& in )
 	nextCast         = in.value( "NextCast" ).value<quint64>();
 	mana.load( in.value( "Mana" ).toMap() );
 	stamina.load( in.value( "Stamina" ).toMap() );
+	fallBack = (FallBack)qBound( 0, in.value( "FallBack" ).toInt(), 2 );
 	squadID       = in.value( "Squad" ).toUInt();
 	guardedID     = in.value( "Guards" ).toUInt();
 	formerPasture = in.value( "FormerPasture" ).toUInt();
@@ -195,13 +202,32 @@ AttackResult Combat::request( const AttackRequest& request )
 		if ( state->mana.value < MissileCost ) return reject( AttackStatus::NO_MANA );
 	}
 
+	if ( GameState::exhaustion )
+	{
+		if ( fainted( *attacker ) ) return reject( AttackStatus::EXHAUSTED );
+		if ( !state )
+		{
+			attacker->m_combat = std::make_unique<CombatState>();
+			state              = attacker->m_combat.get();
+		}
+		if ( !state->stamina.lastTick )
+		{
+			state->endurance        = qMax( 0, attacker->getSkillLevel( "Endurance" ) );
+			state->recoveryInterval = qMax( 1, request.interval );
+			state->stamina          = {};
+			state->stamina.lastTick = now;
+		}
+		state->stamina.settle( now, 3, state->recoveryInterval );
+		if ( state->stamina.value < staminaCost( *state, request ) ) return reject( AttackStatus::EXHAUSTED );
+	}
+
 	// Committed. From here on everything is spent exactly once, hit or miss.
 	++stats.status[(int)AttackStatus::COMMITTED];
 	result.status = AttackStatus::COMMITTED;
 	int skill     = request.skill;
-	if ( state && state->caster() )
+	if ( state && ( GameState::exhaustion || state->caster() ) )
 	{
-		spendStamina( *attacker, ( spell ? 8 : 6 ) - state->endurance / 5, request.interval, skill );
+		spendStamina( *attacker, staminaCost( *state, request ), request.interval, skill );
 	}
 	if ( spell )
 	{
@@ -248,7 +274,118 @@ void Combat::spendMana( Creature& caster, int cost, int interval )
 	state.nextCast          = qMax( GameState::tick + interval, state.mana.readyFor( MissileCost, state.manaPerInterval(), CombatState::ManaInterval ) );
 }
 
-/** @brief Pays for one swing or cast. A tired unit is slightly less accurate but can always act. */
+int Combat::staminaCost( const CombatState& state, const AttackRequest& request )
+{
+	return qMax( 3, ( request.slot == AttackSlot::SPELL ? 8 : 6 ) - state.endurance / 5 );
+}
+
+int Combat::stamina( const Creature& creature )
+{
+	const CombatState* state = creature.m_combat.get();
+	if ( !state || !state->stamina.lastTick ) return 100;
+	auto pool = state->stamina;
+	pool.settle( GameState::tick, 3, state->recoveryInterval );
+	return pool.value;
+}
+
+bool Combat::fainted( const Creature& creature )
+{
+	return GameState::exhaustion && creature.m_anatomy.status() & AS_UNCONSCIOUS;
+}
+
+int Combat::dodge( const Creature& creature )
+{
+	return fainted( creature ) ? 0 : creature.getSkillLevel( "Dodge" );
+}
+
+bool Combat::fallenBack( const Creature& creature )
+{
+	return GameState::exhaustion && creature.m_combat && creature.m_combat->fallBack != CombatState::FallBack::NO;
+}
+
+/** @brief True unless an enemy would be left without anyone else to fight. Turning away alone only costs blows in the back. */
+bool Combat::canFallBack( const Gnome& gnome ) const
+{
+	const auto holds = [&]( const Creature* ally, const Position& enemy ) {
+		return ally && ally->id() != gnome.id() && ally->isAlive() && !ally->isDead() && !fallenBack( *ally ) && !fainted( *ally ) &&
+			   adjacent( ally->getPos(), enemy );
+	};
+	for ( const auto* enemy : g->cm()->monsters() )
+	{
+		if ( enemy->isDead() || fainted( *enemy ) || !adjacent( gnome.getPos(), enemy->getPos() ) ) continue;
+		bool held = false;
+		for ( const auto* ally : g->gm()->gnomes() ) held = held || holds( ally, enemy->getPos() );
+		if ( !held && GameState::battleBeasts )
+			for ( const auto* animal : g->cm()->animals() ) held = held || ( animal->isBattleBeast() && holds( animal, enemy->getPos() ) );
+		if ( !held ) return false;
+	}
+	return true;
+}
+
+void Combat::updateFallBack( Gnome& gnome )
+{
+	using FallBack    = CombatState::FallBack;
+	CombatState* state = gnome.m_combat.get();
+	if ( !state || !state->stamina.lastTick ) return;
+	const int left    = stamina( gnome );
+	const float sleep = gnome.need( "Sleep" );
+	if ( state->fallBack == FallBack::NO )
+	{
+		if ( !gnome.m_currentAttackTarget && gnome.m_aggroList.isEmpty() ) return;
+		const bool sleepy = sleep < SleepBelow;
+		if ( ( left >= TiredAt && !sleepy ) || !canFallBack( gnome ) ) return;
+		state->fallBack             = sleepy ? FallBack::SLEEP : FallBack::BREATHE;
+		gnome.m_currentAttackTarget = 0;
+		gnome.m_currentPath.clear();
+		gnome.setCurrentTarget( Position() );
+		++stats.fallBacks;
+		Global::logger().log( LogType::COMBAT, gnome.name() + ( sleepy ? " leaves the fight to sleep." : " falls back to catch breath." ), gnome.id() );
+		return;
+	}
+	const bool rested = state->fallBack == FallBack::SLEEP ? sleep >= SleptEnough : left >= RecoveredAt;
+	if ( rested || !canFallBack( gnome ) )
+	{
+		state->fallBack = FallBack::NO;
+		gnome.m_currentPath.clear();
+		if ( rested ) Global::logger().log( LogType::COMBAT, gnome.name() + " is ready to fight again.", gnome.id() );
+	}
+}
+
+Position Combat::refuge( const Gnome& gnome )
+{
+	const auto at = gnome.getPos();
+	const Creature* nearest = nullptr;
+	for ( const auto* enemy : g->cm()->monsters() )
+		if ( !enemy->isDead() && ( !nearest || at.distSquare( enemy->getPos() ) < at.distSquare( nearest->getPos() ) ) ) nearest = enemy;
+	const auto reachable = [&]( const Position& to ) {
+		return g->w()->isWalkableGnome( to ) && g->w()->regionMap().checkConnectedRegions( at, to );
+	};
+	const auto distance = [&]( const Position& to ) { return nearest ? (int)to.distSquare( nearest->getPos() ) : 1000; };
+	Position best;
+	int farthest = distance( at );
+	if ( farthest >= 64 ) return at; // nobody is close, rest here
+	for ( const auto id : g->rm()->getDorms() )
+	{
+		Room* dorm    = g->rm()->getRoom( id );
+		const auto to = dorm ? dorm->randomTilePos() : Position();
+		if ( !to.isZero() && distance( to ) >= 64 && reachable( to ) ) return to;
+	}
+	for ( int y = -8; y <= 8; y += 4 )
+	{
+		for ( int x = -8; x <= 8; x += 4 )
+		{
+			const Position to( at.x + x, at.y + y, at.z );
+			if ( to.valid() && distance( to ) > farthest && reachable( to ) )
+			{
+				farthest = distance( to );
+				best     = to;
+			}
+		}
+	}
+	return best;
+}
+
+/** @brief Pays for one swing or cast. A tired unit is slightly less accurate. */
 void Combat::spendStamina( Creature& creature, int cost, int interval, int& skill )
 {
 	auto& state = *creature.m_combat;
@@ -297,8 +434,12 @@ CombatState* Combat::prepareCaster( Creature* creature, int manaControl )
 		state.manaControl   = qBound( 0, manaControl, 100 );
 		state.endurance     = qMax( 0, creature->getSkillLevel( "Endurance" ) );
 		state.mana          = {};
-		state.stamina       = {};
-		state.mana.lastTick = state.stamina.lastTick = GameState::tick;
+		state.mana.lastTick = GameState::tick;
+		if ( !state.stamina.lastTick )
+		{
+			state.stamina          = {};
+			state.stamina.lastTick = GameState::tick;
+		}
 		state.nextCast = state.nextHealCheck = GameState::tick;
 	}
 	return &state;

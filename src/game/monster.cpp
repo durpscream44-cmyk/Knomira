@@ -278,6 +278,12 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		Global::logger().log( LogType::RAID, m_name + " gave up the siege.", m_id );
 	}
 
+	if ( Combat::fainted( *this ) )
+	{
+		m_lastOnTick = tickNumber;
+		return CreatureTickResult::OK;
+	}
+
 	if ( m_leavingSince )
 	{
 		if ( leaveMap() )
@@ -561,7 +567,7 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 	}
 	// attacker skill vs our dodge or block chance
 
-	int dodge = getSkillLevel( "Dodge" );
+	int dodge = Combat::dodge( *this );
 	if ( ds & AS_BACK )
 	{
 		skill *= 1.5;

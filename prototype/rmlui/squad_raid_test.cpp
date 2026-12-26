@@ -642,9 +642,13 @@ static void gearAndControls(GameManager& manager, EventConnector* connector) {
             "Switched off features kept running");
 }
 
-static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed) {
+struct Outcome { double settlers = 0, wins = 0, ticks = 0, fallBacks = 0; };
+static Outcome lastOutcome;
+
+static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed, int raiders = 5, bool exhaustion = false) {
     auto* game = fresh(manager, connector, seed);
-    const auto battle = setup(game, features, 5);
+    const auto battle = setup(game, features, raiders);
+    GameState::exhaustion = exhaustion;
     const quint64 start = GameState::tick;
     const auto items = game->inv()->numItems();
     quint64 lastHit = GameState::tick, cursor = 0, fingerprint = 0;
@@ -664,10 +668,12 @@ static QString encounter(GameManager& manager, EventConnector* connector, bool f
     }
     advance(manager, 5);
     const auto& s = game->combat()->stats;
-    if (!features) require(!s.casts && !s.heals && !s.intercepts && !game->cm()->animal(battle.yak)->combatState(), "A switched off feature took part");
-    std::printf("Raid seed %d %s: %d settlers left, goblins %d, yak %s, %llu ticks, attacks %llu, casts %llu, heals %llu, guarded %llu, searches %llu\n",
-                seed, features ? "on " : "off", int(game->gm()->gnomes().size()), game->cm()->count("Goblin"),
-                game->cm()->animal(battle.yak) ? "alive" : "dead", quint64(GameState::tick - start), s.status[0], s.casts, s.heals, s.intercepts, s.targetSearches);
+    lastOutcome = {double(game->gm()->gnomes().size()), double(!game->cm()->count("Goblin")), double(GameState::tick - start), double(s.fallBacks)};
+    if (!exhaustion) require(!s.fallBacks, "Settlers fell back while exhaustion was off");
+    if (!features && !exhaustion) require(!s.casts && !s.heals && !s.intercepts && !game->cm()->animal(battle.yak)->combatState(), "A switched off feature took part");
+    std::printf("Raid seed %d %s%s: %d settlers left, goblins %d, yak %s, %llu ticks, attacks %llu, casts %llu, heals %llu, guarded %llu, searches %llu, fell back %llu\n",
+                seed, features ? "on " : "off", exhaustion ? " tiring" : "", int(game->gm()->gnomes().size()), game->cm()->count("Goblin"),
+                game->cm()->animal(battle.yak) ? "alive" : "dead", quint64(GameState::tick - start), s.status[0], s.casts, s.heals, s.intercepts, s.targetSearches, s.fallBacks);
     (void)items;
     return QString("%1 %2 %3 %4").arg(game->gm()->gnomes().size()).arg(GameState::tick - start).arg(s.status[0]).arg(fingerprint);
 }
@@ -719,6 +725,23 @@ int main(int argc, char** argv) {
         settings->setRivers(0);
         std::srand(120531);
 
+
+        // Balance: many paired raids, KNOMIRA_COMBAT_SWEEP of each kind.
+        if (const int sweep = qEnvironmentVariableIntValue("KNOMIRA_COMBAT_SWEEP")) {
+            QStringList table;
+            for (int raiders : {3, 5, 7}) for (bool features : {false, true}) for (bool tiring : {false, true}) {
+                Outcome sum;
+                for (int seed = 100; seed < 100 + sweep; ++seed) {
+                    encounter(manager, connector, features, seed, raiders, tiring);
+                    sum.settlers += lastOutcome.settlers; sum.wins += lastOutcome.wins; sum.ticks += lastOutcome.ticks; sum.fallBacks += lastOutcome.fallBacks;
+                }
+                table << QString("Sweep raiders %1 features %2 tiring %3: settlers %4 won %5 ticks %6 fell back %7").arg(raiders).arg(features).arg(tiring)
+                    .arg(sum.settlers / sweep, 0, 'f', 2).arg(sum.wins / sweep, 0, 'f', 2).arg(sum.ticks / sweep, 0, 'f', 0).arg(sum.fallBacks / sweep, 0, 'f', 2);
+            }
+            std::puts(qPrintable(table.join('\n')));
+            std::fflush(stdout);
+            std::_Exit(0);
+        }
 
         rules(manager, connector);
         healing(manager, connector);

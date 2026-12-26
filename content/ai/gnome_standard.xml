@@ -39,6 +39,14 @@
         </SequenceStar>
     </BehaviorTree>
     <!--  ===================================  -->
+    <BehaviorTree ID="FallBack">
+        <SequenceStar>
+            <Condition ID="IsFallingBack"/>
+            <Action ID="AbortJob"/>
+            <Action ID="FallBack"/>
+        </SequenceStar>
+    </BehaviorTree>
+    <!--  ===================================  -->
     <BehaviorTree ID="GetUniform">
         <SequenceStar name="GetUniform">
             <Action ID="CheckUniform"/>
@@ -319,6 +327,7 @@
         <Fallback>
             <SubTree ID="AlarmTree"/>
             <SubTree ID="Combat"/>
+            <SubTree ID="FallBack"/>
             <SubTree ID="Mission"/>
             <SubTree ID="CriticalNeeds"/>
             <FallbackStar name="GnomeStandard">

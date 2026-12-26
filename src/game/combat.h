@@ -26,6 +26,7 @@
 class Animal;
 class Creature;
 class Game;
+class Gnome;
 struct CombatState;
 
 /** @brief Which cooldown an attack uses and how it reaches its target. */
@@ -47,6 +48,7 @@ enum class AttackStatus : unsigned char
 	NO_SIGHT,
 	NOT_READY,
 	NO_MANA,
+	EXHAUSTED,
 	DISABLED,
 	COUNT
 };
@@ -90,6 +92,7 @@ struct CombatStats
 	quint64 intercepts     = 0;
 	quint64 casts          = 0;
 	quint64 heals          = 0;
+	quint64 fallBacks      = 0;
 	quint64 status[(int)AttackStatus::COUNT] = {};
 };
 
@@ -111,6 +114,22 @@ public:
 	static int hitChance( int skill, int dodge ) { return qBound( 5, 75 + 5 * ( skill - dodge ), 100 ); }
 
 	static bool adjacent( const Position& a, const Position& b );
+
+	// Exhaustion: 100 stamina, a swing costs 6 and a cast 8, less with Endurance, and 3 return per swing interval.
+	static constexpr int TiredAt      = 25; // falls back if a comrade can hold the line
+	static constexpr int RecoveredAt  = 60; // and returns
+	static constexpr int SleepBelow   = 5;  // too sleepy to go on
+	static constexpr int SleptEnough  = 50;
+	/** @brief Stamina right now. Units that never fought are fresh. */
+	static int stamina( const Creature& creature );
+	/** @brief Out cold from blood loss. Never true while the rule is off. */
+	static bool fainted( const Creature& creature );
+	static int dodge( const Creature& creature );
+	/** @brief Decides whether a tired settler falls back, stays out or returns. */
+	void updateFallBack( Gnome& gnome );
+	static bool fallenBack( const Creature& creature );
+	/** @brief Somewhere to catch breath: the dorm, or ground away from the enemy. Zero if there is nowhere. */
+	Position refuge( const Gnome& gnome );
 
 	// Magic Missile
 	static constexpr int MissileCost        = 5;
@@ -167,4 +186,6 @@ private:
 	CombatState* prepareCaster( Creature* creature, int manaControl );
 	void spendMana( Creature& caster, int cost, int interval );
 	void spendStamina( Creature& creature, int cost, int interval, int& skill );
+	static int staminaCost( const CombatState& state, const AttackRequest& request );
+	bool canFallBack( const Gnome& gnome ) const;
 };

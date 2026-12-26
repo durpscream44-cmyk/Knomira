@@ -359,8 +359,24 @@ BT_RESULT Gnome::conditionIsCivilian( bool halt )
 ///        currently has an attack target the gnome can path to.
 /// @param halt Unused halt signal.
 /// @return BT_RESULT::SUCCESS if a valid hunt/attack target exists, BT_RESULT::FAILURE otherwise.
+BT_RESULT Gnome::conditionIsInCombat( bool halt )
+{
+	return Combat::fallenBack( *this ) ? BT_RESULT::FAILURE : Creature::conditionIsInCombat( halt );
+}
+
+/// @brief Returns SUCCESS while the gnome rests away from the fight. One that needs sleep goes to bed instead.
+BT_RESULT Gnome::conditionIsFallingBack( bool halt )
+{
+	Q_UNUSED( halt );
+	return Combat::fallenBack( *this ) && m_combat->fallBack == CombatState::FallBack::BREATHE ? BT_RESULT::SUCCESS : BT_RESULT::FAILURE;
+}
+
 BT_RESULT Gnome::conditionHasHuntTarget( bool halt )
 {
+	if ( Combat::fallenBack( *this ) )
+	{
+		return BT_RESULT::FAILURE;
+	}
 	auto squad = g->mil()->getSquadForGnome( m_id );
 	if( squad )
 	{
