@@ -544,15 +544,17 @@ static void wounds(GameManager& manager, EventConnector* connector) {
     Anatomy body;
     body.init("Humanoid", false);
     body.damage(&bare, DT_BLUNT, AH_HIGH, AS_FRONT, 20);
-    for (int i = 0; i < 390; ++i) body.heal();
+    // 30 of 50 HP left. An eight hour night gives a quarter of the full HP, 12 of 50.
+    for (int i = 0; i < 4700; ++i) body.heal();
     Anatomy loaded;
     loaded.deserialize(body.serialize());
-    for (int i = 0; i < 20; ++i) loaded.heal();
-    require(std::abs(loaded.worstPart() - 0.8f) < 0.001f, "Sleep does not heal 10 HP in 400 ticks, or a save lost part of it");
-    for (int i = 0; i < 500; ++i) loaded.heal();
+    for (int i = 0; i < 100; ++i) loaded.heal();
+    std::printf("Worst part after one night: %.2f of full HP, from 0.60\n", loaded.worstPart());
+    require(loaded.worstPart() > 0.83f && loaded.worstPart() < 0.86f, "A night does not heal a quarter, or a save lost part of it");
+    for (int i = 0; i < 4800; ++i) loaded.heal();
     require(loaded.worstPart() == 1 && !(loaded.status() & AS_WOUNDED), "Healed wounds are still counted");
 
-    // In the colony: a wounded settler recovers overnight and a wounded yak within two days.
+    // In the colony: a wounded settler takes several nights and a wounded yak about two days.
     auto* gnome = game->gm()->gnomes()[0];
     auto* yak = game->cm()->animal(game->cm()->addCreature(CreatureType::ANIMAL, "Yak", at, Gender::MALE, true, true, 1));
     game->cm()->removeCreature(goblin->id());
@@ -565,7 +567,7 @@ static void wounds(GameManager& manager, EventConnector* connector) {
     // Even an order to hunt yaks must not reach the colony's own.
     for (const auto& type : game->cm()->types()) game->mil()->onSetAttitude(squad, type, type == "Yak" ? MilAttitude::HUNT : MilAttitude::FLEE);
     int settlerDone = 0, yakDone = 0;
-    for (int t = 0; t < 2 * 14400 && !(settlerDone && yakDone); t += 100) {
+    for (int t = 0; t < 14 * 14400 && !(settlerDone && yakDone); t += 100) {
         for (auto* g : game->gm()->gnomes()) { g->addNeed("Thirst", 60); g->addNeed("Hunger", 60); }
         advance(manager, 100);
         if (!settlerDone && health(gnome) == whole) settlerDone = t + 100;
@@ -573,6 +575,7 @@ static void wounds(GameManager& manager, EventConnector* connector) {
         require(!gnome->attackTarget(), "The squad hunts livestock");
     }
     std::printf("Recovered: settler after %d ticks, yak after %d\n", settlerDone, yakDone);
+    require(settlerDone > 2 * 14400 && yakDone > 14400, "Wounds healed in no time");
     require(settlerDone && yakDone, "Wounds did not heal in the colony");
 }
 

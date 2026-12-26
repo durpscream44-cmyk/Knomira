@@ -164,7 +164,7 @@ Savings: no body sprite for monsters and animals that are removed at once, faste
 
 These rules apply to every fight. They are not behind a switch.
 
-- **Healing:** sleep heals 0.025 HP per tick on every wounded part. `Anatomy` collects fractions in `m_healing` (optional save key `Healing`). Animals recover at 0.005 HP per tick while they have no attack target. Destroyed parts stay destroyed.
+- **Healing (set by the user):** eight hours of sleep, 4,800 ticks, heal a quarter of each wounded part's full HP. A settler without a sleep schedule sleeps about 3 hours 20 at a time, so a nap gives about 10 %. `Anatomy` collects the share in `m_healing` (optional save key `Healing`). Animals never lie down, so they get a quarter a day while they have no attack target. Destroyed parts stay destroyed.
 - **Bleeding:** only a wound worth more than a tenth of the part bleeds. Bleeding clots. Measured without help: one cut closes after 2,000 ticks, two after 4,000 with a faint, three kill after 4,000.
 - **Hit chance:** `Combat::hitChance` is 75 % at equal skill, 5 points per level, between 5 % and 100 %. Settlers, monsters and animals share it.
 - **Livestock:** squad attitudes skip tame animals.

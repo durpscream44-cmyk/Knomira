@@ -92,8 +92,9 @@ public:
 	/** @brief True if the body has this part and it still works. */
 	bool usable( CreaturePart part ) const { return m_parts.contains( part ) && m_parts.value( part ).hp > 0; }
 
-	static constexpr float SleepHealing = 0.025f; // HP per tick for every wounded part
-	static constexpr float RestHealing  = 0.005f; // animals, which never lie down to sleep
+	// Share of a part's full HP healed per tick. 4800 ticks are eight hours, 14400 a day.
+	static constexpr float SleepHealing = 0.25f / 4800; // a quarter in a full night of eight hours
+	static constexpr float RestHealing  = 0.25f / 14400; // a quarter a day for animals, which never lie down to sleep
 	static constexpr float Clotting     = 0.00025f;
 	/** @brief Heals every wounded part that still works. Small amounts add up between calls. */
 	void heal( float amount = SleepHealing );
@@ -112,7 +113,7 @@ private:
 
 	float m_blood    = 5000;
 	float m_bleeding = 0.0;
-	float m_healing  = 0.0; // healing that has not reached a whole HP yet
+	float m_healing  = 0.0; // share healed since the last full round, so small parts gain whole HP in step
 
 	bool m_statusChanged   = false;
 	AnatomyStatus m_status = AS_HEALTHY;

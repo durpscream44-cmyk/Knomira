@@ -446,11 +446,12 @@ AnatomyHeight Anatomy::randomAttackHeight() const
 /**
  * @brief Slowly heals all wounded body parts that still have positive HP.
  *
- * Parts have whole HP, so the amount is collected until it reaches one. Once all
+ * Parts have whole HP, so the share is collected and each part gains a point when it
+ * is due: a part with 50 HP sooner than one with 10. Once all
  * parts are fully healed, clears the AS_WOUNDED status flag. Destroyed parts stay
  * destroyed and do not count as wounds.
  *
- * @param amount HP per call for each wounded part.
+ * @param amount Share of a part's full HP per call.
  */
 void Anatomy::heal( float amount )
 {
@@ -458,23 +459,18 @@ void Anatomy::heal( float amount )
 	{
 		return;
 	}
+	const float before = m_healing;
 	m_healing += amount;
-	const int points = int( m_healing );
-	if ( points < 1 )
-	{
-		return;
-	}
-	m_healing -= points;
-
 	bool stillWounded = false;
 	for ( auto& part : m_parts )
 	{
 		if ( part.hp > 0 && part.hp < part.maxHP )
 		{
-			part.hp = qMin( part.maxHP, part.hp + points );
+			part.hp = qMin( part.maxHP, part.hp + int( part.maxHP * m_healing ) - int( part.maxHP * before ) );
 			stillWounded |= part.hp < part.maxHP;
 		}
 	}
+	m_healing -= int( m_healing );
 	if ( !stillWounded )
 	{
 		unsigned char mask = 0xFF ^ AS_WOUNDED;
