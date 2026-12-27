@@ -23,6 +23,7 @@
 
 #include "../base/position.h"
 
+#include <QHash>
 #include <QMutex>
 #include <QQueue>
 #include <QSet>
@@ -78,6 +79,14 @@ private:
 	};
 
 	QMap<unsigned int, PathFinderJob> m_jobs;
+
+	// Requests being searched right now, by their two ends in no particular order.
+	QMultiHash<quint64, unsigned int> m_waiting;
+	static quint64 waitingKey( const Position& a, const Position& b )
+	{
+		const quint64 x = a.toInt(), y = b.toInt();
+		return x < y ? x << 32 | y : y << 32 | x;
+	}
 
 	QMutex m_mutex;
 

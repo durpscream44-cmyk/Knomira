@@ -24,6 +24,9 @@
 #include "../base/position.h"
 #include "../base/priorityqueue.h"
 
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <functional>
 #include <vector>
 #include <unordered_set>
@@ -58,10 +61,12 @@ private:
 
 	static inline double heuristic( const Position& a, const Position& b )
 	{
-		// Heuristic needs to represent the lowest, possible cost from a to b
-		// Going even lower increases the search space, but still yields correct path
-		// Going too high will result in fiding sub-optimal paths as the search space is reduced too much
-		return cost(a, b);
+		// Must never be higher than the real cost, or paths get longer. A flat step costs 1, or sqrt 2 diagonally.
+		// A ramp costs sqrt 3 and covers one flat step, so every level adds at least the difference. Stairs cost more.
+		const int dx = abs( a.x - b.x ), dy = abs( a.y - b.y );
+		const double flat = std::max( dx, dy ) + 0.41421356 * std::min( dx, dy );
+		// The last factor only breaks ties in favour of tiles closer to the goal.
+		return ( flat + 0.73205080 * abs( a.z - b.z ) ) * 1.000001;
 	}
 
 	static inline double cost( const Position& lhs, const Position& rhs )
@@ -73,8 +78,15 @@ private:
 	{
 		double cost;
 		Position previous;
+		bool done = false; ///< Expanded. Its cost is final.
 	};
+	using PathField = std::unordered_map<Position, PathElement>;
+	using Frontier  = PriorityQueue<Position, double>;
 
-	bool evalPos( const Position& current, const Position& next, std::unordered_map<Position, PathElement>& path, PriorityQueue<Position, double>& frontier, const Position& goal ) const;
-	bool evalRampPos( const Position& current, const Position& next, std::unordered_map<Position, PathElement>& path, PriorityQueue<Position, double>& frontier, const Position& goal ) const;
+	bool passable( const Position& pos ) const;
+	/** @brief Reaches next from current if that is possible and cheaper than before. */
+	bool relax( const Position& current, double currentCost, const Position& next, PathField& path, Frontier& frontier, const Position& goal ) const;
+
+public:
+	static inline std::atomic<quint64> expanded { 0 }; ///< Tiles looked at by all searches, for benchmarks.
 };
