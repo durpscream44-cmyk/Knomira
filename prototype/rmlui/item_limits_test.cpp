@@ -160,10 +160,11 @@ std::fflush(stdout); }
         };
         const auto count = [&](const char* item) { return int(inv->itemCount(item, "any")); };
 
+        // Keep a small heap, so that the pile built below has room for the output.
+        for (auto& item : inv->allItems()) if (item.itemSID() == "Plank" && count("Plank") > 8) inv->destroyObject(item.id());
         const int planks = count("Plank");
-        while (limits.minimums.value("Plank") <= planks) limits.adjust(1);
+        while (limits.minimums.value("Plank") <= planks + 24) limits.adjust(1);
         const int wanted = limits.minimums.value("Plank");
-        until([&] { return count("Plank") >= wanted; }, "Planks never reached the limit");
         const int stop = limits.stopLevel("Plank");
         require(stop > wanted, "Bulk goods need a stop level above the limit");
         // Without a stockpile the output tile fills up. The player must be told why nothing happens.
@@ -175,7 +176,7 @@ std::fflush(stdout); }
             for (int y = 4; y < 58; ++y) for (int x = 4; x < 58; ++x) {
                 if (!corner.isZero() && corner.distSquare(near) <= Position(x, y, near.z).distSquare(near)) continue;
                 bool ok = true;
-                for (int dy = 0; dy < 4 && ok; ++dy) for (int dx = 0; dx < 4 && ok; ++dx) {
+                for (int dy = 0; dy < 6 && ok; ++dy) for (int dx = 0; dx < 6 && ok; ++dx) {
                     const Position at(x + dx, y + dy, near.z);
                     ok = game->w()->isWalkableGnome(at) && !game->wsm()->workshopAt(at) && !game->w()->plants().contains(at.toInt()) && game->jm()->getJobAtPos(at).isNull();
                 }
@@ -184,7 +185,7 @@ std::fflush(stdout); }
             Global::sel->setAction("CreateStockpile");
             Global::sel->updateSelection(corner, false, false);
             Global::sel->leftClick(corner, false, false);
-            Position last(corner.x + 3, corner.y + 3, corner.z);
+            Position last(corner.x + 5, corner.y + 5, corner.z);
             Global::sel->updateSelection(last, false, false);
             require(Global::sel->leftClick(last, false, false), "Stockpile was not placed");
             Global::sel->clear();
@@ -192,6 +193,7 @@ std::fflush(stdout); }
             require(pile, "No stockpile");
             configureResourceStockpile(*pile, *inv, {"Planks", "Plank", "Pine"});  // logs would fill it first
         }
+        until([&] { return count("Plank") >= wanted; }, "Planks never reached the limit");
         until([&] { return count("Plank") >= stop; }, "Planks stopped before the stop level");
         std::printf("Planks %d -> %d for limit %d\n", planks, count("Plank"), wanted);
         advance(manager, 2000); // Let outstanding batches finish, then confirm it stops.

@@ -155,7 +155,7 @@ private:
             }
         if (busy) { detail = "Waiting for an idle workshop."; return Outcome::Working; }
         if (!full.isEmpty()) {
-            detail = "The output of " + full + " is full. Haul " + item + " to a stockpile.";
+            detail = "The output of " + full + " is full. " + item + " needs room in a stockpile.";
             return Outcome::Missing;
         }
         for (const auto& input : missing) {
