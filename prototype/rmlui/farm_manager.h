@@ -181,7 +181,7 @@ struct FarmManager {
     void addZone(const QList<Position>& tiles) {
         for (const auto& at : tiles) zone.insert(at.toInt());
         needsPlayer = false;
-        note(QString("Farm zone: %1 tiles.").arg(zone.size()));
+        note("Farm zone drawn.");
     }
 
     void clearZone() { zone.clear(); note("Farm zones removed. Existing fields stay."); }

@@ -1,0 +1,37 @@
+# Roadmap: colony manager, hauling and squads
+
+Taken from the owner's two design documents of 26 December 2026, "Knomira auto-manager design" and "Knomira squad manager design". This file records the decisions that code has to respect and what is done. The documents hold the reasoning.
+
+## Decisions
+
+- **Ladder:** orders first, then gathering, then new fields or workshops. Two levels per target (restart, stop) so orders do not flicker.
+- **Player first:** the manager tags its own orders and plots. It never edits, cancels or reorders the player's. It may reuse a player's farm only while that farm is idle or out of seeds, and never a locked one.
+- **Fields:** farm zones first. Home ground only when the player allows it. 4x4 blocks, 16 tiles a day at most, after 12 hours of shortage. Crops come from a chart built from the database and must ripen before winter.
+- **Stone and ore:** a Quarry workshop first, then mining reserves the player marks, and nowhere else.
+- **Workers:** 10 first, 1 last, 0 never. The manager warns about missing workers and does not rewrite anyone's numbers. Never let all settlers haul first: that caused a thirst death.
+- **Alerts:** raids, attacks, settlers near death and problems the manager cannot solve pause the game and show the place, unless switched off.
+- **Squads:** five positions, off by default, behind a "Squad rules" switch. No battle yak in a position.
+- **Hauling, stockpile dispatch and container batching** belong to Claude, no longer to Codex.
+- Every phase has its own branch and passes the ten-year managed runs on seeds 120531 and 120532 with ten gnomes, no added supplies and disposable saves only.
+
+## Status
+
+| Step | State |
+| --- | --- |
+| Food and drink minimums, item limits, orders with ingredients | done (T115 to T120) |
+| Path estimate and search count | done (T131) |
+| Harvest switching, idle farms, farm zones, crop chart, expansion | done (T132) |
+| Critical alerts with pause and Go to | done (T132) |
+| Treating wounds: Medic, Tending, bandages | next (T133) |
+| Restart and stop levels, reachable counting, one target list | open |
+| Tree felling and foraging for targets | open |
+| Shrinking fields after a long surplus | open |
+| Worker coverage warnings, urgency, emergency profile | open |
+| Hauling: nearest hauler, several items per trip, deliveries on the way | open |
+| Quarry, mining reserves, large workshops, resource screen, adviser | open |
+| Squad positions, shared target, back row, rules, assignments, screen | open |
+
+## Differences from the documents
+
+- "Stop the tick from waiting on searches" was left out on purpose. A search that runs into the next tick would read the world while it changes. The new estimate and the combined lookups already removed most of the wait.
+- Only the owner can answer the open question whether workshops should return 60 percent of their material.

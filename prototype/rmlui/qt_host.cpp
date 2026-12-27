@@ -644,7 +644,8 @@ public:
         }
         if (action == "history_newer") --historyPage_;
         if (action == "history_older") ++historyPage_;
-        if (action.empty() && GameState::tick < historyRefresh_) return;
+        // A loaded colony can be at an earlier tick than the last one shown.
+        if (action.empty() && GameState::tick < historyRefresh_ && historyRefresh_ <= GameState::tick + 60) return;
         historyRefresh_ = GameState::tick + 60;
         const auto label = [&](const char* id, const std::string& value) {
             if (auto* e = document_->GetElementById(id))
@@ -757,6 +758,7 @@ public:
             if (const auto alert = alerts_.update(game, fields_); alert && alerts_.pause) {
                 SetSimulationPaused(true);
                 GoTo(alert->at);
+                historyRefresh_ = 0;       // paused time does not refresh the panel
             }
             // The shelter borrows the selection tool. Wait while the player is using it.
             if (Global::sel && Global::sel->action().isEmpty()) shelter_.update(game);
@@ -2455,6 +2457,7 @@ protected:
                             designationActive_ = false;
                             RefreshDesignationMode();
                             if (status) status->SetInnerRML("Farm zone drawn. The colony plants it when food runs short.");
+                            historyRefresh_ = 0;
                             ColonyHistory();
                             return;
                         }
