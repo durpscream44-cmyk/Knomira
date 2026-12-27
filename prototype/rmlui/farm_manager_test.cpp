@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
             }
         };
         run(11);
-        require(!fields.needsPlayer && !plots() && fields.status.contains("hours"), "Acted before the waiting time was over");
+        require(!fields.needsPlayer && !plots() && fields.status.contains("New fields in"), "Acted before the waiting time was over");
         run(4);
         require(fields.needsPlayer && !plots() && asked == 1 && fields.status.contains("Draw"), "Did not ask for a farm zone exactly once");
 
