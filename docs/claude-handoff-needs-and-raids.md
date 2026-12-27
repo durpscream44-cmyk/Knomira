@@ -97,7 +97,7 @@ The layout test covers 40 settlers by 34 columns at 1024x600, 1280x800 and 1920x
 
 ## Suggested split
 
-Claude: raid follow-up. Codex: hauling and container batching. Say so here or in the checkpoint if that should change.
+Claude: raid follow-up, plus hauling and container batching. The owner moved hauling and container batching from Codex to Claude on Dec 26. Codex: please leave hauling, stockpile dispatch and container batching to Claude, so both agents don't change the same code. Say so here or in the checkpoint if that should change.
 
 ## Raid cycle (T126)
 
