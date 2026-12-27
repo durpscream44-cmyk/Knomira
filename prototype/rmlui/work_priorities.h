@@ -152,6 +152,33 @@ struct WorkPriorities {
         GameState::colonyPlan.insert("Work",QVariantMap{{"Settlers",people},{"Jobs",jobsOut}});
     }
 
+    // Everyone's numbers in one go, to try something else and come back.
+    static bool hasKept() { return !GameState::colonyPlan.value("WorkKept").toMap().isEmpty(); }
+
+    QString keepAll(Game* game) const {
+        QVariantMap people;
+        for (auto* gnome : game->gm()->gnomes()) {
+            const auto plan = planFor(gnome);
+            people.insert(QString::number(gnome->id()),QVariantMap{{"Job",plan.job},{"Levels",pack(plan.levels)}});
+        }
+        GameState::colonyPlan.insert("WorkKept",people);
+        return QString("Saved the numbers of %1 settlers.").arg(people.size());
+    }
+
+    // Settlers who came later keep what they have.
+    QString bringBack(Game* game) {
+        const auto people = GameState::colonyPlan.value("WorkKept").toMap();
+        int count = 0;
+        for (auto* gnome : game->gm()->gnomes()) {
+            const auto kept = people.value(QString::number(gnome->id())).toMap();
+            if (kept.isEmpty()) continue;
+            assign(gnome,{kept.value("Job").toString(),unpack(kept.value("Levels"))});
+            ++count;
+        }
+        save(game);
+        return count ? QString("Brought back the numbers of %1 settlers.").arg(count) : QString("Save everyone's numbers first.");
+    }
+
     // The engine saves each settler's order itself. This restores the numbers behind it.
     void restore() {
         *this = {};

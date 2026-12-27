@@ -2,6 +2,7 @@
 // colony cannot solve alone. The screen pauses and jumps to them unless the player switched that off.
 #pragma once
 #include "farm_manager.h"
+#include "worker_coverage.h"
 #include "../../src/game/anatomy.h"
 #include "../../src/game/combat.h"
 #include "../../src/game/monster.h"
@@ -20,7 +21,7 @@ struct ColonyAlerts {
     void togglePause() { pause = !pause; save(); }
 
     // The most urgent thing that is new since the last call.
-    std::optional<Alert> update(Game* game, const FarmManager& fields) {
+    std::optional<Alert> update(Game* game, const FarmManager& fields, const WorkerCoverage::Report& workers = {}) {
         if (!game || GameState::tick < nextCheck) return {};
         nextCheck = GameState::tick + 10;
         QList<Alert> fresh;
@@ -63,6 +64,10 @@ struct ColonyAlerts {
         }
         if (fields.needsPlayer && !asked) add(fields.status,ColonyShelter::homeTile(game));
         asked = fields.needsPlayer;
+        // Work nobody may do stops the colony sooner or later. Told once for each kind.
+        for (const auto& skill : workers.nobody)
+            if (!idle.contains(skill)) add("Nobody does " + skill + ", and work is waiting. See Jobs.",ColonyShelter::base(game));
+        idle = QSet<QString>(workers.nobody.begin(),workers.nobody.end());
         started = true;
 
         if (fresh.isEmpty()) return {};
@@ -79,4 +84,5 @@ private:
     bool raided = false, asked = false, started = false;
     QMap<unsigned int,QPair<QString,Position>> seen;
     QSet<unsigned int> fainted, starving, parched;
+    QSet<QString> idle;
 };

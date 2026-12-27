@@ -2,6 +2,7 @@
 #include <QPointer>
 #include "embark_world.h"
 #include "work_priorities.h"
+#include "worker_coverage.h"
 #include "../../src/base/config.h"
 #include "../../src/base/selection.h"
 #include "../../src/game/stockpilemanager.h"
@@ -192,6 +193,24 @@ int main(int argc, char** argv) {
 
         // Reload through a real save: the numbers and the engine order both return.
         work.save(game);
+        // Work that nobody may do is reported, and only while it is waiting.
+        {
+            const auto before = work;
+            work.keepAll(game);
+            for (auto* g : crew) only(g, {{"Farming", 5}});
+            offer("FellTree");
+            auto report = WorkerCoverage::check(game, work);
+            std::printf("Coverage: %s\n", qPrintable(report.text()));
+            require(report.nobody.contains("woodcutting") && !report.nobody.contains("farming") && !report.nobody.contains("brewing"), "Work without a worker was not reported");
+            only(crew[1], {{"Woodcutting", 3}});
+            report = WorkerCoverage::check(game, work);
+            require(!report.nobody.contains("woodcutting") && report.weak.contains("woodcutting"), "Work done only on the side was not reported");
+            for (auto* g : crew) only(g, {{"Hauling", 10}, {"Woodcutting", 5}});
+            report = WorkerCoverage::check(game, work);
+            require(report.haulersFirst == 5 && report.text().contains("hauling first") && report.weak.isEmpty(), "Too many haulers were not reported");
+            work.bringBack(game);
+            for (auto* g : crew) require(work.planFor(g).levels == before.planFor(g).levels, "The saved numbers did not come back");
+        }
         const auto plan = work.planFor(worker).levels;
         const auto order = worker->skillPrios();
         const auto id = worker->id();

@@ -316,3 +316,7 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 ### The jumping paths, solved
 
 `PathFinder::getPath` kept one request per creature and handed the result out by id alone. A settler who changed his mind while a path was being searched got the old one: wrong start, wrong goal. His first step jumped to the old start, through walls if need be. This comes from the original engine and affected raiders and animals too. A result is now only given out for the same start and goal. The guard in `moveOnPath` stays as a second line. `path_test` covers it.
+
+## T139: Who does the work
+
+`prototype/rmlui/worker_coverage.h`, checked once an hour. If work is waiting that nobody may do, the JOBS section says so and an alert is raised once per skill. It also names skills nobody has at 5 or higher, and warns when more than 4 in 10 put hauling first. Squads on duty do not count as workers. Nobody's numbers are changed. "Save all jobs" and "Bring back jobs" keep one set of everyone's numbers, saved as `WorkKept`.

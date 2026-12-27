@@ -334,6 +334,10 @@
     <p class="eyebrow">JOBS</p>
     <p class="need_label" id="work_status">Choose who does what, and what comes first.</p>
     <button id="work_open">Open jobs screen (J)</button>
+    <div>
+      <button class="sim_control" id="work_keep">Save all jobs</button>
+      <button class="sim_control" id="work_back">Bring back jobs</button>
+    </div>
     <p class="eyebrow">ITEM LIMITS</p>
     <p class="need_label" id="need_limit_label">Build a workshop to set item limits.</p>
     <div class="need_track"><div class="need_fill" id="need_limit_fill"></div></div>

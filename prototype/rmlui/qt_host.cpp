@@ -253,9 +253,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 111> WorldButtonIds{
+constexpr std::array<const char*, 113> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -358,6 +358,8 @@ public:
         orders_ = {};
         limits_ = {};
         gather_ = {};
+        coverage_ = {};
+        coverageCheck_ = 0;
         shelter_ = {};
         if (document_)
             if (auto* alert = document_->GetElementById("raid_alert")) alert->SetProperty("display", "none");
@@ -634,6 +636,8 @@ public:
         if (action == "shelter_toggle") shelter_.toggle(game);
         if (action == "shelter_auto") shelter_.toggleAutomatic();
         if (action == "work_open") OpenJobs();
+        if (game && action == "work_keep") workNote_ = work_.keepAll(game);
+        if (game && action == "work_back") workNote_ = work_.bringBack(game);
         if (action.rfind("need_",0) == 0)
             orders_.adjust(game,action.rfind("need_food",0) == 0,
                            action.find("_more") != std::string::npos ? 1 : -1);
@@ -683,6 +687,11 @@ public:
                 label("limit_status",EscapeRmlText(QString("%1%2 limits set. %3")
                     .arg(minimum ? QString("Stops at %1. ").arg(limits_.stopLevel(limits_.selected)) : QString()).arg(limits_.minimums.size()).arg(note)));
             }
+        }
+        if (game) {
+            const auto coverage = coverage_.text();
+            label("work_status",EscapeRmlText(!workNote_.isEmpty() ? workNote_ : !coverage.isEmpty() ? coverage : QString("Choose who does what, and what comes first.")));
+            if (action.empty()) workNote_.clear();   // shown until the next refresh
         }
         label("limit_gather",gather_.enabled ? "Gather near home ON" : "Gather near home OFF");
         if (jobsOpen_) RefreshJobs();
@@ -775,7 +784,11 @@ public:
             gather_.feed(game,orders_);
             shelter_.watch(game);
             fields_.update(game, orders_.enabled, orders_.needs, shelter_);
-            if (const auto alert = alerts_.update(game, fields_); alert && alerts_.pause) {
+            if (GameState::tick >= coverageCheck_ || GameState::tick + 1200 < coverageCheck_) {
+                coverageCheck_ = GameState::tick + 600;
+                coverage_ = WorkerCoverage::check(game, work_);
+            }
+            if (const auto alert = alerts_.update(game, fields_, coverage_); alert && alerts_.pause) {
                 SetSimulationPaused(true);
                 GoTo(alert->at);
                 historyRefresh_ = 0;       // paused time does not refresh the panel
@@ -3315,7 +3328,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3498,6 +3511,9 @@ private:
     std::string worldCameraStatus_;
     ColonyWorkOrders orders_;
     ItemLimits limits_;
+    WorkerCoverage::Report coverage_;
+    quint64 coverageCheck_ = 0;
+    QString workNote_;
     GatherManager gather_;
     ColonyShelter shelter_;
     FarmManager fields_;
