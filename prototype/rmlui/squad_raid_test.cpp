@@ -790,6 +790,95 @@ static void squadRules(GameManager& manager, EventConnector* connector) {
     GameState::squadRules = false;
 }
 
+// Defend positions, patrol areas and orders for raids.
+static void squadDuties(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 41);
+    const auto at = arena(game, 18);
+    auto* mil = game->mil();
+    const auto squad = mil->squads().first().id;
+    const auto crew = game->gm()->gnomes();
+    for (auto* g : crew) { require(mil->moveGnomeDown(g->id()), "Could not form a squad"); g->forceMove(at); }
+    for (const auto& type : game->cm()->types()) mil->onSetAttitude(squad, type, type == "Goblin" ? MilAttitude::HUNT : MilAttitude::FLEE);
+    const auto feed = [&] { for (auto* g : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) g->addNeed(need, 90); };
+    const auto run = [&](int ticks) { for (int i = 0; i < ticks; i += 20) { feed(); advance(manager, 20); } };
+    const auto area = [&](int x, int w, int h) { QList<Position> out; for (int dy = 0; dy < h; ++dy) for (int dx = 0; dx < w; ++dx) out.append(Position(at.x + x + dx, at.y - 2 + dy, at.z)); return out; };
+
+    // Numbers are reused and squads forget a place that is gone.
+    const auto one = mil->addPlace(area(2, 4, 5), false), two = mil->addPlace(area(8, 2, 2), false), walk = mil->addPlace(area(2, 8, 5), true);
+    require(!mil->addPlace({}, false) && mil->place(one)->number == 1 && mil->place(two)->number == 2 && mil->place(walk)->number == 1, "Places are numbered wrongly");
+    require(mil->setDuty(squad, {SquadDuty::DEFEND, two}, false) && !mil->setDuty(squad, {SquadDuty::DEFEND, 12345}, false), "A squad took a place that does not exist");
+    mil->removePlace(two);
+    require(mil->squads().first().duty.kind == SquadDuty::OFF && mil->place(mil->addPlace(area(8, 2, 2), false))->number == 2, "A removed place left something behind");
+
+    // Without the switch nobody moves.
+    mil->setDuty(squad, {SquadDuty::DEFEND, one}, false);
+    run(100);
+    require(!game->tactics()->onDuty(crew[0]->id()), "Duties work without squad rules");
+    GameState::squadRules = true;
+    mil->setPost(crew[3]->id(), SquadPost::of(SquadRole::MAGE_ATTACK));
+    mil->turnPlace(one); // faces east now
+    const auto posted = [&] {
+        QSet<unsigned int> tiles;
+        for (auto* g : game->gm()->gnomes()) if (mil->place(one)->tiles.contains(g->getPos())) tiles.insert(g->getPos().toInt());
+        return int(tiles.size());
+    };
+    run(600);
+    std::printf("Defend: %d of 4 on their own tile, front x %d %d %d, back x %d\n", posted(), crew[0]->getPos().x - at.x, crew[1]->getPos().x - at.x, crew[2]->getPos().x - at.x, crew[3]->getPos().x - at.x);
+    require(posted() == 4 && crew[0]->getPos().x == at.x + 5 && crew[1]->getPos().x == at.x + 5 && crew[3]->getPos().x == at.x + 2, "The squad did not take its position");
+
+    // Someone far away is left alone. Whoever comes near is fought, then everyone returns.
+    const auto far = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", Position(at.x + 17, at.y, at.z), Gender::MALE, true, false, 1);
+    auto* goblin = game->cm()->monster(far);
+    for (int i = 0; i < 200; ++i) { goblin->forceMove(Position(at.x + 17, at.y, at.z)); advance(manager, 1); }
+    require(posted() == 4 && !game->tactics()->fighting(squad), "Defenders ran after someone far away");
+    for (auto* g : crew) { g->setSkillLevel("Unarmed", 600); g->updateAttackValues(); }
+    goblin->forceMove(Position(at.x + 9, at.y, at.z));
+    int fought = 0;
+    for (int i = 0; i < 6000 && game->cm()->count("Goblin"); i += 5) { feed(); advance(manager, 5); fought += game->tactics()->fighting(squad); }
+    require(fought && !game->cm()->count("Goblin"), "Defenders ignored a goblin at their position");
+    for (auto* g : game->gm()->gnomes()) g->setImmobile(false);
+    run(600);
+    require(posted() == int(game->gm()->gnomes().size()), "The squad did not return to its position");
+
+    // Hunger comes before duty.
+    crew[0]->addNeed("Hunger", 5);
+    int ate = 0;
+    for (int i = 0; i < 3000 && !ate; i += 20) { advance(manager, 20); for (auto* g : crew) g->addNeed("Thirst", 90); ate = crew[0]->need("Hunger") > 20; }
+    require(ate, "A hungry defender did not go to eat");
+
+    // A patrol sees every corner.
+    mil->setDuty(squad, {SquadDuty::PATROL, walk}, false);
+    QSet<int> corners;
+    for (int i = 0; i < 4000 && corners.size() < 4; i += 10) {
+        feed(); advance(manager, 10);
+        const auto p = crew[1]->getPos();
+        for (int c = 0; c < 4; ++c) if (abs(p.x - (at.x + (c % 2 ? 9 : 2))) <= 1 && abs(p.y - (at.y + (c / 2 ? 2 : -2))) <= 1) corners.insert(c);
+    }
+    std::printf("Patrol: %d of 4 corners\n", int(corners.size()));
+    require(corners.size() == 4, "The patrol does not walk its area");
+
+    // Off duty, but at the position while raiders are about, and home again afterwards.
+    mil->setDuty(squad, {}, false);
+    mil->setDuty(squad, {SquadDuty::DEFEND, one}, true);
+    run(100);
+    require(!game->tactics()->onDuty(crew[1]->id()), "Off duty does not free the squad");
+    auto* raider = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", Position(at.x + 17, at.y, at.z), Gender::MALE, true, false, 1));
+    raider->setRaider();
+    for (int i = 0; i < 600; ++i) { raider->forceMove(Position(at.x + 17, at.y, at.z)); if (i % 20 == 0) feed(); advance(manager, 1); }
+    require(game->tactics()->raidAlert() && posted() == int(game->gm()->gnomes().size()), "The raid order did not send the squad to its position");
+    game->cm()->removeCreature(raider->id());
+    run(100);
+    require(!game->tactics()->raidAlert() && !game->tactics()->onDuty(crew[1]->id()), "The raid order did not end with the raid");
+
+    // Everything is saved with the colony, not with the shared settings.
+    const auto place = SquadPlace::load(mil->place(one)->serialize());
+    const Squad again({"Goblin"}, Squad(mil->squads().first()).serialize());
+    require(place.tiles == mil->place(one)->tiles && place.facing == 1 && place.number == 1 && !place.patrol && again.ownAlert && again.alert == mil->squads().first().alert && again.duty.kind == SquadDuty::OFF,
+            "Duties were not saved");
+    require(mil->serialize().value("Places").toList().size() == mil->places().size(), "Places are missing from the save");
+    GameState::squadRules = false;
+}
+
 static void gearAndControls(GameManager& manager, EventConnector* connector) {
     auto* game = fresh(manager, connector, 5);
     const auto at = arena(game, 14);
@@ -980,6 +1069,7 @@ int main(int argc, char** argv) {
         wounds(manager, connector);
         exhaustion(manager, connector);
         squadRules(manager, connector);
+        squadDuties(manager, connector);
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
 

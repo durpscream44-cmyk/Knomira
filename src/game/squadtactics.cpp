@@ -25,6 +25,7 @@
 #include "../base/pathfinder.h"
 #include "combat.h"
 #include "creaturemanager.h"
+#include "eventmanager.h"
 #include "game.h"
 #include "gnome.h"
 #include "gnomemanager.h"
@@ -140,6 +141,20 @@ SquadPost SquadPost::load( const QVariantMap& in )
 	return post;
 }
 
+QVariantMap SquadPlace::serialize() const
+{
+	QVariantList list;
+	for ( const auto& tile : tiles ) list.append( tile.toInt() );
+	return { { "ID", id }, { "Number", number }, { "Patrol", patrol }, { "Facing", facing }, { "Tiles", list } };
+}
+
+SquadPlace SquadPlace::load( const QVariantMap& in )
+{
+	SquadPlace place { in.value( "ID" ).toUInt(), in.value( "Number" ).toInt(), in.value( "Patrol" ).toBool(), qBound( 0, in.value( "Facing" ).toInt(), 3 ), {} };
+	for ( const auto& tile : in.value( "Tiles" ).toList() ) place.tiles.append( Position( tile.toUInt() ) );
+	return place;
+}
+
 static bool able( const Gnome* gnome )
 {
 	return gnome && !gnome->isDead() && !gnome->isUnconscious() && !gnome->isOnMission();
@@ -169,12 +184,132 @@ void SquadTactics::onTick( quint64 tick )
 {
 	if ( !GameState::squadRules )
 	{
-		if ( !m_fights.isEmpty() ) { m_fights.clear(); m_minds.clear(); }
+		if ( !m_fights.isEmpty() ) { m_fights.clear(); m_minds.clear(); m_stations.clear(); m_plan.clear(); m_alert = false; }
 		return;
+	}
+	if ( tick % LookEvery == 0 )
+	{
+		const auto next = g->em()->nextRaid();
+		m_alert         = next && next <= tick + AlertTime;
+		for ( const auto* monster : g->cm()->monsters() ) m_alert |= monster->isRaider() && !monster->isDead() && !monster->isLeaving();
+		place();
 	}
 	int turn = 0;
 	for ( const auto& squad : g->mil()->squads() )
 		if ( ( tick + 7 * turn++ ) % LookEvery == 0 ) look( squad );
+}
+
+SquadDuty SquadTactics::duty( const Squad& squad ) const
+{
+	return m_alert && squad.ownAlert ? squad.alert : squad.duty;
+}
+
+const SquadPlace* SquadTactics::placeOf( const Squad& squad ) const
+{
+	const auto now = duty( squad );
+	return now.kind == SquadDuty::DEFEND || now.kind == SquadDuty::PATROL ? g->mil()->place( now.place ) : nullptr;
+}
+
+bool SquadTactics::onDuty( unsigned int gnomeID ) const
+{
+	if ( !GameState::squadRules ) return false;
+	const auto* squad = g->mil()->getSquadForGnome( gnomeID );
+	return squad && placeOf( *squad );
+}
+
+bool SquadTactics::trains( unsigned int gnomeID ) const
+{
+	if ( !GameState::squadRules ) return false;
+	const auto* squad = g->mil()->getSquadForGnome( gnomeID );
+	return squad && duty( *squad ).kind == SquadDuty::TRAIN;
+}
+
+/** @brief Gives every defender one tile: the front row where the position faces, the back row behind. Only when something changed. */
+void SquadTactics::place()
+{
+	QList<unsigned int> plan;
+	for ( const auto& squad : g->mil()->squads() )
+	{
+		const auto* zone = placeOf( squad );
+		if ( !zone || zone->patrol ) continue;
+		plan << squad.id << zone->id << zone->facing << zone->tiles.size();
+		for ( auto id : squad.gnomes ) plan << id << post( squad, id ).back;
+	}
+	if ( plan == m_plan ) return;
+	m_plan = plan;
+	m_stations.clear();
+	QSet<unsigned int> taken;
+	for ( const auto& squad : g->mil()->squads() )
+	{
+		const auto* zone = placeOf( squad );
+		if ( !zone || zone->patrol || zone->tiles.isEmpty() ) continue;
+		// Distance to the front edge first, then to the middle of the line.
+		const auto ahead = [&]( const Position& at ) { return zone->facing == 0 ? -at.y : zone->facing == 1 ? at.x : zone->facing == 2 ? at.y : -at.x; };
+		const auto along = [&]( const Position& at ) { return zone->facing % 2 ? at.y : at.x; };
+		int low = std::numeric_limits<int>::max(), high = std::numeric_limits<int>::min();
+		for ( const auto& tile : zone->tiles ) { low = qMin( low, (int)along( tile ) ); high = qMax( high, (int)along( tile ) ); }
+		auto tiles = zone->tiles;
+		std::sort( tiles.begin(), tiles.end(), [&]( const Position& a, const Position& b ) {
+			if ( ahead( a ) != ahead( b ) ) return ahead( a ) > ahead( b );
+			const int da = abs( 2 * along( a ) - low - high ), db = abs( 2 * along( b ) - low - high );
+			return da != db ? da < db : a.toInt() < b.toInt();
+		} );
+		for ( const bool back : { false, true } )
+		{
+			// The last row counts from the rear, again from the middle outwards.
+			if ( back ) std::stable_sort( tiles.begin(), tiles.end(), [&]( const Position& a, const Position& b ) { return ahead( a ) < ahead( b ); } );
+			for ( auto id : squad.gnomes )
+			{
+				if ( post( squad, id ).back != back ) continue;
+				for ( const auto& tile : tiles )
+				{
+					if ( taken.contains( tile.toInt() ) || !g->w()->isWalkableGnome( tile ) ) continue;
+					taken.insert( tile.toInt() );
+					m_stations.insert( id, tile );
+					break;
+				}
+			}
+		}
+	}
+}
+
+Position SquadTactics::station( Gnome& gnome )
+{
+	if ( !GameState::squadRules ) return Position();
+	const auto* squad = g->mil()->getSquadForGnome( gnome.id() );
+	const auto* zone  = squad && able( &gnome ) ? placeOf( *squad ) : nullptr;
+	if ( !zone || zone->tiles.isEmpty() ) return Position();
+	Position to;
+	if ( zone->patrol )
+	{
+		// Corner to corner of the area, everyone on his own and starting at another corner.
+		auto& mind = m_minds[gnome.id()];
+		if ( mind.waypoint < 0 ) mind.waypoint = squad->gnomes.indexOf( gnome.id() ) % 4;
+		const auto corner = [&]( int which ) {
+			Position best = zone->tiles.first();
+			const int sx = which == 0 || which == 3 ? -1 : 1, sy = which < 2 ? -1 : 1;
+			for ( const auto& tile : zone->tiles )
+				if ( sx * tile.x + sy * tile.y > sx * best.x + sy * best.y && g->w()->isWalkableGnome( tile ) ) best = tile;
+			return best;
+		};
+		to = corner( mind.waypoint );
+		if ( tiles( gnome.getPos(), to ) <= 1 ) to = corner( mind.waypoint = ( mind.waypoint + 1 ) % 4 );
+	}
+	else to = m_stations.value( gnome.id() );
+	if ( to.isZero() || !g->w()->regionMap().checkConnectedRegions( gnome.getPos(), to ) ) return Position();
+	return to;
+}
+
+bool SquadTactics::leashed( const Gnome& gnome ) const
+{
+	if ( !GameState::squadRules ) return false;
+	const auto* squad = g->mil()->getSquadForGnome( gnome.id() );
+	const auto* zone  = squad ? placeOf( *squad ) : nullptr;
+	if ( !zone || zone->patrol ) return false;
+	if ( const auto fight = m_fights.constFind( squad->id ); fight != m_fights.constEnd() && fight->active ) return false;
+	for ( const auto* monster : g->cm()->monsters() )
+		if ( !monster->isDead() && Combat::adjacent( monster->getPos(), gnome.getPos() ) ) return false;
+	return true;
 }
 
 /** @brief True if the squad's attitude list lets it start on this enemy. */
@@ -214,6 +349,22 @@ void SquadTactics::look( const Squad& squad )
 	fight.enemies.clear();
 	fight.hits.clear();
 	QList<QPair<int, unsigned int>> found;
+	// Defenders fight whatever comes near their position and let everything else go.
+	const auto* zone    = placeOf( squad );
+	const bool defends  = zone && !zone->patrol && !zone->tiles.isEmpty();
+	Position from, to;
+	if ( defends )
+	{
+		from = to = zone->tiles.first();
+		for ( const auto& tile : zone->tiles )
+		{
+			from = Position( qMin( from.x, tile.x ), qMin( from.y, tile.y ), tile.z );
+			to   = Position( qMax( to.x, tile.x ), qMax( to.y, tile.y ), tile.z );
+		}
+	}
+	const auto nearZone = [&]( const Position& at ) {
+		return at.z == from.z && at.x >= from.x - Range && at.x <= to.x + Range && at.y >= from.y - Range && at.y <= to.y + Range;
+	};
 	const auto consider = [&]( Creature* enemy ) {
 		if ( !enemy || enemy->isDead() || enemy->goneOffMap() || Gnome::isLivestock( enemy ) || enemy->isBattleBeast() ) return;
 		bool near = false, hostile = false;
@@ -228,7 +379,7 @@ void SquadTactics::look( const Squad& squad )
 			if ( near && Combat::adjacent( enemy->getPos(), g->gm()->gnome( enemy->m_currentAttackTarget ) ? g->gm()->gnome( enemy->m_currentAttackTarget )->getPos() : Position() ) )
 				fight.hits.append( { enemy->id(), enemy->m_currentAttackTarget } );
 		}
-		if ( !( near && hostile ) && !wanted( squad, *enemy, *head ) ) return;
+		if ( defends ? !nearZone( enemy->getPos() ) || !( hostile || enemy->isMonster() ) : !( near && hostile ) && !wanted( squad, *enemy, *head ) ) return;
 		if ( !g->cm()->hasPathTo( head->getPos(), enemy->id() ) ) return;
 		found.append( { (int)head->getPos().distSquare( enemy->getPos() ), enemy->id() } );
 	};
@@ -541,6 +692,38 @@ BT_RESULT Gnome::conditionHasSquadPatient( bool halt )
 	Q_UNUSED( halt );
 	const auto* treatment = GameState::squadRules ? g->medicine()->treatment( m_id ) : nullptr;
 	return treatment && treatment->ordered ? BT_RESULT::SUCCESS : BT_RESULT::FAILURE;
+}
+
+/// @brief Returns SUCCESS while this settler has a post to stand at or an area to walk.
+BT_RESULT Gnome::conditionHasSquadDuty( bool halt )
+{
+	Q_UNUSED( halt );
+	return g->tactics()->station( *this ).isZero() ? BT_RESULT::FAILURE : BT_RESULT::SUCCESS;
+}
+
+/// @brief BT action: walks to the post and stays there, or from corner to corner of the patrol area.
+BT_RESULT Gnome::actionSquadDuty( bool halt )
+{
+	if ( halt )
+	{
+		m_currentPath.clear();
+		return BT_RESULT::IDLE;
+	}
+	const auto to = g->tactics()->station( *this );
+	if ( to.isZero() ) return BT_RESULT::FAILURE;
+	if ( m_position == to )
+	{
+		m_currentPath.clear();
+		return BT_RESULT::RUNNING;
+	}
+	m_currentAttackTarget = 0;
+	if ( currentTarget() != to )
+	{
+		m_currentPath.clear();
+		setCurrentTarget( to );
+	}
+	actionMove( false );
+	return BT_RESULT::RUNNING;
 }
 
 /// @brief Returns SUCCESS while the squad rules want this settler to move or wait instead of attacking.

@@ -167,6 +167,8 @@ protected:
 	BT_RESULT conditionHasSquadPatient( bool halt = false );
 	BT_RESULT conditionHasSquadMove( bool halt = false );
 	BT_RESULT actionSquadMove( bool halt = false );
+	BT_RESULT conditionHasSquadDuty( bool halt = false );
+	BT_RESULT actionSquadDuty( bool halt = false );
 	BT_RESULT conditionHasPatient( bool halt = false );
 	BT_RESULT conditionIsPatient( bool halt = false );
 	BT_RESULT actionHoldStill( bool halt = false );

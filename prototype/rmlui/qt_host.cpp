@@ -253,13 +253,13 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 105> WorldButtonIds{
+constexpr std::array<const char*, 111> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
     "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
-    "squad_next", "squad_remove", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_exhaustion", "combat_practice", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
+    "squad_next", "squad_remove", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "duty_set", "duty_alert", "duty_defend", "duty_patrol", "duty_turn", "duty_remove", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_exhaustion", "combat_practice", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
     "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
 constexpr std::array<const char*, 4> EmbarkNames{
@@ -690,6 +690,8 @@ public:
         if (worldRenderer_) {
             QMap<unsigned int,int> zones;
             if (showZones_) for (auto id : fields_.zone) zones.insert(id,MainWindowRenderer::FARM_ZONE);
+            if (showZones_ && game) for (const auto& place : game->mil()->places())
+                for (const auto& tile : place.tiles) zones.insert(tile.toInt(),place.patrol ? MainWindowRenderer::PATROL_ZONE : MainWindowRenderer::DEFEND_ZONE);
             worldRenderer_->setZones(zones);
         }
         label("zones_show",showZones_ ? "Show zones ON" : "Show zones OFF");
@@ -828,10 +830,25 @@ public:
     void QueueCombatAction(const std::string& action) {
         QMetaObject::invokeMethod(this, [this, action] {
             if (failed_ || !worldViewActive_ || !engineProbe_ || !Global::sel) return;
+            if (action == "duty_defend" || action == "duty_patrol") {
+                const int kind = action == "duty_patrol" ? 2 : 1;
+                const bool stop = drawingPlace_ == kind;
+                Global::sel->clear();
+                designationActive_ = false;
+                if (!stop) ToggleStockpileDesignation();
+                drawingPlace_ = stop ? 0 : kind;
+                RefreshDesignationMode();
+                if (auto* status = document_ && drawingPlace_ ? document_->GetElementById("action_status") : nullptr)
+                    status->SetInnerRML(kind == 2 ? "Patrol area: click two corners." : "Defend position: click two corners.");
+                RefreshCombat();
+                return;
+            }
             const auto text = CombatControls::act(Global::eventConnector ? Global::eventConnector->game() : nullptr, engineProbe_->selectedSettler(), QString::fromStdString(action));
             if (document_)
                 if (auto* result = document_->GetElementById("combat_result")) result->SetInnerRML(EscapeRmlText(text));
             RefreshCombat();
+            historyRefresh_ = 0;   // places on the map
+            ColonyHistory();
             requestUpdate();
         }, Qt::QueuedConnection);
     }
@@ -866,6 +883,12 @@ public:
         label("combat_row", post.back ? "Back row" : "Front row");
         label("combat_lead", squad && game->tactics()->leader(*squad) == settler ? "Leads the squad" : "Make leader");
         label("combat_retreat", onOff("Retreat", squad && squad->retreats));
+        label("duty_set", EscapeRmlText("Duty: " + (squad ? CombatControls::dutyName(game, squad->duty) : QString("Off duty"))));
+        label("duty_alert", EscapeRmlText("Raids: " + (squad && squad->ownAlert ? CombatControls::dutyName(game, squad->alert) : QString("as usual"))));
+        label("duty_defend", drawingPlace_ == 1 ? "Stop drawing" : "Draw position");
+        label("duty_patrol", drawingPlace_ == 2 ? "Stop drawing" : "Draw patrol");
+        const auto* place = CombatControls::positionOf(game, squad);
+        label("duty_turn", EscapeRmlText("Faces " + (place ? CombatControls::facing(*place) : QString("north"))));
         std::string rules = EscapeRmlText(CombatControls::ruleText(game, settler));
         for (size_t at = 0; (at = rules.find('\n', at)) != std::string::npos;) rules.replace(at, 1, "<br/>");
         label("rule_list", rules);
@@ -1240,6 +1263,7 @@ public:
 
     void RefreshDesignationMode() {
         if (!Global::sel || Global::sel->action() != "CreateFarm" || !designationActive_) drawingZone_ = false;
+        if (!Global::sel || Global::sel->action() != "CreateStockpile" || !designationActive_) drawingPlace_ = 0;
         const bool mining = Global::sel && Global::sel->action() == "Mine";
         const bool trees = Global::sel && Global::sel->action() == "FellTree";
         const bool stockpile = Global::sel && Global::sel->action() == "CreateStockpile";
@@ -2477,6 +2501,23 @@ protected:
                                 : "Cannot create a stockpile here. Select walkable floor.");
                             return;
                         }
+                        if (drawingPlace_ && Global::sel->hasFirstClick()) {
+                            QList<Position> tiles;
+                            for (const auto& tile : selection) if (tile.second) tiles.append(tile.first);
+                            auto* game = Global::eventConnector->game();
+                            const auto id = game->mil()->addPlace(tiles, drawingPlace_ == 2);
+                            const auto* place = game->mil()->place(id);
+                            // Send the selected settler's squad there right away.
+                            const auto* squad = CombatControls::squadOf(game, engineProbe_->selectedSettler());
+                            if (place && squad) game->mil()->setDuty(squad->id, {place->patrol ? SquadDuty::PATROL : SquadDuty::DEFEND, id}, false);
+                            Global::sel->clear();
+                            designationActive_ = false;
+                            RefreshDesignationMode();
+                            if (status && place) status->SetInnerRML(EscapeRmlText(place->name() + (squad ? " drawn. " + squad->name + " goes there." : " drawn. Choose it under Squad duty.")));
+                            historyRefresh_ = 0;
+                            ColonyHistory();
+                            return;
+                        }
                         if (drawingZone_ && Global::sel->hasFirstClick()) {
                             QList<Position> tiles;
                             for (const auto& tile : selection) if (tile.second) tiles.append(tile.first);
@@ -3280,7 +3321,7 @@ private:
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
-                               "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_exhaustion", "combat_practice",
+                               "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "duty_set", "duty_alert", "duty_defend", "duty_patrol", "duty_turn", "duty_remove", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_exhaustion", "combat_practice",
                                "world_pause", "world_resume", "world_normal", "world_fast", "alert_goto", "alert_pause",
 #endif
                                "controls_reset", "controls_back",
@@ -3462,6 +3503,7 @@ private:
     FarmManager fields_;
     ColonyAlerts alerts_;
     bool drawingZone_ = false;
+    int drawingPlace_ = 0;    // 1 a defend position, 2 a patrol area
     bool showZones_ = true;   // on this screen only, not saved
     WorkPriorities work_;
     JobsGrid jobs_;
@@ -3539,7 +3581,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id == "squad_select" || id == "squad_add" || id == "squad_previous" ||
                id == "squad_next" || id == "squad_remove") {
         window_->QueueSquadAction(id);
-    } else if (id.rfind("combat_", 0) == 0 || id.rfind("teach_", 0) == 0 || id.rfind("beast_", 0) == 0 || id.rfind("rule_", 0) == 0 || id == "squad_raiders") {
+    } else if (id.rfind("combat_", 0) == 0 || id.rfind("teach_", 0) == 0 || id.rfind("beast_", 0) == 0 || id.rfind("rule_", 0) == 0 || id.rfind("duty_", 0) == 0 || id == "squad_raiders") {
         window_->QueueCombatAction(id);
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();

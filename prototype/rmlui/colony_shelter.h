@@ -17,6 +17,7 @@
 #include "../../src/game/plant.h"
 #include "../../src/game/room.h"
 #include "../../src/game/roommanager.h"
+#include "../../src/game/squadtactics.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/world.h"
 #include <QHash>
@@ -442,7 +443,8 @@ private:
         const auto safe = inside(game, start, leak);
         int count = 0;
         for (const auto& gnome : game->gm()->gnomes()) {
-            if (gnome->isOnMission() || gnome->isDead() || safe.contains(gnome->getPos().toInt())) continue;
+            // Squads with a post of their own are not waited for.
+            if (gnome->isOnMission() || gnome->isDead() || game->tactics()->onDuty(gnome->id()) || safe.contains(gnome->getPos().toInt())) continue;
             ++count;
             for (const auto& gate : gates)
                 if (nearest.isZero() || gate.distSquare(gnome->getPos()) < nearest.distSquare(gnome->getPos())) nearest = gate;

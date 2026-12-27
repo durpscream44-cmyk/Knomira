@@ -115,6 +115,39 @@ struct SquadPost
 	static SquadPost load( const QVariantMap& in );
 };
 
+/** @brief Where a squad spends its time while there is nothing to fight. */
+struct SquadDuty
+{
+	enum Kind
+	{
+		OFF, // everyone does his own work
+		TRAIN,
+		DEFEND,
+		PATROL,
+		KINDS
+	};
+	Kind kind          = OFF;
+	unsigned int place = 0; // for DEFEND and PATROL
+
+	QVariantMap serialize() const { return { { "Kind", (int)kind }, { "Place", place } }; }
+	static SquadDuty load( const QVariantMap& in ) { return { (Kind)qBound( 0, in.value( "Kind" ).toInt(), KINDS - 1 ), in.value( "Place" ).toUInt() }; }
+	bool operator==( const SquadDuty& other ) const = default;
+};
+
+/** @brief A defend position or patrol area the player drew. */
+struct SquadPlace
+{
+	unsigned int id = 0;
+	int number      = 0; // lowest free one of its kind
+	bool patrol     = false;
+	int facing      = 0; // north, east, south, west: where the front row stands
+	QList<Position> tiles;
+
+	QString name() const { return ( patrol ? "Patrol area " : "Defend position " ) + QString::number( number ); }
+	QVariantMap serialize() const;
+	static SquadPlace load( const QVariantMap& in );
+};
+
 /** @brief Leads squads through a fight.
  *
  *  A few times a second one look per squad finds the enemies around it, who hits whom and the target
@@ -132,6 +165,7 @@ public:
 	static constexpr int StepPause = 60; // ticks between two steps back
 	static constexpr int RetreatTime = 600; // an hour to get away
 	static constexpr int Close     = 3;  // tiles, too close to treat anyone
+	static constexpr int AlertTime = 7200; // orders for raids begin this long before one arrives
 
 	struct Order
 	{
@@ -146,6 +180,17 @@ public:
 	const Order* order( Gnome& gnome );
 	/** @brief True for orders that are a walk or a wait and not an attack. */
 	static bool isMove( const Order* order );
+
+	/** @brief What the squad is there for right now, its raid order while raiders are near. */
+	SquadDuty duty( const Squad& squad ) const;
+	/** @brief True for members who stand guard or patrol, so nobody calls them home. */
+	bool onDuty( unsigned int gnomeID ) const;
+	bool trains( unsigned int gnomeID ) const;
+	/** @brief Where this settler should be for his duty. Zero without one, or if there is no way. */
+	Position station( Gnome& gnome );
+	/** @brief True if a defender should let an enemy go instead of running after it. */
+	bool leashed( const Gnome& gnome ) const;
+	bool raidAlert() const { return m_alert; }
 
 	unsigned int leader( const Squad& squad ) const;
 	/** @brief The post the player gave, or one that suits what the settler can do. */
@@ -177,11 +222,18 @@ private:
 	{
 		Order order;
 		quint64 nextThink = 0, nextStep = 0;
+		int waypoint = -1; // of a patrol
 	};
 
 	Game* g;
 	QHash<unsigned int, Fight> m_fights; // by squad
 	QHash<unsigned int, Mind> m_minds;   // by settler
+	QHash<unsigned int, Position> m_stations; // of defenders
+	QList<unsigned int> m_plan;          // what the stations were made for
+	bool m_alert = false;
+
+	void place();
+	const SquadPlace* placeOf( const Squad& squad ) const;
 
 	void look( const Squad& squad );
 	bool wanted( const Squad& squad, const Creature& enemy, const Gnome& from ) const;

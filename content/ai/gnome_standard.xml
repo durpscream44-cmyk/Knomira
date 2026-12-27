@@ -62,6 +62,14 @@
         </Fallback>
     </BehaviorTree>
     <!--  ===================================  -->
+    <BehaviorTree ID="SquadDuty">
+        <SequenceStar>
+            <Condition ID="HasSquadDuty"/>
+            <Action ID="AbortJob"/>
+            <Action ID="SquadDuty"/>
+        </SequenceStar>
+    </BehaviorTree>
+    <!--  ===================================  -->
     <BehaviorTree ID="TreatWounds">
         <Fallback>
             <SequenceStar>
@@ -362,6 +370,7 @@
             <SubTree ID="TreatWounds"/>
             <SubTree ID="Mission"/>
             <SubTree ID="CriticalNeeds"/>
+            <SubTree ID="SquadDuty"/>
             <FallbackStar name="GnomeStandard">
                 <FallbackStar>
                     <SubTree ID="PickUpBandages"/>

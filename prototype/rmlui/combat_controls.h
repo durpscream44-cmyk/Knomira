@@ -104,6 +104,58 @@ struct CombatControls {
         return store(QString("Rule %1: %2").arg(line + 1).arg(rules[line].text()));
     }
 
+    static QString dutyName(Game* game, const SquadDuty& duty) {
+        if (duty.kind == SquadDuty::TRAIN) return "Train";
+        if (const auto* place = game->mil()->place(duty.place)) return (place->patrol ? "Patrol " : "Defend ") + QString::number(place->number);
+        return "Off duty";
+    }
+
+    // Off duty, training and every place the player drew, one after the other.
+    static SquadDuty nextDuty(Game* game, const SquadDuty& now) {
+        QList<SquadDuty> all{{}, {SquadDuty::TRAIN, 0}};
+        for (const bool patrol : {false, true})
+            for (const auto& place : game->mil()->places())
+                if (place.patrol == patrol) all.append({patrol ? SquadDuty::PATROL : SquadDuty::DEFEND, place.id});
+        return all.value(int(all.indexOf(now)) + 1 < all.size() ? int(all.indexOf(now)) + 1 : 0);
+    }
+
+    // The defend position of this squad, whichever of its two orders names one.
+    static const SquadPlace* positionOf(Game* game, const Squad* squad) {
+        for (const auto id : squad ? QList<unsigned int>{squad->duty.place, squad->alert.place} : QList<unsigned int>())
+            if (const auto* place = game->mil()->place(id); place && !place->patrol) return place;
+        return nullptr;
+    }
+
+    // The place this squad is sent to, for removing.
+    static const SquadPlace* placeOf(Game* game, const Squad* squad) {
+        if (!squad) return nullptr;
+        if (const auto* place = game->mil()->place(squad->duty.place)) return place;
+        return game->mil()->place(squad->alert.place);
+    }
+
+    static QString duties(Game* game, const Squad& squad, const QString& action) {
+        const auto needs = GameState::squadRules ? QString() : QString(" Turn squad rules on to use it.");
+        if (action == "duty_set") {
+            game->mil()->setDuty(squad.id, nextDuty(game, squad.duty), false);
+            return squad.name + ": " + dutyName(game, squad.duty) + "." + needs;
+        }
+        if (action == "duty_alert") {
+            // As usual comes before the first order and after the last one.
+            if (!squad.ownAlert) game->mil()->setDuty(squad.id, {}, true);
+            else if (const auto next = nextDuty(game, squad.alert); next.kind == SquadDuty::OFF) game->mil()->clearAlert(squad.id);
+            else game->mil()->setDuty(squad.id, next, true);
+            return "When raiders come: " + (squad.ownAlert ? dutyName(game, squad.alert) : QString("as usual")) + "." + needs;
+        }
+        const auto* place = action == "duty_turn" ? positionOf(game, &squad) : placeOf(game, &squad);
+        if (!place) return "Send the squad to a position or area first.";
+        const auto name = place->name();
+        if (action == "duty_remove") { game->mil()->removePlace(place->id); return name + " removed."; }
+        if (action == "duty_turn") { game->mil()->turnPlace(place->id); return name + " now faces " + facing(*place) + "."; }
+        return {};
+    }
+
+    static QString facing(const SquadPlace& place) { return QStringList{"north", "east", "south", "west"}.at(place.facing); }
+
     static QString ruleText(Game* game, unsigned int settler) {
         const auto* squad = squadOf(game, settler);
         if (!squad) return "Put a settler in a squad to give him a role.";
@@ -145,6 +197,7 @@ struct CombatControls {
         const auto* squad = squadOf(game, settler);
         if (!squad) return "Put this settler in a squad first.";
         const auto squadID = squad->id;
+        if (action.startsWith("duty_")) return duties(game, *squad, action);
         if (action == "combat_role" || action == "combat_row" || action == "combat_lead" || action == "combat_retreat" || action.startsWith("rule_"))
             return orders(game, gnome, *squad, action);
         if (action == "squad_raiders") {

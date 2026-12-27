@@ -450,6 +450,20 @@
       <button class="sim_control" id="combat_lead">Make leader</button>
       <button class="sim_control" id="combat_retreat">Retreat OFF</button>
     </div>
+    <p class="eyebrow">SQUAD DUTY</p>
+    <div>
+      <button class="sim_control" id="duty_set">Duty: Off duty</button>
+      <button class="sim_control" id="duty_alert">Raids: as usual</button>
+    </div>
+    <div>
+      <button class="sim_control" id="duty_defend">Draw position</button>
+      <button class="sim_control" id="duty_patrol">Draw patrol</button>
+    </div>
+    <div>
+      <button class="sim_control" id="duty_turn">Faces north</button>
+      <button class="sim_control" id="duty_remove">Remove place</button>
+    </div>
+    <p class="eyebrow">RULES OF THIS SETTLER</p>
     <p id="rule_list">Put a settler in a squad to give him a role.</p>
     <div>
       <button class="recipe_control" id="rule_next">Next rule</button>

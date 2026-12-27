@@ -33,7 +33,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Quarry, mining reserves, large workshops, resource screen, adviser | open |
 | Farm zones shown on the map | done (T136) |
 | Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |
-| Squad assignments: defend position, patrol, training, orders for raid alerts | next (T138) |
+| Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
 | Pack beast, crossbow range, own squad screen | open |
 
 ## Differences from the documents

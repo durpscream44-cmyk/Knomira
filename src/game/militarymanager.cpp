@@ -31,6 +31,7 @@
 #include "../game/creaturemanager.h"
 #include "../game/inventory.h"
 
+#include <algorithm>
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QJsonDocument>
@@ -162,6 +163,8 @@ QVariantMap Squad::serialize()
 	for ( auto it = posts.constBegin(); it != posts.constEnd(); ++it ) vp.insert( QString::number( it.key() ), it.value().serialize() );
 	if ( !vp.isEmpty() ) out.insert( "Posts", vp );
 	if ( retreats ) out.insert( "Retreats", true );
+	if ( duty.kind ) out.insert( "Duty", duty.serialize() );
+	if ( ownAlert ) out.insert( "Alert", alert.serialize() );
 
 	return out;
 }
@@ -177,6 +180,9 @@ Squad::Squad( QList<QString> tps, const QVariantMap& in ) :
 	id         = in.value( "ID" ).toUInt();
 	gnomes     = Global::util->variantList2UInt( in.value( "Gnomes" ).toList() );
 	retreats      = in.value( "Retreats" ).toBool();
+	duty          = SquadDuty::load( in.value( "Duty" ).toMap() );
+	ownAlert      = in.contains( "Alert" );
+	alert         = SquadDuty::load( in.value( "Alert" ).toMap() );
 	const auto vp = in.value( "Posts" ).toMap();
 	for ( auto it = vp.constBegin(); it != vp.constEnd(); ++it ) posts.insert( it.key().toUInt(), SquadPost::load( it.value().toMap() ) );
 
@@ -256,6 +262,8 @@ void MilitaryManager::init()
 	}
 
 	
+	for ( const auto& entry : mm.value( "Places" ).toList() )
+		if ( auto place = SquadPlace::load( entry.toMap() ); place.id && !place.tiles.isEmpty() ) m_places.append( place );
 	if ( mm.contains( "Squads" ) )
 	{
 		auto sl = mm.value( "Squads" ).toList();
@@ -281,6 +289,7 @@ void MilitaryManager::save()
 {
 	auto vm = serialize();
 	vm.remove( "Squads" );
+	vm.remove( "Places" ); // belong to one map
 	QJsonObject jo = QJsonObject::fromVariantMap( vm );
 	IO::saveFile( IO::getDataFolder() + "/settings/military.json", jo );
 }
@@ -297,6 +306,9 @@ QVariantMap MilitaryManager::serialize()
 		vRoles.append( pos.serialize() );
 	}
 	military.insert( "Roles", vRoles );
+	QVariantList vPlaces;
+	for ( const auto& place : m_places ) vPlaces.append( place.serialize() );
+	if ( !vPlaces.isEmpty() ) military.insert( "Places", vPlaces );
 
 	QVariantList vSquads;
 	for ( auto squad : m_squads )
@@ -694,6 +706,60 @@ bool MilitaryManager::setRetreats( unsigned int squadID, bool value )
 	auto* own = squad( squadID );
 	if ( own ) own->retreats = value;
 	return own;
+}
+
+bool MilitaryManager::setDuty( unsigned int squadID, const SquadDuty& duty, bool forAlert )
+{
+	auto* own = squad( squadID );
+	if ( !own || ( ( duty.kind == SquadDuty::DEFEND || duty.kind == SquadDuty::PATROL ) && !place( duty.place ) ) ) return false;
+	if ( forAlert ) { own->alert = duty; own->ownAlert = true; }
+	else own->duty = duty;
+	return true;
+}
+
+bool MilitaryManager::clearAlert( unsigned int squadID )
+{
+	auto* own = squad( squadID );
+	if ( own ) { own->alert = {}; own->ownAlert = false; }
+	return own;
+}
+
+const SquadPlace* MilitaryManager::place( unsigned int id ) const
+{
+	for ( const auto& place : m_places )
+		if ( place.id == id ) return &place;
+	return nullptr;
+}
+
+unsigned int MilitaryManager::addPlace( const QList<Position>& tiles, bool patrol )
+{
+	if ( tiles.isEmpty() ) return 0;
+	SquadPlace place { GameState::createID(), 1, patrol, 0, tiles };
+	while ( std::any_of( m_places.begin(), m_places.end(), [&]( const SquadPlace& other ) { return other.patrol == patrol && other.number == place.number; } ) ) ++place.number;
+	m_places.append( place );
+	return place.id;
+}
+
+bool MilitaryManager::removePlace( unsigned int id )
+{
+	if ( !m_places.removeIf( [id]( const SquadPlace& place ) { return place.id == id; } ) ) return false;
+	for ( auto& squad : m_squads )
+	{
+		if ( squad.duty.place == id ) squad.duty = {};
+		if ( squad.alert.place == id ) { squad.alert = {}; squad.ownAlert = false; }
+	}
+	return true;
+}
+
+bool MilitaryManager::turnPlace( unsigned int id )
+{
+	for ( auto& place : m_places )
+	{
+		if ( place.id != id ) continue;
+		place.facing = ( place.facing + 1 ) % 4;
+		return true;
+	}
+	return false;
 }
 
 bool MilitaryManager::makeLeader( unsigned int gnomeID )

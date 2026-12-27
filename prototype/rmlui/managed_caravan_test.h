@@ -237,6 +237,9 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     QMap<unsigned int,QStringList> trails;
     QSet<unsigned int> indoors;
     bool leaking = false;
+    const bool guards = qEnvironmentVariableIntValue("KNOMIRA_RAID_SQUAD") == 1;
+    unsigned int guardPlace = 0;
+    int alertChecks = 0, guardsPosted = 0;
     while (GameState::tick < deadline) {
         const auto now = quint64(GameState::tick);
         recordEvents();
@@ -307,6 +310,28 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 for (auto gate : shelter.gates) if (game->w()->isWalkableGnome(gate))
                     std::printf("Blocked gate %llu %s neighbours %d\n",now,qPrintable(gate.toString()),
                         int(game->w()->connectedNeighbors(gate).size()));
+            // One squad with an order for raids: to a position behind a gate.
+            if (guards && !guardPlace && !shelter.gates.isEmpty()) {
+                QList<Position> tiles;
+                const auto gate = shelter.gates.first();
+                bool leak = false;
+                const auto safe = shelter.sheltered(game,leak);
+                for (int y = -6; y <= 6; ++y) for (int x = -6; x <= 6; ++x)
+                    if (const Position at(gate.x+x,gate.y+y,gate.z); at.valid() && qMax(abs(x),abs(y)) > 2 && safe.contains(at.toInt())) tiles.append(at);
+                if (!leak && tiles.size() >= 8) {
+                    GameState::squadRules = true;
+                    guardPlace = game->mil()->addPlace(tiles,false);
+                    const auto squad = game->mil()->squads().first().id;
+                    for (int i = 0; i < 5; ++i) game->mil()->moveGnomeDown(game->gm()->gnomes()[i]->id());
+                    game->mil()->setDuty(squad,{SquadDuty::DEFEND,guardPlace},true);
+                    std::printf("Guards %llu %d tiles behind the gate at %s\n",now,int(tiles.size()),qPrintable(gate.toString()));
+                }
+            }
+            if (guardPlace && game->tactics()->raidAlert()) {
+                ++alertChecks;
+                for (auto id : game->mil()->squads().first().gnomes)
+                    if (auto* g = game->gm()->gnome(id); g && game->mil()->place(guardPlace)->tiles.contains(g->getPos())) ++guardsPosted;
+            }
             // Nobody may leave while the gates are closed. Remember the last steps to explain it if someone does.
             if (shelter.phase == ColonyShelter::Phase::Closed) {
                 bool leak = false;
@@ -414,6 +439,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     if (useShelter) std::printf("Shelter closings %d admissions %d openDays %llu shutDays %llu\n",
         raidClosings,shelter.admissions,openTicks/day,shutTicks/day);
     if (seal) std::printf("Lanes closings %d reopenings %d\n",closings,reopenings);
+    if (guards) std::printf("Guards posted %.1f of 5 during %d checks in raid alerts\n",alertChecks ? double(guardsPosted)/alertChecks : 0.0,alertChecks);
     std::printf("UnmatchedHauls %d\n",unmatched);
     require(!unmatched,"Unmatched stockpile dispatch or return");
     if (stress) {

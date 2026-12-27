@@ -22,6 +22,7 @@
 #include "gnome.h"
 #include "../game/animal.h"
 #include "../game/combat.h"
+#include "../game/squadtactics.h"
 #include "gnomemanager.h"
 #include "game.h"
 
@@ -313,7 +314,7 @@ BT_RESULT Gnome::conditionIsTrainingTime( bool halt )
 {
 	unsigned int hour = qMin( 23, GameState::hour );
 	auto activity      = m_schedule[hour];
-	if ( activity == ScheduleActivity::Training )
+	if ( activity == ScheduleActivity::Training || g->tactics()->trains( m_id ) )
 	{
 		return BT_RESULT::SUCCESS;
 	}
@@ -345,6 +346,8 @@ BT_RESULT Gnome::conditionIsTrainer( bool halt )
 /// @return BT_RESULT::SUCCESS if m_roleID is 0 or the role is civilian, BT_RESULT::FAILURE otherwise.
 BT_RESULT Gnome::conditionIsCivilian( bool halt )
 {
+	// A squad that was sent somewhere stays there when everyone else is called home.
+	if ( g->tactics()->onDuty( m_id ) ) return BT_RESULT::FAILURE;
 	bool roleIsCivilian = g->mil()->roleIsCivilian( m_roleID);
 	if( m_roleID == 0 || roleIsCivilian )
 	{
@@ -361,7 +364,8 @@ BT_RESULT Gnome::conditionIsCivilian( bool halt )
 /// @return BT_RESULT::SUCCESS if a valid hunt/attack target exists, BT_RESULT::FAILURE otherwise.
 BT_RESULT Gnome::conditionIsInCombat( bool halt )
 {
-	return Combat::fallenBack( *this ) ? BT_RESULT::FAILURE : Creature::conditionIsInCombat( halt );
+	if ( Combat::fallenBack( *this ) || g->tactics()->leashed( *this ) ) return BT_RESULT::FAILURE;
+	return Creature::conditionIsInCombat( halt );
 }
 
 /// @brief Returns SUCCESS while the gnome rests away from the fight. One that needs sleep gets clear of the enemy, then goes to bed.

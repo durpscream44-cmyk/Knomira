@@ -116,6 +116,9 @@ struct Squad
 
 	QList<TargetPriority> priorities;
 
+	SquadDuty duty;        // without a fight
+	SquadDuty alert;       // instead, while raiders are near, if ownAlert is set
+	bool ownAlert = false;
 	bool retreats = false; // to the dorm once more than half are down
 	QMap<unsigned int, SquadPost> posts; // only members the player gave a role
 
@@ -186,6 +189,7 @@ private:
 
 	QHash<unsigned int, MilitaryRole> m_roles;
 	QList<Squad> m_squads;
+	QList<SquadPlace> m_places;
 
 	QHash<unsigned int, unsigned int> m_gnome2Squad;
 
@@ -215,6 +219,17 @@ public slots:
 	/** @brief Gives a squad member a role with its row and rules. */
 	bool setPost( unsigned int gnomeID, const SquadPost& post );
 	bool setRetreats( unsigned int squadID, bool value );
+	/** @brief Sets what a squad does without a fight, or while raiders are near. */
+	bool setDuty( unsigned int squadID, const SquadDuty& duty, bool forAlert );
+	bool clearAlert( unsigned int squadID );
+
+	const QList<SquadPlace>& places() const { return m_places; }
+	const SquadPlace* place( unsigned int id ) const;
+	/** @brief Adds a defend position or patrol area. Returns its id, 0 without tiles. */
+	unsigned int addPlace( const QList<Position>& tiles, bool patrol );
+	/** @brief Removes a place. Squads sent there are off duty again. */
+	bool removePlace( unsigned int id );
+	bool turnPlace( unsigned int id );
 	/** @brief Moves a member to the first position, so it leads. */
 	bool makeLeader( unsigned int gnomeID );
 	bool moveGnomeUp( unsigned int gnomeID );

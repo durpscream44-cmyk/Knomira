@@ -300,3 +300,15 @@ Paired raids with 4 settlers (guard, support mage, attack mage) and a yak, 24 of
 Four plain fighters against 7 raiders: 2.67 without and 2.83 with, no real difference.
 
 `combat_bench`, 1,000 ticks, mean ms per tick, one squad of half the units, which is far beyond the design: 200 units 0.37 to 0.43, 400 units 0.74 to 0.93, with all combat rules 0.86 to 1.11. The squads also made 40 to 100 percent more attacks in that time.
+
+## T138: Squad duties
+
+Part of "Squad rules". Each squad has one duty for quiet times and, if the player wants, another for raids.
+
+- **Kinds:** Off duty, Train, Defend a position, Patrol an area. The raid order starts 12 hours before raiders land and ends when the map is clear.
+- **Places** are drawn like a stockpile, numbered from the lowest free number, shown blue (defend) and violet (patrol), and saved with the colony as `Places`. Removing one sends its squads off duty.
+- **Defending:** everyone gets one tile, the front row at the edge the position faces. Defenders fight whatever comes within 8 tiles of the position and do not run after anything else.
+- **Patrolling:** each member walks from corner to corner on his own.
+- Hunger, thirst and sleep come before duty. Work does not.
+- The recall and the shelter leave squads on duty alone: they are not called home, and the gates do not wait for them. A position outside the wall therefore stays outside during a raid.
+- `KNOMIRA_RAID_SQUAD=1` gives the ten-year test a squad with a raid order behind a gate.

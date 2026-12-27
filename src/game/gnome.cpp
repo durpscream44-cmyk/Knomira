@@ -507,6 +507,8 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "FallBack", std::bind( &Gnome::actionFallBack, this, _1 ) );
 	m_behaviors.insert( "HasSquadPatient", std::bind( &Gnome::conditionHasSquadPatient, this, _1 ) );
 	m_behaviors.insert( "HasSquadMove", std::bind( &Gnome::conditionHasSquadMove, this, _1 ) );
+	m_behaviors.insert( "HasSquadDuty", std::bind( &Gnome::conditionHasSquadDuty, this, _1 ) );
+	m_behaviors.insert( "SquadDuty", std::bind( &Gnome::actionSquadDuty, this, _1 ) );
 	m_behaviors.insert( "SquadMove", std::bind( &Gnome::actionSquadMove, this, _1 ) );
 	m_behaviors.insert( "HasPatient", std::bind( &Gnome::conditionHasPatient, this, _1 ) );
 	m_behaviors.insert( "IsPatient", std::bind( &Gnome::conditionIsPatient, this, _1 ) );
