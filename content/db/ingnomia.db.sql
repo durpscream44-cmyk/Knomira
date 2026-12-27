@@ -11423,7 +11423,7 @@ INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALU
 INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('Lever','Wall|Tree|Construction|Plant|Job','Floor','Wall','0 0 0');
 INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('MechanicalWall','Wall|Tree|Construction|Plant|Job','Floor','Wall','0 0 0');
 INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('PressurePlate','Wall|Tree|Construction|Plant|Job','Floor','Floor','0 0 0');
-INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('AlarmBell','Wall|Tree|Construction|Plant|Job','Floor|AllowBell','Wall','0 0 0');
+INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('AlarmBell','Wall|Tree|Construction|Plant|Job','Floor','Wall','0 0 0');
 INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('WallTorch','Wall|Tree|Construction|Plant|Job','Floor','Wall','0 0 0');
 INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('WallTorch',NULL,'Wall','Wall','-1 0 0');
 INSERT INTO "Items_Tiles" ("ID","Forbidden","Required","Location","Offset") VALUES ('Chest','Wall|Tree|Construction|Plant|Job','Floor|Stockpile','Wall','0 0 0');

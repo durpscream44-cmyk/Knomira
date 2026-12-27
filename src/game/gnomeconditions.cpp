@@ -23,6 +23,7 @@
 #include "../game/animal.h"
 #include "../game/combat.h"
 #include "../game/squadtactics.h"
+#include "townbell.h"
 #include "gnomemanager.h"
 #include "game.h"
 
@@ -90,7 +91,7 @@ BT_RESULT Gnome::conditionIsHungry( bool halt )
 /// @return BT_RESULT::SUCCESS if the gnome must go to or stay in the safe room.
 BT_RESULT Gnome::conditionRecalled( bool halt )
 {
-	if ( conditionAlarm( halt ) == BT_RESULT::FAILURE )
+	if ( conditionAlarm( halt ) == BT_RESULT::FAILURE && !g->bell()->calls( *this ) )
 	{
 		return BT_RESULT::FAILURE;
 	}
@@ -346,6 +347,8 @@ BT_RESULT Gnome::conditionIsTrainer( bool halt )
 /// @return BT_RESULT::SUCCESS if m_roleID is 0 or the role is civilian, BT_RESULT::FAILURE otherwise.
 BT_RESULT Gnome::conditionIsCivilian( bool halt )
 {
+	// The bell already knows who is needed elsewhere.
+	if ( GameState::alarm != 2 && g->bell()->calls( *this ) ) return BT_RESULT::SUCCESS;
 	// A squad that was sent somewhere stays there when everyone else is called home.
 	if ( g->tactics()->onDuty( m_id ) ) return BT_RESULT::FAILURE;
 	bool roleIsCivilian = g->mil()->roleIsCivilian( m_roleID);

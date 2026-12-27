@@ -53,6 +53,7 @@ void main()
 	if ( uZone == 1 ) highlight = vec3( 0.35, 0.80, 0.30 );
 	if ( uZone == 2 ) highlight = vec3( 0.30, 0.60, 1.00 );
 	if ( uZone == 3 ) highlight = vec3( 0.75, 0.45, 0.95 );
+	if ( uZone == 4 ) highlight = vec3( 1.00, 0.70, 0.20 );
 	texel.rgb = mix( texel.rgb, highlight, 0.78 );
 	texel.a *= uZone == 0 ? 0.65 : 0.35;
 	if( texel.a < 0.05 )

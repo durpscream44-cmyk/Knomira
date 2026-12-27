@@ -345,9 +345,11 @@ std::fflush(stdout); }
             auto* smith = build("Weaponsmith");
             const auto shelf = smith->outputPos();
             Position store = shelf;
-            for (int r = 3; r < 8 && store == shelf; ++r)
-                if (const Position at(shelf.x + r, shelf.y, shelf.z); game->w()->isWalkableGnome(at) && !game->wsm()->workshopAt(at)) store = at;
+            for (int r = 3; r < 12 && store == shelf; ++r) for (int side = 0; side < 4 && store == shelf; ++side)
+                if (const Position at(shelf.x + (side == 0 ? r : side == 1 ? -r : 0), shelf.y + (side == 2 ? r : side == 3 ? -r : 0), shelf.z); at.valid() && game->w()->isWalkableGnome(at) && !game->wsm()->workshopAt(at)) store = at;
+            require(!(store == shelf), "No place for the supplies");
             for (int i = 0; i < 12; ++i) inv->createItem(store, "Bar", "Iron");
+            for (int i = 0; i < 4; ++i) inv->createItem(store, "Plank", "Pine");
             for (int i = 0; i < 4; ++i) inv->createItem(store, "String", QString("Cotton"));
             auto* archer = game->gm()->gnomes().first();
             Gear gear;

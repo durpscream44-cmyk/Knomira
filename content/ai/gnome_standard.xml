@@ -62,6 +62,13 @@
         </Fallback>
     </BehaviorTree>
     <!--  ===================================  -->
+    <BehaviorTree ID="RingBell">
+        <SequenceStar>
+            <Condition ID="RingsBell"/>
+            <Action ID="AbortJob"/>
+            <Action ID="RingBell"/>
+        </SequenceStar>
+    </BehaviorTree>
     <BehaviorTree ID="ArmUp">
         <SequenceStar>
             <Condition ID="NeedsArms"/>
@@ -370,6 +377,7 @@
     <!--  ===================================  -->
     <BehaviorTree ID="MainTree">
         <Fallback>
+            <SubTree ID="RingBell"/>
             <SubTree ID="AlarmTree"/>
             <SubTree ID="SquadOrders"/>
             <SubTree ID="Combat"/>

@@ -336,3 +336,15 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - Priority 9 (`JobManager::Urgent`) goes before everyone's own order of work, and material inherits the priority of its site. Gates sometimes took 5000 to 8000 ticks to close because their blocks waited behind ordinary hauling. That killed five settlers in one ten-year run.
 - Hand axe, battle axe and claymore are items now, all melee weapons can be worn. Weapons above 10 damage swing one tick slower per point, hammers bruise. The gear box recipe made an item that did not exist.
 - Item limits name the workshop to build when nobody can make something.
+
+## T142: Town bell
+
+`src/game/townbell.*`, HUD section TOWN BELL (`bell_controls.h`). The engine's alarm bell item may now stand anywhere, not only in a dining room.
+
+- Someone runs to the bell and rings it: the chosen settler, the nearest of a chosen squad, or whoever is nearest. If the ringer falls or cannot get there, another one goes.
+- Then everyone gathers at the chosen room or tile, by default on the 5 × 5 tiles around the bell. The place shows as a gold zone.
+- Rung by itself when raiders arrive ("Ring for raids", on by default), unless the shelter already handles the raid. During a raid squads with a post or with orders to attack raiders stay out. In peace everyone comes, squads on duty too.
+- Ends with the raid, with "All clear", or after 12 hours without raiders. After "All clear" during a raid it does not ring by itself again until the next one.
+- While the gates are being closed nobody is called, because hands are needed there. Hunger, thirst and exhaustion still come first (`conditionRecalled`).
+- Saved as `GameState::townBell`. `BehaviorTree RingBell` runs before `AlarmTree`. A bell that is taken down comes back as an item; before, it was lost.
+- There is no bell sound yet.

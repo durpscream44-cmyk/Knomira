@@ -40,6 +40,7 @@
 #include "../game/combat.h"
 #include "../game/medicine.h"
 #include "../game/squadtactics.h"
+#include "../game/townbell.h"
 #include "../game/newgamesettings.h"
 #include "../game/roommanager.h"
 #include "../game/soundmanager.h"
@@ -119,6 +120,7 @@ Game::Game( QObject* parent ) :
 	m_combat.reset( new Combat( this ) );
 	m_medicine.reset( new Medicine( this ) );
 	m_tactics.reset( new SquadTactics( this ) );
+	m_bell.reset( new TownBell( this ) );
 	m_gnomeManager		= new GnomeManager( this );
 	m_militaryManager	= new MilitaryManager( this );
 
@@ -244,6 +246,7 @@ void Game::loop()
 
 			m_medicine->onTick( GameState::tick );
 			m_tactics->onTick( GameState::tick );
+			m_bell->onTick( GameState::tick );
 			// process gnomes
 			QElapsedTimer timer2;
 			timer2.start();
@@ -617,6 +620,11 @@ World*				Game::w(){ return m_world.get(); }
 SpriteFactory*		Game::sf(){ return m_sf.get(); }
 RoomManager*		Game::rm(){ return m_roomManager; }
 GnomeManager*		Game::gm(){ return m_gnomeManager; }
+TownBell* Game::bell()
+{
+	return m_bell.get();
+}
+
 SquadTactics* Game::tactics()
 {
 	return m_tactics.get();

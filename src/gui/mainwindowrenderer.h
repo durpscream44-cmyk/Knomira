@@ -45,7 +45,7 @@ class MainWindowRenderer : public QObject
 
 public:
 	/// @brief Kinds of zones, shown in different colors.
-	enum ZoneKind { FARM_ZONE = 1, DEFEND_ZONE = 2, PATROL_ZONE = 3 };
+	enum ZoneKind { FARM_ZONE = 1, DEFEND_ZONE = 2, PATROL_ZONE = 3, GATHER_ZONE = 4 };
 	/// @brief Zones to show on the ground, tile id to kind.
 	void setZones( const QMap<unsigned int, int>& zones );
 

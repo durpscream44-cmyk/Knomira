@@ -178,6 +178,10 @@ protected:
 	BT_RESULT conditionHasSquadPatient( bool halt = false );
 	BT_RESULT conditionHasSquadMove( bool halt = false );
 	BT_RESULT actionSquadMove( bool halt = false );
+	BT_RESULT conditionRingsBell( bool halt = false );
+	BT_RESULT actionRingBell( bool halt = false );
+	BT_RESULT conditionIsInSafeRoom( bool halt );
+	BT_RESULT actionGetSafeRoomPosition( bool halt );
 	BT_RESULT conditionNeedsArms( bool halt = false );
 	BT_RESULT actionArmUp( bool halt = false );
 	BT_RESULT conditionHasSquadDuty( bool halt = false );

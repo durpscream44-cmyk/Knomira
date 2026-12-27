@@ -37,6 +37,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
 | Crossbows and equipment | done (T140) |
 | Build menu for everything, emergencies first | done (T141) |
+| Town bell | done (T142) |
 | Pack beast, own squad screen | open |
 
 ## Differences from the documents

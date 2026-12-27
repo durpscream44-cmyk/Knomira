@@ -46,6 +46,7 @@
 #include "../game/jobmanager.h"
 #include "../game/mechanismmanager.h"
 #include "../game/militarymanager.h"
+#include "../game/townbell.h"
 #include "../game/neighbormanager.h"
 #include "../game/plant.h"
 #include "../game/room.h"
@@ -544,6 +545,7 @@ QJsonArray IO::jsonArrayGame()
 
 	GameState::neighbors = g->nm()->serialize();
 	GameState::military  = g->mil()->serialize();
+	GameState::townBell  = g->bell()->serialize();
 
 	g->mil()->save(); // TODO why this? maybe move it into serialize
 

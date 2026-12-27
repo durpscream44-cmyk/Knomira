@@ -65,6 +65,7 @@
 #include "colony_work_orders.h"
 #include "item_limits.h"
 #include "gear.h"
+#include "bell_controls.h"
 #include "build_menu.h"
 #include "colony_alerts.h"
 #include "colony_shelter.h"
@@ -255,9 +256,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 124> WorldButtonIds{
+constexpr std::array<const char*, 129> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_auto", "bell_keeper", "bell_here", "bell_home", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -641,6 +642,8 @@ public:
         if (action == "shelter_gate") shelter_.toggleGate(game, selectedFarmTile_ ? Position(selectedFarmTile_) : Position());
         if (action == "shelter_toggle") shelter_.toggle(game);
         if (action == "shelter_auto") shelter_.toggleAutomatic();
+        if (game && action.rfind("bell_",0) == 0)
+            bellNote_ = BellControls::act(game,QString::fromStdString(action),engineProbe_ ? engineProbe_->selectedSettler() : 0,selectedFarmTile_ ? Position(selectedFarmTile_) : Position());
         if (action == "work_open") OpenJobs();
         if (game && action == "work_keep") workNote_ = work_.keepAll(game);
         if (game && action == "work_back") workNote_ = work_.bringBack(game);
@@ -707,6 +710,7 @@ public:
             if (showZones_) for (auto id : fields_.zone) zones.insert(id,MainWindowRenderer::FARM_ZONE);
             if (showZones_ && game) for (const auto& place : game->mil()->places())
                 for (const auto& tile : place.tiles) zones.insert(tile.toInt(),place.patrol ? MainWindowRenderer::PATROL_ZONE : MainWindowRenderer::DEFEND_ZONE);
+            if (showZones_) for (const auto& tile : game->bell()->ground()) zones.insert(tile.toInt(),MainWindowRenderer::GATHER_ZONE);
             worldRenderer_->setZones(zones);
         }
         label("zones_show",showZones_ ? "Show zones ON" : "Show zones OFF");
@@ -720,6 +724,15 @@ public:
         label("shelter_status",EscapeRmlText(shelter_.status));
         label("shelter_toggle",shelter_.active() ? "Open gates" : "Call home and close gates");
         label("shelter_auto",shelter_.automatic ? "Close for raids ON" : "Close for raids OFF");
+        if (game) {
+            const auto* bell = game->bell();
+            label("bell_status",EscapeRmlText(!bellNote_.isEmpty() ? bellNote_ : bell->status()));
+            label("bell_ring",bell->state() == TownBell::QUIET ? "Ring the bell" : bell->state() == TownBell::ORDERED ? "Do not ring" : "All clear");
+            label("bell_auto",bell->automatic ? "Ring for raids ON" : "Ring for raids OFF");
+            label("bell_keeper",EscapeRmlText("Rung by: " + BellControls::keeper(game)));
+            label("bell_home",bell->hasPlace() ? "Gather at bell" : "Gathers at bell");
+            if (action.empty()) bellNote_.clear();
+        }
         label("raid_alert",EscapeRmlText(shelter_.warning));
         if (auto* alert = document_->GetElementById("raid_alert"))
             alert->SetProperty("display", shelter_.warning.isEmpty() ? "none" : "block");
@@ -795,6 +808,7 @@ public:
                 gear_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
             gather_.feed(game,orders_);
             shelter_.watch(game);
+            BellControls::follow(game,shelter_);
             fields_.update(game, orders_.enabled, orders_.needs, shelter_);
             if (GameState::tick >= coverageCheck_ || GameState::tick + 1200 < coverageCheck_) {
                 coverageCheck_ = GameState::tick + 600;
@@ -3388,7 +3402,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_auto", "bell_keeper", "bell_here", "bell_home", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3574,7 +3588,7 @@ private:
     ItemLimits limits_;
     WorkerCoverage::Report coverage_;
     quint64 coverageCheck_ = 0;
-    QString workNote_;
+    QString workNote_, bellNote_;
     GatherManager gather_;
     Gear gear_;
     BuildMenu build_;
@@ -3641,7 +3655,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
                                   Qt::QueuedConnection);
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-    } else if (id == "auto_orders" || id.rfind("history_",0) == 0 || id.rfind("need_",0) == 0 || id.rfind("limit_",0) == 0 || id.rfind("shelter_",0) == 0 || id.rfind("work_",0) == 0) {
+    } else if (id == "auto_orders" || id.rfind("history_",0) == 0 || id.rfind("need_",0) == 0 || id.rfind("limit_",0) == 0 || id.rfind("shelter_",0) == 0 || id.rfind("bell_",0) == 0 || id.rfind("work_",0) == 0) {
         window_->ColonyHistory(id);
     } else if (id == "world_pause" || id == "world_resume") {
         window_->SetSimulationPaused(id == "world_pause");

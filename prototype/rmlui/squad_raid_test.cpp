@@ -30,6 +30,7 @@
 
 #include "combat_controls.h"
 #include "gear.h"
+#include "bell_controls.h"
 
 #include <QApplication>
 #include <QDir>
@@ -1054,6 +1055,124 @@ static void crossbows(GameManager& manager, EventConnector* connector) {
     require(!archer->carriedBolts(), "He kept bolts without a crossbow");
 }
 
+static void townBell(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 14);
+    auto* bell = game->bell();
+    auto* mil = game->mil();
+    auto* inv = game->inv();
+    const auto crew = game->gm()->gnomes();
+    using B = TownBell;
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; i += 20) {
+            for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100);
+            advance(manager, 20);
+        }
+    };
+    const auto until = [&](auto done) { int waited = 0; for (; waited < 3000 && !done(); waited += 20) run(20); return done() ? waited : -1; };
+    const auto here = [&] { int count = 0; for (auto* gnome : game->gm()->gnomes()) count += bell->gathered(gnome->getPos()); return count; };
+    const auto scatter = [&] { for (int i = 0; i < 4; ++i) crew[i]->forceMove(Position(at.x + 11 + i % 2, at.y - 1 + i, at.z)); };
+
+    require(bell->order().contains("Build an alarm bell") && bell->state() == B::QUIET, "Rang a bell that does not exist");
+    // Placed in the open, not in a dining room.
+    const auto item = inv->createItem(at, "AlarmBell", QList<unsigned int>{inv->createItem(at, "AlarmBellBell", "Iron"), inv->createItem(at, "AlarmBellBase", "Oak")});
+    inv->pickUpItem(item, crew[0]->id());
+    require(game->w()->constructItem("AlarmBell", at, 0, {item}, at), "The bell cannot stand in the open");
+    inv->destroyObject(item); // as the builder does
+
+    // Peace: the chosen settler rings, everyone comes, a squad on duty as well.
+    GameState::squadRules = true;
+    scatter();
+    for (int i = 0; i < 2; ++i) require(mil->moveGnomeDown(crew[i]->id()), "Could not form a squad");
+    const auto squad = mil->getSquadForGnome(crew[0]->id())->id;
+    const auto post = mil->addPlace({Position(at.x + 12, at.y, at.z), Position(at.x + 12, at.y + 1, at.z)}, false);
+    mil->setDuty(squad, {SquadDuty::DEFEND, post}, false);
+    run(60);
+    bell->setKeeper(crew[2]->id(), 0);
+    require(bell->order().isEmpty() && bell->state() == B::ORDERED && bell->ringer() == crew[2]->id(), "The keeper was not sent");
+    require(!bell->calls(*crew[3]), "Called before the bell rang");
+    const int rang = until([&] { return bell->state() == B::RUNG; });
+    const int came = until([&] { return here() == 4; });
+    std::printf("Bell: rung after %d ticks, all four there after %d more. %s\n", rang, came, qPrintable(bell->status()));
+    require(rang >= 0 && came >= 0, "Not everyone came to the bell");
+    run(600);
+    require(here() >= 3, "They did not stay");
+
+    // Another place, and it is saved.
+    require(!bell->setPlace(Position(at.x + 7, at.y, at.z)).isEmpty() && until([&] { return here() == 4 && !bell->gathered(at); }) >= 0, "They did not go to the gathering place");
+    GameState::townBell = bell->serialize();
+    TownBell again(game);
+    again.init();
+    require(again.state() == B::RUNG && again.place() == bell->place() && again.keeper() == crew[2]->id() && again.bell() == at && again.automatic, "The bell was not saved");
+    bell->allClear();
+    require(bell->state() == B::QUIET && !bell->calls(*crew[3]), "All clear did not end the call");
+    // Forgotten calls end by themselves.
+    bell->order();
+    require(until([&] { return bell->state() == B::RUNG; }) >= 0, "Second ring failed");
+    run(B::PeaceHours * 600 + 100);
+    require(bell->state() == B::QUIET, "A forgotten call never ended");
+
+    // A raid: the guards ring, those who fight stay out, the others gather until it is over.
+    bell->setPlace(Position());
+    bell->setKeeper(0, squad);
+    scatter();
+    const auto spawn = [&](const Position& where) {
+        auto* m = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", where, Gender::MALE, true, false, 1));
+        m->setRaider();
+        return m;
+    };
+    bell->sheltered = true;
+    // Far away and walled off by distance, so that nobody is attacked.
+    Position edge(at.x > 32 ? 4 : 59, at.y > 32 ? 4 : 59, at.z);
+    for (int i = 0; i < 40 && !game->w()->isWalkableGnome(edge); ++i) edge.x += at.x > 32 ? 1 : -1;
+    auto* raider = spawn(edge);
+    const auto id = raider->id();
+    const auto still = [&] { if (auto* m = game->cm()->monster(id)) m->forceMove(edge); };
+    still(); advance(manager, 60);
+    require(bell->state() == B::QUIET, "Rang although the gates are shut");
+    bell->sheltered = false;
+    advance(manager, 31); still();
+    require(bell->state() == B::ORDERED && (bell->ringer() == crew[0]->id() || bell->ringer() == crew[1]->id()), "The bell squad was not sent");
+    for (int i = 0; i < 100 && bell->state() != B::RUNG; ++i) { advance(manager, 10); still(); }
+    require(bell->state() == B::RUNG && bell->calls(*crew[2]) && bell->calls(*crew[3]) && !bell->calls(*crew[0]) && !bell->calls(*crew[1]), "The wrong people were called");
+    bell->closing = true;
+    require(!bell->calls(*crew[2]), "Called away while the gates are being closed");
+    bell->closing = false;
+    for (int i = 0; i < 200 && !(bell->gathered(crew[2]->getPos()) && bell->gathered(crew[3]->getPos())); ++i) { advance(manager, 10); still(); }
+    require(bell->gathered(crew[2]->getPos()) && bell->gathered(crew[3]->getPos()) && !bell->gathered(crew[0]->getPos()), "They did not retreat to the bell");
+    // The player ends it during the raid: no second ring by itself.
+    bell->allClear();
+    for (int i = 0; i < 12; ++i) { advance(manager, 10); still(); }
+    require(bell->state() == B::QUIET, "Rang again after the player ended it");
+    require(bell->order().isEmpty(), "Could not ring again by hand");
+    // The ringer falls, someone else takes over.
+    const auto fallen = bell->ringer();
+    game->gm()->gnome(fallen)->attack(DT_BLUNT, AH_HIGH, 500, 500, at, 0);
+    for (int i = 0; i < 200 && bell->state() != B::RUNG; ++i) { advance(manager, 10); still(); }
+    require(bell->state() == B::RUNG && (!game->gm()->gnome(fallen) || game->gm()->gnome(fallen)->isDead()), "Nobody took over from the fallen ringer");
+    game->cm()->removeCreature(id);
+    advance(manager, 60);
+    require(bell->state() == B::QUIET, "The call did not end with the raid");
+
+    // The buttons.
+    const auto press = [&](const char* what, unsigned int who = 0) { return BellControls::act(game, what, who, Position()); };
+    press("bell_keeper"); require(BellControls::keeper(game) == "anyone", "Keeper was not cleared");
+    press("bell_keeper", crew[3]->id()); require(bell->keeper() == crew[3]->id(), "Could not choose the selected settler");
+    press("bell_keeper", crew[3]->id()); require(BellControls::keeper(game) == "anyone", "Keeper without a squad did not go back to anyone");
+    press("bell_auto"); require(!bell->automatic, "Could not switch raids off");
+    press("bell_ring"); require(bell->state() == B::ORDERED, "The button did not order a ring");
+    press("bell_ring"); require(bell->state() == B::QUIET, "The button did not take it back");
+
+    // Taken down, it can be used again.
+    const bool taken = game->w()->deconstruct(at, at, false);
+    std::printf("Bell taken down %d, in stock %d of %d\n", taken, int(inv->itemCount("AlarmBell", "any")), int(inv->itemCountWithInJob("AlarmBell", "any")));
+    require(taken && inv->itemCount("AlarmBell", "any") == 1, "The bell was lost when taken down");
+    advance(manager, 60);
+    require(bell->bell().isZero() && bell->order().contains("Build"), "The bell still rings after it is gone");
+    GameState::squadRules = false;
+    std::puts("Bell: raid, relief, all clear and saving work");
+}
+
 static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed, int raiders = 5, bool exhaustion = false, bool rules = false) {
     auto* game = fresh(manager, connector, seed);
     const auto battle = setup(game, features, raiders);
@@ -1208,6 +1327,7 @@ int main(int argc, char** argv) {
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
         crossbows(manager, connector);
+        townBell(manager, connector);
 
         // The same raid with everything off, twice, then on, twice. Equal runs must match exactly.
         const auto plain = encounter(manager, connector, false, 7);

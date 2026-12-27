@@ -1157,6 +1157,7 @@ bool World::constructItem( QString itemSID, Position pos, int rotation, QList<un
 		case CI_LIGHT:
 		case CI_FARMUTIL:
 		case CI_MECHANISM:
+		case CI_ALARMBELL:
 			destroyAfterInstall = true;
 			break;
 		default:
@@ -1367,7 +1368,7 @@ bool World::deconstruct2( QVariantMap constr, Position decPos, bool isFloor, Pos
 		QString type  = constr.value( "Type" ).toString();
 		QString group = constr.value( "Group" ).toString();
 		// TODO remove this workaround
-		if( g->inv()->itemSID( itemID ) == "AlarmBell" )
+		if( itemID && g->inv()->itemSID( itemID ) == "AlarmBell" )
 		{
 			group = "AlarmBell";
 		}
