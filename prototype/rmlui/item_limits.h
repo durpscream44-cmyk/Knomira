@@ -3,6 +3,7 @@
 // started, so orders do not flicker around one number. Saved with the colony.
 #pragma once
 #include "workshop_orders.h"
+#include "../../src/gui/strings.h"
 #include "gather_manager.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/base/logger.h"
@@ -135,6 +136,20 @@ private:
     struct Gathering { const GatherManager& manager; bool foodShort; };
     enum class Outcome { Queued, Working, Missing };
 
+    // Which workshop to build for an item nobody makes yet, the simplest first.
+    static QString makers(const QString& item) {
+        static const auto shops = [] {
+            QHash<QString,QStringList> out;
+            for (const auto& row : DB::selectRows("Workshops"))
+                for (const auto& craft : row.value("Crafts").toString().split('|',Qt::SkipEmptyParts))
+                    if (const auto made = outputOf(craft); !made.isEmpty() && !out[made].contains(row.value("ID").toString())) out[made] << row.value("ID").toString();
+            return out;
+        }();
+        QStringList names;
+        for (const auto& shop : shops.value(item)) if (names.size() < 3) names << S::s("$WorkshopName_" + shop);
+        return names.join(" or ");
+    }
+
     // Queue one batch of the item, or of the first missing ingredient we can make.
     static Outcome make(Game* game, const QString& item, int amount, const Gathering& by, QSet<QString>& visited, int depth, QString& detail) {
         if (depth >= MaxDepth || visited.contains(item)) return Outcome::Missing;
@@ -172,7 +187,7 @@ private:
         }
         if (by.manager.gather(game,item,amount,by.foodShort,detail)) return Outcome::Working;
         // Name the ingredient closest to the item the player asked for.
-        detail = !recipe && GatherManager::gatherable(item) ? "No ripe or grown " + item + " near home." : !recipe ? "No workshop makes " + item + "." : "Needs " + missing.join(" or ") + ".";
+        detail = !recipe && GatherManager::gatherable(item) ? "No ripe or grown " + item + " near home." : !recipe ? (makers(item).isEmpty() ? "No workshop makes " + item + "." : "Build a workshop for " + item + ": " + makers(item) + ".") : "Needs " + missing.join(" or ") + ".";
         return Outcome::Missing;
     }
 };

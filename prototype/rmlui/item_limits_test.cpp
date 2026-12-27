@@ -353,7 +353,7 @@ std::fflush(stdout); }
             Gear gear;
             require(!count("Crossbow") && !count("CrossbowBolt"), "The caravan already brought crossbows");
             Gear::act(game, archer->id(), "gear_make");
-            Gear::act(game, archer->id(), "gear_weapon"); Gear::act(game, archer->id(), "gear_weapon");
+            while (Gear::kitOf(game, archer).weapon != "Crossbow") Gear::act(game, archer->id(), "gear_weapon");
             gear.update(game, {}, false);
             require(smith->jobList().isEmpty(), "Gear was made while switched off");
             Gear::act(game, archer->id(), "gear_make");

@@ -13,7 +13,7 @@
 
 struct Gear {
     static constexpr int BoltsSpare = 20;
-    static QStringList weapons() { return {"None","Sword","Crossbow"}; }
+    static QStringList weapons() { return {"None","Sword","HandAxe","BattleAxe","Claymore","Hammer","Warhammer","Crossbow"}; }
     static QStringList armors() { return {"None","Leather","Bone","Chainmail","Plate","HeavyPlate"}; }
     static QStringList pieces() { return {"HeadArmor","ChestArmor","ArmArmor","HandArmor","LegArmor","FootArmor","RightHandHeld"}; }
 

@@ -65,6 +65,7 @@
 #include "colony_work_orders.h"
 #include "item_limits.h"
 #include "gear.h"
+#include "build_menu.h"
 #include "colony_alerts.h"
 #include "colony_shelter.h"
 #include "combat_controls.h"
@@ -254,9 +255,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 117> WorldButtonIds{
+constexpr std::array<const char*, 124> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -360,6 +361,7 @@ public:
         limits_ = {};
         gather_ = {};
         gear_ = {};
+        build_ = {};
         coverage_ = {};
         coverageCheck_ = 0;
         shelter_ = {};
@@ -465,6 +467,8 @@ public:
         orders_.restore();
         limits_.restore();
         gather_.restore();
+        build_.restore();
+        RefreshBuildMenu();
         shelter_.restore();
         work_.restore();
         fields_.restore();
@@ -783,6 +787,10 @@ public:
             // Asked for only when a limit is due, because it counts the whole stock.
             if (!limits_.minimums.isEmpty() && GameState::tick >= limits_.nextCheck)
                 limits_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
+            if (!build_.wanted.isEmpty() && GameState::tick >= build_.nextCheck) {
+                build_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
+                RefreshBuildMenu();
+            }
             if (Gear::makes() && GameState::tick >= gear_.nextCheck)
                 gear_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
             gather_.feed(game,orders_);
@@ -886,7 +894,7 @@ public:
         const auto* state = gnome ? gnome->combatState() : nullptr;
         auto* beast = CombatControls::beastOf(game, settler);
         const auto kit = gnome ? Gear::kitOf(game, gnome) : Gear::Kit();
-        label("gear_weapon", EscapeRmlText("Weapon: " + kit.weapon));
+        label("gear_weapon", EscapeRmlText("Weapon: " + (kit.weapon == "None" ? QString("none") : S::s("$ItemName_" + kit.weapon))));
         label("gear_armor", EscapeRmlText("Armor: " + (kit.armor == "HeavyPlate" ? QString("Heavy plate") : kit.armor)));
         label("gear_make", onOff("Make gear", Gear::makes()));
         if (gnome) label("gear_status", EscapeRmlText(Gear::status(game, gnome)));
@@ -1070,7 +1078,7 @@ public:
         };
         if (!shop || shop->crafts().isEmpty()) {
             recipeShop_ = 0;
-            write("recipe_title", "Inspect a kitchen, distillery or sawmill.");
+            write("recipe_title", "Click a workshop on the map to see its recipes.");
             write("recipe_inputs", "Choose a workshop to see its ingredients.");
             write("recipe_status", "");
             return;
@@ -1141,6 +1149,43 @@ public:
         write("recipe_status", EscapeRmlText(QString("%1 | %2 queued%3  %4")
               .arg(order.ready() ? "Ready" : "Short on supplies").arg(batches)
               .arg(repeating ? " | Repeating" : "").arg(recipeMessage_)));
+    }
+
+    void RefreshBuildMenu() {
+        if (!worldViewActive_ || !document_) return;
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        const auto write = [&](const char* id, const QString& text) {
+            const auto rml = EscapeRmlText(text);
+            if (auto* element = document_->GetElementById(id)) if (element->GetInnerRML() != rml) element->SetInnerRML(rml);
+        };
+        const auto& entry = build_.entry();
+        write("build_kind", build_.at().name);
+        write("build_name", QString("%1 (%2 of %3)").arg(entry.name).arg(build_.chosen.value(build_.kind) + 1).arg(build_.at().entries.size()));
+        write("build_status", build_.status(game));
+        write("build_material", "Material: " + (build_.material == "any" ? QString("any") : S::s("$MaterialName_" + build_.material)));
+        write("build_place", designationActive_ && build_.active() ? "Stop" : "Start");
+        write("build_turn", QString("Turn (%1)").arg(Global::sel ? Global::sel->rotation() : 0));
+    }
+
+    void QueueBuildAction(const std::string& action) {
+        QMetaObject::invokeMethod(this, [this, action] {
+            if (!worldViewActive_ || !Global::sel || !document_) return;
+            auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+            const bool placing = designationActive_ && build_.active();
+            if (action == "build_kind") build_.turnKind(1);
+            else if (action == "build_prev") build_.browse(-1);
+            else if (action == "build_next") build_.browse(1);
+            else if (action == "build_material") build_.turnMaterial(game);
+            else if (action == "build_turn") Global::sel->rotate();
+            else if (action == "build_parts" && game) build_.askForParts(game);
+            // While placing, another choice takes effect right away.
+            const bool changed = action == "build_kind" || action == "build_prev" || action == "build_next" || action == "build_material";
+            if (action == "build_place" || (placing && changed)) {
+                designationActive_ = !(action == "build_place" && placing);
+                if (designationActive_) build_.place(); else Global::sel->clear();
+            }
+            RefreshDesignationMode();
+        }, Qt::QueuedConnection);
     }
 
     void ToggleWorkshop(const QString& type) {
@@ -1294,7 +1339,8 @@ public:
         const bool stockpile = Global::sel && Global::sel->action() == "CreateStockpile";
         const bool farm = Global::sel && Global::sel->action() == "CreateFarm";
         const bool dorm = Global::sel && Global::sel->action() == "CreateDorm";
-        const bool bed = Global::sel && Global::sel->action() == "BuildItem";
+        const bool bed = Global::sel && Global::sel->action() == "BuildItem" && Global::sel->itemID() == "Bed";
+        const bool other = designationActive_ && build_.active();
         const bool room = Global::sel && Global::sel->action() == "CreateRoom";
         const bool floor = Global::sel && Global::sel->action() == "BuildFloor";
         const bool wall = Global::sel && Global::sel->action() == "BuildWall";
@@ -1335,7 +1381,7 @@ public:
         if (auto* button = document_->GetElementById("toggle_distillery"))
             button->SetInnerRML(distillery && designationActive_ ? "Cancel distillery placement" : "Build distillery");
         if (auto* status = document_->GetElementById("action_status"))
-            status->SetInnerRML(distillery ? "Distillery: click a clear area to place the construction job." :
+            status->SetInnerRML(other ? EscapeRmlText(build_.entry().name + ": " + build_.entry().hint + " Right-click cancels.") : distillery ? "Distillery: click a clear area to place the construction job." :
                 kitchen ? "Kitchen: click a clear area to place the construction job." :
                 sawmill ? "Sawmill: click a clear area to place the construction job." :
                 wall ? "Choose two corners on clear floor to build the wall." :
@@ -1350,6 +1396,7 @@ public:
                 ? (designationActive_ ? "Mining designation: click two corners to queue jobs."
                                       : "Mode: mining preview (map clicks never queue jobs)")
                 : "Mode: tile inspection");
+        RefreshBuildMenu();
         if (hasWorldPointerPosition_)
             UpdateProbeMouse(lastWorldPointerPosition_, Qt::NoModifier);
         requestUpdate();
@@ -2478,7 +2525,7 @@ protected:
             if (!worldPanning_) {
                 const bool miningPreview = Global::sel && Global::sel->action() == "Mine" && !designationActive_;
                 const bool order = Global::sel && designationActive_ &&
-                    isWorldProbeDesignation(Global::sel->action());
+                    (isWorldProbeDesignation(Global::sel->action()) || BuildMenu::known(Global::sel->action()));
                 const QString orderAction = order ? Global::sel->action() : QString();
                 if (Global::sel && !Global::sel->hasAction() &&
                     qEnvironmentVariable("KNOMIRA_PROBE_FRAME_CHECK") == "1") {
@@ -2512,7 +2559,7 @@ protected:
                         const auto& selection = Global::sel->getSelection();
                         if (!Global::sel->hasFirstClick() &&
                             (selection.isEmpty() || !selection.first().second)) {
-                            if (status) status->SetInnerRML(orderAction == "Mine"
+                            if (status) status->SetInnerRML(build_.active() && orderAction != "Mine" ? EscapeRmlText(build_.entry().name + " is not possible here.") : orderAction == "Mine"
                                 ? "Cannot mine this tile. Select a mineable wall."
                                 : orderAction == "FellTree" ? "Cannot fell this tile. Select a tree."
                                 : orderAction == "CreateFarm" ? "Cannot create a farm here. Select walkable soil."
@@ -2623,11 +2670,12 @@ protected:
                             status->SetInnerRML("Stockpile designation completed | Total stockpiles: " + std::to_string(count));
                         } else {
                             const int added = engineProbe_->jobCount() - before;
-                            status->SetInnerRML(std::string(orderAction == "Mine" ? "Mining" :
+                            RefreshBuildMenu();
+                            status->SetInnerRML((build_.active() ? EscapeRmlText(build_.entry().name) : std::string(orderAction == "Mine" ? "Mining" :
                                 orderAction == "BuildItem" ? "Bed" :
                                 orderAction == "BuildFloor" ? "Plank floor" :
                                 orderAction == "BuildWall" ? "Wall" :
-                                orderAction == "BuildWorkshop" ? "Workshop" : "Tree felling") +
+                                orderAction == "BuildWorkshop" ? "Workshop" : "Tree felling")) +
                                 " designation | Jobs added: " + std::to_string(added) +
                                 " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
                         }
@@ -3340,7 +3388,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3529,6 +3577,7 @@ private:
     QString workNote_;
     GatherManager gather_;
     Gear gear_;
+    BuildMenu build_;
     ColonyShelter shelter_;
     FarmManager fields_;
     ColonyAlerts alerts_;
@@ -3613,6 +3662,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->QueueSquadAction(id);
     } else if (id.rfind("combat_", 0) == 0 || id.rfind("teach_", 0) == 0 || id.rfind("beast_", 0) == 0 || id.rfind("gear_", 0) == 0 || id.rfind("rule_", 0) == 0 || id.rfind("duty_", 0) == 0 || id == "squad_raiders") {
         window_->QueueCombatAction(id);
+    } else if (id.rfind("build_", 0) == 0) {
+        window_->QueueBuildAction(id);
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();
     } else if (id == "toggle_mine_designation") {

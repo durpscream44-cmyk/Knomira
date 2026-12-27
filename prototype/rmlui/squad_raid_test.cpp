@@ -972,7 +972,8 @@ static void crossbows(GameManager& manager, EventConnector* connector) {
 
     // The choice under Equipment becomes a uniform, and pressing on comes back to nothing.
     const auto press = [&](const char* id) { return Gear::act(game, archer->id(), id); };
-    press("gear_weapon"); press("gear_weapon"); press("gear_armor");
+    while (Gear::kitOf(game, archer).weapon != "Crossbow") press("gear_weapon");
+    press("gear_armor");
     require(Gear::kitOf(game, archer) == Gear::Kit{"Crossbow", "Leather"} && mil->roleIsCivilian(archer->roleID()), "The chosen gear was not stored");
     auto need = Gear::missing(game, archer);
     require(need.value("Crossbow") == 1 && !need.contains("CrossbowBolt") && need.value("LeatherHelm") == 1 && need.size() == 7, "Missing gear is counted wrongly");
@@ -1068,6 +1069,18 @@ static QString encounter(GameManager& manager, EventConnector* connector, bool f
         gnome->armNow();
         require(gnome->equipment().rightHandHeld.item == "Sword", "Could not hand out a sword");
         if (!i) std::printf("Strength %d %d %d %d\n", game->gm()->gnomes()[0]->attribute("Str"), game->gm()->gnomes()[1]->attribute("Str"), game->gm()->gnomes()[2]->attribute("Str"), game->gm()->gnomes()[3]->attribute("Str"));
+    }
+    // KNOMIRA_WEAPON gives everyone one kind of weapon.
+    if (const auto kind = qEnvironmentVariable("KNOMIRA_WEAPON"); !kind.isEmpty()) for (auto* gnome : game->gm()->gnomes()) {
+        auto* inv = game->inv();
+        const auto here = gnome->getPos();
+        QList<unsigned int> parts;
+        for (const auto& row : DB::selectRows("Items_Components", "ID", kind)) parts << inv->createItem(here, row.value("ItemID").toString(), QString("Iron"));
+        gnome->setSkillLevel("Melee", 400);
+        Gear::give(game, gnome, {kind, "None"});
+        inv->createItem(here, kind, parts);
+        gnome->armNow();
+        require(gnome->equipment().rightHandHeld.item == kind, "Could not hand out the weapon");
     }
     // KNOMIRA_CROSSBOWS arms that many of the squad with one instead of a sword.
     for (int i = 0; i < qEnvironmentVariableIntValue("KNOMIRA_CROSSBOWS"); ++i) {

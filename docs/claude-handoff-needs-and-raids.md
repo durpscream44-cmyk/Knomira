@@ -320,3 +320,19 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 ## T139: Who does the work
 
 `prototype/rmlui/worker_coverage.h`, checked once an hour. If work is waiting that nobody may do, the JOBS section says so and an alert is raised once per skill. It also names skills nobody has at 5 or higher, and warns when more than 4 in 10 put hauling first. Squads on duty do not count as workers. Nobody's numbers are changed. "Save all jobs" and "Bring back jobs" keep one set of everyone's numbers, saved as `WorkKept`.
+
+## T140: Weapons, armor and crossbows
+
+- The Noesis-free game had no way to equip anyone. EQUIPMENT (`gear.h`) gives a settler or a whole squad a weapon and a kind of armor. A choice becomes a shared role named "Gear: …" with a uniform and is marked civilian, so the shelter still calls its owner home. `ColonyPlan["GearByHand"]` switches off making missing pieces.
+- Crossbow, stock, bow and bolts existed only as recipes. They are now items with sprites and shops: stock at the carpenter, stone bolts at the stonecarver, the rest at the weaponsmith. `src/game/arms.cpp` holds shooting, bolts and `ArmUp`, which fetches the weapon when duty calls and bolts when there is time.
+- `AttackSlot::SHOT`: 8 tiles, 24 damage, penetration 2, one shot per 30 ticks less skill, half as long again with an enemy in reach. A miss leaves the bolt at the target. Guards do not intercept shots.
+- Strength now counts with a weapon. Before, a sword (10) did no more than two fists (2 × Strength). 24 paired raids against 9 raiders, survivors of 4: fists 0.75, two swords 1.63, two crossbows 2.29, four swords 2.83.
+- Back row fighters without spell or bolts attack once nobody is left in front. Before, they waited forever.
+
+## T141: Build anything, all weapons, emergencies first
+
+- DIG, BUILD AND PLACE (`build_menu.h`) reads every action, workshop, construction and placeable item from the database: 173 entries in 14 kinds, with parts, stock, material, turning and "Make missing parts". Before, only sawmill, kitchen, distillery, pine bed, plank floor and two walls could be built, and there were no stairs. `build_menu_test` lets settlers build all of them in one colony (144 of 147; a fishery needs water, axles run hidden).
+- `JobManager`: material for a site nobody can stand on (floor over a hole, replacing a wall) goes beside it (`posItemInput`). Those orders used to wait forever.
+- Priority 9 (`JobManager::Urgent`) goes before everyone's own order of work, and material inherits the priority of its site. Gates sometimes took 5000 to 8000 ticks to close because their blocks waited behind ordinary hauling. That killed five settlers in one ten-year run.
+- Hand axe, battle axe and claymore are items now, all melee weapons can be worn. Weapons above 10 damage swing one tick slower per point, hammers bruise. The gear box recipe made an item that did not exist.
+- Item limits name the workshop to build when nobody can make something.

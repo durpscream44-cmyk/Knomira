@@ -364,6 +364,22 @@
       <button class="recipe_control" id="history_newer">Newer</button>
       <button class="recipe_control" id="history_older">Older</button>
     </div>
+    <p class="eyebrow">DIG, BUILD AND PLACE</p>
+    <p id="build_name">Mine walls</p>
+    <p id="build_status">Click two corners.</p>
+    <div>
+      <button class="sim_control" id="build_kind">Digging</button>
+      <button class="sim_control" id="build_place">Start</button>
+    </div>
+    <div>
+      <button class="sim_control" id="build_prev">Previous</button>
+      <button class="sim_control" id="build_next">Next</button>
+    </div>
+    <div>
+      <button class="sim_control" id="build_material">Material: any</button>
+      <button class="sim_control" id="build_turn">Turn</button>
+    </div>
+    <button id="build_parts">Make missing parts</button>
     <button id="toggle_mine_preview">Preview mining</button>
     <button id="toggle_mine_designation">Designate mining</button>
     <button id="toggle_tree_designation">Designate tree felling</button>
@@ -377,7 +393,7 @@
     <button id="toggle_granite_wall">Build granite wall</button>
     <button id="toggle_pasture_designation">Create pasture</button>
     <p class="eyebrow">WORKSHOP RECIPES</p>
-    <p id="recipe_title">Inspect a kitchen, distillery or sawmill.</p>
+    <p id="recipe_title">Click a workshop on the map to see its recipes.</p>
     <div>
       <button class="recipe_control" id="recipe_prev">Previous recipe</button>
       <button class="recipe_control" id="recipe_next">Next recipe</button>

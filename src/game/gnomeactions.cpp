@@ -2386,11 +2386,14 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 				swing.attackerID = m_id;
 				swing.targetID   = m_currentAttackTarget;
 				swing.slot       = offHand ? AttackSlot::OFF_HAND : AttackSlot::MAIN_HAND;
-				// An empty crossbow only serves as a club.
-				swing.type       = armed && m_equipment.rightHandHeld.item != "Crossbow" ? DT_SLASH : DT_BLUNT;
+				// Hammers bruise, blades cut. An empty crossbow only serves as a club.
+				const QString& held = m_equipment.rightHandHeld.item;
+				swing.type       = armed && held != "Crossbow" && held != "Hammer" && held != "Warhammer" ? DT_SLASH : DT_BLUNT;
 				swing.skill      = offHand ? m_leftHandAttackSkill : m_rightHandAttackSkill;
 				swing.damage     = offHand ? m_leftHandAttackValue : m_rightHandAttackValue;
 				swing.interval   = qMax( 5, 20 - swing.skill );
+				// Heavy weapons hit harder and slower: one tick for each point above a sword.
+				if ( armed && !offHand ) swing.interval += qMax( 0, g->inv()->attackValue( m_equipment.rightHandHeld.itemID ) - 10 );
 				swing.recovery   = 5;
 				swing.verb       = armed ? " attacks " : " punches ";
 				const auto status = g->combat()->request( swing ).status;

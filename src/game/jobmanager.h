@@ -72,7 +72,9 @@ private:
 	void removeFromPositionHash( unsigned int jobID );
 
 	void processJobPhases();
-	bool tryAtomicClaimItems( QSharedPointer<Job> job, QList<unsigned int>& claimedItemIDs );
+	unsigned int findJob( const QStringList& skills, Position& gnomePos, int lowest );
+	void movePrio( const QSharedPointer<Job>& job, int step );
+	bool tryAtomicClaimItems( QSharedPointer<Job> job, const Position& from, QList<unsigned int>& claimedItemIDs );
 	void createHaulSubJobs( QSharedPointer<Job> parentJob, const QList<unsigned int>& itemIDs );
 	void cancelDeliveries( QSharedPointer<Job> parent );
 
@@ -88,6 +90,7 @@ public:
 	//QSharedPointer<Job> getJob( QVariantList& profs, Position& pos );
 	//QSharedPointer<Job> getJob( unsigned int jobID );
 
+	static constexpr int Urgent = 9;
 	unsigned int getJob( QStringList profs, unsigned int gnomeID, Position& pos );
 	QSharedPointer<Job> getJob( unsigned int jobID );
 	QSharedPointer<Job> getJobAtPos( Position pos );

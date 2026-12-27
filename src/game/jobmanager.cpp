@@ -37,6 +37,7 @@
 #include "../gfx/sprite.h"
 #include "../gfx/spritefactory.h"
 
+#include <algorithm>
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QVariantMap>
@@ -566,6 +567,18 @@ void JobManager::setJobBeingWorked( unsigned int jobID, bool hasNeededTool )
  *  @return Job ID of the assigned job, or 0 if no suitable job found. */
 unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Position& gnomePos )
 {
+	// The highest priority is for emergencies such as closing a gate. It goes before everything else
+	// a settler does, whatever comes first in his own order of work.
+	const bool urgent = std::any_of( m_jobsPerType.cbegin(), m_jobsPerType.cend(), []( const auto& jobs ) { return jobs.contains( Urgent ); } );
+	if ( urgent )
+	{
+		if ( const auto jobID = findJob( skills, gnomePos, Urgent ) ) return jobID;
+	}
+	return findJob( skills, gnomePos, 0 );
+}
+
+unsigned int JobManager::findJob( const QStringList& skills, Position& gnomePos, int lowest )
+{
 	for ( auto skillID : skills )
 	{
 		unsigned int jobID = 0;
@@ -581,9 +594,14 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 				{
 					auto& haulJobs = m_jobsPerType["HaulToSite"];
 					unsigned int regionID = g->w()->regionMap().regionID( gnomePos );
-					for ( auto it = haulJobs.begin(); it != haulJobs.end(); ++it )
+					// Material for the most important site first.
+					QList<QPair<int, unsigned int>> order;
+					for ( auto it = haulJobs.cbegin(); it != haulJobs.cend(); ++it )
+						if ( it.key() >= lowest ) order.append( { -it.key(), it.value() } );
+					std::sort( order.begin(), order.end() );
+					for ( const auto& entry : order )
 					{
-						auto job = m_jobList.value( it.value() );
+						auto job = m_jobList.value( entry.second );
 						if ( job && !job->isWorked() && !job->isCanceled() && job->phase() == JobPhase::READY )
 						{
 							// A reachable pickup can still be separated from the build site.
@@ -602,7 +620,7 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 					}
 				}
 				// Then check stockpile hauling
-				jobID = g->spm()->getJob( gnomePos );
+				if ( !lowest ) jobID = g->spm()->getJob( gnomePos );
 				{
 					if ( jobID )
 					{
@@ -630,7 +648,7 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 			continue;
 		}
 		unsigned int regionID = g->w()->regionMap().regionID( gnomePos );
-		for ( int prio = 9; prio >= 0; --prio )
+		for ( int prio = 9; prio >= lowest; --prio )
 		{
 			for ( auto jobID : possibleJobIDs )
 			{
@@ -1306,6 +1324,16 @@ QString JobManager::jobManagerInfo()
 	return out;
 }
 
+/** @brief Moves a job one step up or down, together with its place among the jobs ready for work. */
+void JobManager::movePrio( const QSharedPointer<Job>& job, int step )
+{
+	if ( !job || job->priority() + step < 0 || job->priority() + step > 9 ) return;
+	auto& jobs = m_jobsPerType[job->type()];
+	if ( jobs.remove( job->priority(), job->id() ) ) jobs.insert( job->priority() + step, job->id() );
+	if ( step > 0 ) job->raisePrio();
+	else job->lowerPrio();
+}
+
 /** @brief Raises the priority of the job at the given position by 1 (max 9).
  *  @param pos Position of the job. */
 void JobManager::raisePrio( Position& pos )
@@ -1323,15 +1351,11 @@ void JobManager::raisePrio( Position& pos )
 	if ( jobID != 0 )
 	{
 		QSharedPointer<Job> job = m_jobList.value( jobID );
-		if ( job->priority() < 9 )
+		if ( job && job->priority() < 9 )
 		{
-			if ( m_jobsPerType[job->type()].count( job->priority(), job->id() ) )
-			{
-				//job is in m_jobsPerType so move it
-				m_jobsPerType[job->type()].remove( job->priority(), job->id() );
-				m_jobsPerType[job->type()].insert( job->priority() + 1, job->id() );
-			}
-			job->raisePrio();
+			movePrio( job, 1 );
+			// Its material comes along.
+			for ( auto id : job->haulSubJobs() ) movePrio( m_jobList.value( id ), 1 );
 		}
 	}
 }
@@ -1353,15 +1377,11 @@ void JobManager::lowerPrio( Position& pos )
 	if ( jobID != 0 )
 	{
 		QSharedPointer<Job> job = m_jobList.value( jobID );
-		if ( job->priority() > 0 )
+		if ( job && job->priority() > 0 )
 		{
-			if ( m_jobsPerType[job->type()].count( job->priority(), job->id() ) )
-			{
-				//job is in m_jobsPerType so move it
-				m_jobsPerType[job->type()].remove( job->priority(), job->id() );
-				m_jobsPerType[job->type()].insert( job->priority() - 1, job->id() );
-			}
-			job->lowerPrio();
+			movePrio( job, -1 );
+			// Its material comes along.
+			for ( auto id : job->haulSubJobs() ) movePrio( m_jobList.value( id ), -1 );
 		}
 	}
 }
@@ -1390,8 +1410,15 @@ void JobManager::processJobPhases()
 
 				// Try to atomically claim all required items
 				QList<unsigned int> claimedItemIDs;
-				if ( tryAtomicClaimItems( job, claimedItemIDs ) )
+				// Nobody can put material into a hole or a standing wall. There it goes beside the site.
+				QList<Position> spots;
+				if ( !job->posItemInput().isZero() ) spots.append( job->posItemInput() );
+				else if ( g->w()->isWalkable( job->pos() ) ) spots.append( job->pos() );
+				else if ( workPositionWalkable( job->id() ) ) spots = job->possibleWorkPositions();
+				const auto spot = std::find_if( spots.begin(), spots.end(), [&]( const Position& at ) { return tryAtomicClaimItems( job, at, claimedItemIDs ); } );
+				if ( spot != spots.end() )
 				{
+					if ( *spot != job->pos() ) job->setPosItemInput( *spot );
 					job->setClaimedItemIDs( claimedItemIDs );
 					deliveries.append( job );
 					job->setPhase( JobPhase::HAULING );
@@ -1424,7 +1451,7 @@ void JobManager::processJobPhases()
  *  @param job The job needing items.
  *  @param claimedItemIDs Output list of claimed item IDs on success.
  *  @return True if all items were successfully claimed. */
-bool JobManager::tryAtomicClaimItems( QSharedPointer<Job> job, QList<unsigned int>& claimedItemIDs )
+bool JobManager::tryAtomicClaimItems( QSharedPointer<Job> job, const Position& from, QList<unsigned int>& claimedItemIDs )
 {
 	claimedItemIDs.clear();
 
@@ -1432,7 +1459,7 @@ bool JobManager::tryAtomicClaimItems( QSharedPointer<Job> job, QList<unsigned in
 	{
 		for ( int i = 0; i < req.count; ++i )
 		{
-			unsigned int itemID = g->inv()->getClosestItem( job->pos(), true, req.itemSID, req.materialSID );
+			unsigned int itemID = g->inv()->getClosestItem( from, true, req.itemSID, req.materialSID );
 			if ( itemID == 0 )
 			{
 				for ( auto id : claimedItemIDs )
@@ -1483,6 +1510,7 @@ void JobManager::createHaulSubJobs( QSharedPointer<Job> parentJob, const QList<u
 		haulJob->addItemToHaul( itemID );
 		haulJob->setPhase( JobPhase::READY ); // haul jobs are immediately ready
 		haulJob->setNoJobSprite( true );
+		while ( haulJob->priority() < parentJob->priority() ) haulJob->raisePrio();
 
 		m_jobList.insert( haulJob->id(), haulJob );
 		m_jobsPerType["HaulToSite"].insert( haulJob->priority(), haulJob->id() );

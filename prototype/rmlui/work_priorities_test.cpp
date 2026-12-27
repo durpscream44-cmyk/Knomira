@@ -193,6 +193,27 @@ int main(int argc, char** argv) {
 
         // Reload through a real save: the numbers and the engine order both return.
         work.save(game);
+        // The highest priority beats everyone's own order, and the material for it comes along.
+        {
+            for (auto* gnome : crew) only(gnome, {});
+            advance(manager, 200);
+            QList<unsigned int> trees;
+            for (int i = 0; i < 4; ++i) trees << offer("FellTree");
+            const auto gate = offer("BuildWall");
+            auto spot = game->jm()->getJob(gate)->pos();
+            advance(manager, 5);
+            for (int i = 0; i < 9; ++i) game->jm()->raisePrio(spot);
+            const auto job = game->jm()->getJob(gate);
+            require(job->priority() == 9 && !job->haulSubJobs().isEmpty(), "The urgent order has no material on the way");
+            for (auto id : job->haulSubJobs()) require(game->jm()->getJob(id)->priority() == 9, "The material of an urgent order is not urgent");
+            only(worker, {{"Woodcutting", 10}, {"Construction", 1}, {"Hauling", 1}});
+            for (int i = 0; i < 400 && exists(gate) && std::all_of(trees.begin(), trees.end(), exists); ++i) advance(manager, 25);
+            require(!exists(gate) && std::all_of(trees.begin(), trees.end(), exists), "An urgent order had to wait");
+            for (int i = 0; i < 800 && std::any_of(trees.begin(), trees.end(), exists); ++i) advance(manager, 50);
+            require(std::none_of(trees.begin(), trees.end(), exists), "Ordinary work did not go on afterwards");
+            std::puts("Urgent wall first, then the trees");
+        }
+
         // Work that nobody may do is reported, and only while it is waiting.
         {
             const auto before = work;

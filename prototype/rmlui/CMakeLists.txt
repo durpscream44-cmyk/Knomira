@@ -480,6 +480,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_test(NAME knomira_food_production_test COMMAND knomira_food_production_test)
     add_test(NAME knomira_brewing_test COMMAND knomira_brewing_test)
     add_test(NAME knomira_harvest_test COMMAND knomira_harvest_test)
+    add_test(NAME knomira_build_menu_test COMMAND knomira_build_menu_test)
+    set_tests_properties(knomira_build_menu_test PROPERTIES
+        TIMEOUT 1800 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     add_test(NAME knomira_item_limits_test COMMAND knomira_item_limits_test)
     set_tests_properties(knomira_item_limits_test PROPERTIES
         TIMEOUT 600 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
