@@ -108,6 +108,7 @@ public:
 
 	QMap<QString, int> materialCountsForItem( QString itemID, bool allowInJob = false, unsigned char minQuality = 0 );
 	unsigned int itemCount( QString itemID, QString materialID );
+	unsigned int reachableCount( const QString& itemID, const Position& from );
 	unsigned int itemCountWithInJob( QString itemID, QString materialID );
 	unsigned int itemCountInStockpile( QString itemID, QString materialID );
 	unsigned int itemCountNotInStockpile( QString itemID, QString materialID );

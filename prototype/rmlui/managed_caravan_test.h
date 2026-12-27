@@ -2,6 +2,7 @@
 #include "colony_work_orders.h"
 #include "colony_shelter.h"
 #include "farm_manager.h"
+#include "gather_manager.h"
 #include "../../src/game/militarymanager.h"
 #include "../../src/game/creaturemanager.h"
 
@@ -59,6 +60,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     // Nobody plants or switches harvests, the colony does it around home.
     const bool selfRunning = qEnvironmentVariableIntValue("KNOMIRA_SELF_RUNNING") == 1;
     FarmManager fields;
+    GatherManager gathering;
     fields.useHome = true;
     if (!selfRunning) expand(32);
     // Keep the farms in the central square. Reserve the outer band for walls.
@@ -235,6 +237,8 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     while (GameState::tick < deadline) {
         const auto now = quint64(GameState::tick);
         recordEvents();
+        gathering.danger = shelter.danger();
+        if (selfRunning) gathering.feed(game,orders);
         if (selfRunning) fields.update(game,orders.enabled,orders.needs,shelter);
         else if (plots<144) {
             int planted = 0;

@@ -206,7 +206,7 @@ struct FarmManager {
         harvests(game,settlers);
         const bool replanted = reuse(game);
 
-        const auto have = ColonyWorkOrders::stock(game->inv());
+        const auto have = ColonyWorkOrders::stock(game->inv(),ColonyShelter::base(game));
         const bool isShort = have.food < needs.foodMinimum(settlers) || have.drink < needs.drinkMinimum(settlers);
         if (!isShort) {
             shortSince = 0;

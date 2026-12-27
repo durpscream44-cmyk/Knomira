@@ -1,6 +1,7 @@
 #pragma once
 #include "workshop_orders.h"
 #include "colony_needs.h"
+#include "colony_shelter.h"
 #include "../../src/base/logger.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/game/game.h"
@@ -44,7 +45,8 @@ struct ColonyWorkOrders {
     }
 
     // Everything edible or drinkable counts, not just what this manager can make.
-    static ColonyNeeds::Stock stock(Inventory* inv) {
+    // With a place, only what a settler can walk to from there.
+    static ColonyNeeds::Stock stock(Inventory* inv, const Position& from = Position()) {
         static const auto listed = [](const char* column) {
             QStringList ids;
             for (const auto& row : DB::selectRows("Items"))
@@ -53,11 +55,11 @@ struct ColonyWorkOrders {
         };
         static const QStringList food = listed("EatValue"), drink = listed("DrinkValue");
         ColonyNeeds::Stock s;
-        for (const auto& id : food) s.food += int(inv->itemCount(id,"any"));
-        for (const auto& id : drink) s.drink += int(inv->itemCount(id,"any"));
-        s.flour = int(inv->itemCount("Flour","any"));
-        s.grain = int(inv->itemCount("Grain","any"));
-        s.fruit = int(inv->itemCount("Fruit","any"));
+        for (const auto& id : food) s.food += int(inv->reachableCount(id,from));
+        for (const auto& id : drink) s.drink += int(inv->reachableCount(id,from));
+        s.flour = int(inv->reachableCount("Flour",from));
+        s.grain = int(inv->reachableCount("Grain",from));
+        s.fruit = int(inv->reachableCount("Fruit",from));
         return s;
     }
 
@@ -74,7 +76,7 @@ struct ColonyWorkOrders {
         const int n = int(game->gm()->gnomes().size());
         if (!n) return;
         auto* inv = game->inv();
-        const auto have = stock(inv);
+        const auto have = stock(inv,ColonyShelter::base(game));
         const int foodMinimum = needs.foodMinimum(n), drinkMinimum = needs.drinkMinimum(n);
         const auto report = [](QString& previous, const QString& state, const QString& detail) {
             if (state == previous) return;

@@ -236,3 +236,10 @@ Ten-year `raids` runs on T130 code, exhaustion off: seeds 120531 and 120532 both
 - Medic is now a column and a job on the jobs screen. The tailor makes bandages, so "keep at least" works for them.
 - `content/ai/gnome_standard.xml` has a new `TreatWounds` tree. Older AI files simply never treat anyone.
 - `medicine_test`: five settlers with three wounds each and one bandage all live. Assignments are not saved, bleeding and dressings are.
+
+## T134: Stop levels and gathering
+
+- **Item limits have two levels.** Work starts below the limit and ends at the stop level, by default a fifth higher for limits of ten or more. "Stop earlier" and "Stop later" change it. Saved as `ItemStops`.
+- **Only reachable stock counts** (`Inventory::reachableCount`), for limits, food and drink.
+- **Gathering** (`prototype/rmlui/gather_manager.h`): for an item or ingredient no workshop can supply, settlers fell grown trees or pick ripe wild plants within 30 tiles of home. Only as many as needed: a tree gives 17 to 35 logs. While food or drink is under its minimum they also pick wild fruit, berries and vegetables. Groves, farms and closed-off tiles are left alone, fruit trees are spared while food is short, and nothing is marked while raiders are about. "Gather near home" switches it off, saved as `Gather`. Wild trees do not grow back, so a colony that needs much wood needs a grove.
+- **Full workshops explain themselves.** The engine stops a shop at 20 items on its output tile. The limit now says so and asks for a stockpile. It used to say "Making Plank" forever.

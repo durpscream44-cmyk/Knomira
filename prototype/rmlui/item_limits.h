@@ -1,15 +1,19 @@
-// "Keep at least" limits for any item a built workshop can make. Queues finite
-// batches through the same order path as the recipe browser. Session preference.
+// "Keep at least" limits for any item a built workshop can make or a settler can gather.
+// Below the limit work starts, at the stop level it ends. In between it keeps going if it had
+// started, so orders do not flicker around one number. Saved with the colony.
 #pragma once
 #include "workshop_orders.h"
+#include "gather_manager.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/base/logger.h"
 #include "../../src/game/game.h"
 #include "../../src/game/workshopmanager.h"
 
 struct ItemLimits {
-    static constexpr int Max = 990, MaxDepth = 4;
+    static constexpr int Max = 990, MaxDepth = 4, Batch = 20; // Batch: ingredients gathered at once
     QMap<QString,int> minimums;
+    QMap<QString,int> stops;     // Only where the player chose one.
+    QSet<QString> restocking;    // Below the limit and not yet back at the stop level.
     QMap<QString,QString> notes; // Why an item below its limit is not being made.
     QString selected;
     quint64 nextCheck = 0;
@@ -23,8 +27,16 @@ struct ItemLimits {
         return outputs.value(craft);
     }
 
+    // A fifth above the limit for bulk goods. Single pieces such as tools stop at the limit.
+    int stopLevel(const QString& item) const {
+        const int minimum = minimums.value(item);
+        return qMax(minimum,stops.contains(item) ? stops.value(item) : minimum < 10 ? minimum : minimum + qMax(1,minimum/5));
+    }
+
     void save() const {
-        QVariantMap out;
+        QVariantMap out, end;
+        for (auto it = stops.begin(); it != stops.end(); ++it) end.insert(it.key(),it.value());
+        GameState::colonyPlan.insert("ItemStops",end);
         for (auto it = minimums.begin(); it != minimums.end(); ++it) out.insert(it.key(),it.value());
         GameState::colonyPlan.insert("ItemLimits",out);
     }
@@ -33,6 +45,9 @@ struct ItemLimits {
         *this = {};
         const auto in = GameState::colonyPlan.value("ItemLimits").toMap();
         for (auto it = in.begin(); it != in.end(); ++it) minimums.insert(it.key(),qBound(1,it.value().toInt(),Max));
+        const auto end = GameState::colonyPlan.value("ItemStops").toMap();
+        for (auto it = end.begin(); it != end.end(); ++it)
+            if (minimums.contains(it.key())) stops.insert(it.key(),qBound(1,it.value().toInt(),Max));
     }
 
     // Items with a limit stay listed even if their only workshop is removed.
@@ -43,6 +58,7 @@ struct ItemLimits {
             for (auto* shop : game->wsm()->workshops())
                 for (const auto& craft : shop->crafts())
                     if (const auto item = outputOf(craft); !item.isEmpty()) found.insert(item);
+        if (game) for (const auto& item : GatherManager::sources().keys()) found.insert(item);
         QStringList list(found.begin(),found.end());
         list.sort();
         return list;
@@ -64,29 +80,40 @@ struct ItemLimits {
     void adjust(int direction) {
         if (selected.isEmpty()) return;
         const int next = moved(minimums.value(selected),direction);
-        if (next) minimums[selected] = next; else minimums.remove(selected);
+        if (next) minimums[selected] = next; else { minimums.remove(selected); stops.remove(selected); restocking.remove(selected); }
         notes.remove(selected);
         nextCheck = 0;
         save();
     }
 
-    void update(Game* game) {
+    void adjustStop(int direction) {
+        if (!minimums.contains(selected)) return;
+        stops[selected] = qMax(minimums.value(selected),moved(stopLevel(selected),direction));
+        nextCheck = 0;
+        save();
+    }
+
+    void update(Game* game, const GatherManager& gathering = {}, bool foodShort = false) {
         if (!game || minimums.isEmpty() || GameState::tick < nextCheck) return;
         nextCheck = GameState::tick + 120;
         // Rotate the starting point so one large limit cannot hold a shared workshop.
         auto items = minimums.keys();
+        const auto home = ColonyShelter::base(game);
+        const Gathering by{gathering,foodShort};
         const int from = int(items.indexOf(lastServed)) + 1;
         for (int i = 0; i < items.size(); ++i) {
             const auto item = items.at((from + i) % items.size());
-            const int stock = int(game->inv()->itemCount(item,"any")), minimum = minimums.value(item);
-            if (stock >= minimum) { notes.remove(item); continue; }
+            const int stock = int(game->inv()->reachableCount(item,home)), minimum = minimums.value(item), stop = stopLevel(item);
+            if (stock < minimum) restocking.insert(item);
+            else if (stock >= stop) restocking.remove(item);
+            if (!restocking.contains(item)) { notes.remove(item); continue; }
             QSet<QString> visited;
             QString detail;
-            const auto outcome = make(game,item,visited,0,detail);
+            const auto outcome = make(game,item,stop - stock,by,visited,0,detail);
             if (outcome == Outcome::Queued) {
                 lastServed = item;
                 Global::logger().log(LogType::COLONY,QString("Queued %1 to keep %2 %3 (have %4).")
-                    .arg(detail).arg(minimum).arg(item).arg(stock),0);
+                    .arg(detail).arg(stop).arg(item).arg(stock),0);
                 detail = "Making " + detail;
             } else if (notes.value(item) != detail && outcome == Outcome::Missing) {
                 Global::logger().log(LogType::COLONY,item + " is below its limit. " + detail,0);
@@ -96,18 +123,22 @@ struct ItemLimits {
     }
 
 private:
+    struct Gathering { const GatherManager& manager; bool foodShort; };
     enum class Outcome { Queued, Working, Missing };
 
     // Queue one batch of the item, or of the first missing ingredient we can make.
-    static Outcome make(Game* game, const QString& item, QSet<QString>& visited, int depth, QString& detail) {
+    static Outcome make(Game* game, const QString& item, int amount, const Gathering& by, QSet<QString>& visited, int depth, QString& detail) {
         if (depth >= MaxDepth || visited.contains(item)) return Outcome::Missing;
         visited.insert(item);
         bool recipe = false, busy = false;
         QStringList missing;
+        QString full;
         for (auto* shop : game->wsm()->workshops())
             for (const auto& craft : shop->crafts()) {
                 if (outputOf(craft) != item) continue;
                 recipe = true;
+                // The engine stops a shop with 20 items on its output tile. Name that instead of waiting in silence.
+                if (auto out = shop->outputPos(); game->inv()->countItemsAtPos(out) >= 20) { full = shop->name(); continue; }
                 for (const auto& job : shop->jobList())
                     if (job.craftID == craft) { detail = "Making " + craft; return Outcome::Working; }
                 const auto order = WorkshopOrder::resolve(shop,game->inv(),craft);
@@ -122,12 +153,17 @@ private:
                 }
             }
         if (busy) { detail = "Waiting for an idle workshop."; return Outcome::Working; }
+        if (!full.isEmpty()) {
+            detail = "The output of " + full + " is full. Haul " + item + " to a stockpile.";
+            return Outcome::Missing;
+        }
         for (const auto& input : missing) {
-            const auto outcome = make(game,input,visited,depth + 1,detail);
+            const auto outcome = make(game,input,qMin(amount,Batch),by,visited,depth + 1,detail);
             if (outcome != Outcome::Missing) return outcome;
         }
+        if (by.manager.gather(game,item,amount,by.foodShort,detail)) return Outcome::Working;
         // Name the ingredient closest to the item the player asked for.
-        detail = !recipe ? "No workshop makes " + item + "." : "Needs " + missing.join(" or ") + ".";
+        detail = !recipe && GatherManager::gatherable(item) ? "No ripe or grown " + item + " near home." : !recipe ? "No workshop makes " + item + "." : "Needs " + missing.join(" or ") + ".";
         return Outcome::Missing;
     }
 };

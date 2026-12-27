@@ -23,11 +23,12 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Harvest switching, idle farms, farm zones, crop chart, expansion | done (T132) |
 | Critical alerts with pause and Go to | done (T132) |
 | Treating wounds: Medic, Tending, bandages | done (T133) |
-| Restart and stop levels, reachable counting, one target list | next |
-| Tree felling and foraging for targets | open |
+| Restart and stop levels, reachable counting | done (T134) |
+| One target list with groups and days of supply | open |
+| Tree felling and foraging for targets | done (T134) |
 | Shrinking fields after a long surplus | open |
 | Worker coverage warnings, urgency, emergency profile | open |
-| Hauling: nearest hauler, several items per trip, deliveries on the way | open |
+| Hauling: nearest hauler, several items per trip, deliveries on the way | next (T135) |
 | Quarry, mining reserves, large workshops, resource screen, adviser | open |
 | Squad positions, shared target, back row, rules, assignments, screen | open |
 
