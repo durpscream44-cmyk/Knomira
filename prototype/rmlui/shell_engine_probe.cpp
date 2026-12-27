@@ -232,7 +232,7 @@ QString KnomiraShellEngineProbe::squadStatus() const {
     for (auto* gnome : gnomes->gnomes()) {
         if (!gnome || gnome->id() != selectedSettler_) continue;
         const auto* squad = military->getSquadForGnome(selectedSettler_);
-        return QStringLiteral("%1 (#%2) | %3 | %4 squads")
+        return QStringLiteral("%1 (#%2) | %3 | %4 squad(s)")
             .arg(gnome->name()).arg(selectedSettler_)
             .arg(squad ? squad->name : QStringLiteral("Unassigned"))
             .arg(military->squads().size());

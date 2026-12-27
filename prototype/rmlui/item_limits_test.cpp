@@ -190,7 +190,7 @@ std::fflush(stdout); }
             Global::sel->clear();
             auto* pile = game->spm()->getStockpileAtPos(corner);
             require(pile, "No stockpile");
-            configureNewShellStockpile(*pile, *inv);
+            configureResourceStockpile(*pile, *inv, {"Planks", "Plank", "Pine"});  // logs would fill it first
         }
         until([&] { return count("Plank") >= stop; }, "Planks stopped before the stop level");
         std::printf("Planks %d -> %d for limit %d\n", planks, count("Plank"), wanted);
