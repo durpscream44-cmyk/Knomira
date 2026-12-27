@@ -288,6 +288,9 @@ public:
 		return m_goneOffMap;
 	}
 
+	/** @brief Health of the weakest body part, 1 is unhurt. */
+	float worstPart() const { return m_anatomy.worstPart(); }
+
 	/** @brief Bolts ready for the crossbow in hand. */
 	virtual int bolts() const { return 0; }
 

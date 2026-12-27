@@ -133,6 +133,7 @@ void Profile::resetDefaults() {
     add("select_tile", "Select tile / confirm tool", "World", 0, 0, "A", "", true);
     add("cancel_tool", "Cancel current tool", "World", Qt::Key_Escape, 0, "B", "", true);
     add("jobs", "Open jobs", "World", Qt::Key_J, 0, "Back", "", true);
+    add("squads", "Open squads", "World", Qt::Key_U, 0, "RThumb", "", true);
     add("pointer_up", "Pointer up", "World", 0, 0, "RSUp", "", true);
     add("pointer_down", "Pointer down", "World", 0, 0, "RSDown", "", true);
     add("pointer_left", "Pointer left", "World", 0, 0, "RSLeft", "", true);

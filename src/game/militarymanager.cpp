@@ -476,6 +476,13 @@ unsigned int MilitaryManager::addSquad()
 		squad.priorities.append( tp );
 	}
 
+	// Squad 1, Squad 2 and so on, the first number that is free.
+	for ( int number = 1; number <= m_squads.size() + 1; ++number )
+	{
+		squad.name = "Squad " + QString::number( number );
+		if ( std::none_of( m_squads.cbegin(), m_squads.cend(), [&]( const Squad& other ) { return other.name == squad.name; } ) ) break;
+	}
+
 	m_squads.append( squad );
 	return squad.id;
 }
@@ -490,6 +497,11 @@ bool MilitaryManager::removeSquad( unsigned int id )
 		if( m_squads[i].id == id )
 		{
 			g->combat()->retireSquad( id );
+			for ( auto gnome : m_squads[i].gnomes )
+			{
+				m_gnome2Squad.remove( gnome );
+				g->combat()->forget( gnome );
+			}
 			m_squads.removeAt( i );
 			return true;
 		}
@@ -762,6 +774,23 @@ bool MilitaryManager::turnPlace( unsigned int id )
 	return false;
 }
 
+bool MilitaryManager::assignGnome( unsigned int gnomeID, unsigned int squadID )
+{
+	const auto* now = getSquadForGnome( gnomeID );
+	if ( ( now ? now->id : 0 ) == squadID ) return true;
+	auto* to = squadID ? squad( squadID ) : nullptr;
+	if ( squadID && !to ) return false;
+	// The role goes along.
+	const bool had  = now && now->posts.contains( gnomeID );
+	const auto post = had ? now->posts.value( gnomeID ) : SquadPost();
+	removeGnome( gnomeID );
+	if ( !to ) return true;
+	to->gnomes.append( gnomeID );
+	if ( had ) to->posts.insert( gnomeID, post );
+	m_gnome2Squad.insert( gnomeID, squadID );
+	return true;
+}
+
 bool MilitaryManager::makeLeader( unsigned int gnomeID )
 {
 	auto* squad = getSquadForGnome( gnomeID );
@@ -816,6 +845,8 @@ bool MilitaryManager::moveGnomeDown( unsigned int gnomeID )
 				return true;
 			}
 		}
+		// Already in the last one. Without this he was added to the first squad as well.
+		return false;
 	}
 	if( m_squads.size() )
 	{

@@ -348,3 +348,11 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - While the gates are being closed nobody is called, because hands are needed there. Hunger, thirst and exhaustion still come first (`conditionRecalled`).
 - Saved as `GameState::townBell`. `BehaviorTree RingBell` runs before `AlarmTree`. A bell that is taken down comes back as an item; before, it was lost.
 - There is no bell sound yet.
+
+## T143: Squad screen
+
+- `U` or the right stick opens it (action `squads`), like the jobs screen on `J`. `squad_rows.h` holds plain rows of buttons, `squad_grid.h` draws them and moves the cursor, `squad_board.h` fills them from the engine and does what a button says. Left click is the next choice, right click the previous one.
+- One block per squad: name, duty, raid order, attack raiders, retreat, gear for all, yak, delete (asks once). Below it the members with squad, role, row, weapon, armor, spells, yak guard and rules, which unfold underneath. Then settlers without a squad, and the places drawn on the map.
+- The combat switches and the bell's keeper and automatic ringing moved here from the side panel. The panel lost 43 buttons and keeps ringing the bell and choosing the gathering place, because those need the map.
+- `MilitaryManager::assignGnome` puts a settler into any squad and keeps his role. Fixed on the way: "next squad" from the last squad added a settler to the first squad without leaving the last, and members of a deleted squad stayed registered in it. New squads are numbered.
+- `squad_raid_test` presses every kind of button both ways, the layout test checks the screen at 1024 × 600 to 1920 × 1080.

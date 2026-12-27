@@ -216,6 +216,8 @@ public slots:
 	void moveSquadDown( unsigned int id );
 
 	bool removeGnome( unsigned int gnomeID );
+	/** @brief Puts a settler into a squad, or into none with 0. */
+	bool assignGnome( unsigned int gnomeID, unsigned int squadID );
 	/** @brief Gives a squad member a role with its row and rules. */
 	bool setPost( unsigned int gnomeID, const SquadPost& post );
 	bool setRetreats( unsigned int squadID, bool value );

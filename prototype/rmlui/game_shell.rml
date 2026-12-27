@@ -189,6 +189,32 @@
     .jobs_cell.jobs_cursor, .jobs_job.jobs_cursor { border: 2px #fff1b0; }
     #jobs_footer { display: flex; flex-direction: row; width: 100%; }
     #jobs_footer button { display: block; width: 220px; min-height: 40px; margin: 4px 10px 0px 0px; padding: 6px; font-size: 16px; }
+    /* Squad screen: the same frame as the jobs screen. */
+    #squads_screen { display: none; position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh;
+                     background-color: #081119d8; }
+    #squads_panel { display: block; position: absolute; left: 10px; right: 10px; top: 10px;
+                    padding: 12px; background-color: #1d2b33; border: 2px #bc9760; }
+    #squads_panel h2 { font-size: 24px; margin: 0px 0px 2px 0px; }
+    #squads_help, #squads_detail { display: block; margin: 0px 0px 6px 0px; font-size: 14px; color: #d1d9d5; }
+    #squads_detail { height: 42px; overflow: hidden; margin-top: 8px; font-size: 16px; color: #f4d395; }
+    #squads_top, #squads_foot { display: block; width: 100%; }
+    #squads_body { display: block; width: 100%; max-height: 200px; overflow-y: auto; margin-top: 6px; }
+    #squads_body scrollbarvertical { width: 10px; }
+    #squads_body scrollbarvertical slidertrack { width: 10px; background-color: #101b20; }
+    #squads_body scrollbarvertical sliderbar { width: 10px; min-height: 30px; background-color: #bc9760; }
+    .squads_row { display: flex; flex-direction: row; flex-wrap: nowrap; width: 100%; height: 32px; }
+    #squads_body .squads_head { margin-top: 6px; background-color: #2b3d47; }
+    #squads_body .squads_rule { background-color: #18242b; }
+    .squads_cell { display: block; flex-shrink: 0; box-sizing: border-box; height: 30px; line-height: 26px; padding: 0px 5px;
+                   border: 2px #1d2b33; font-size: 14px; white-space: nowrap; overflow: hidden; color: #f6ecda; }
+    .squads_label { color: #d5b178; border-color: transparent; }
+    .squads_button, .squads_on, .squads_off, .squads_warn { cursor: pointer; text-align: center; }
+    .squads_button { background-color: #314854; }
+    .squads_on { background-color: #3f6b4c; }
+    .squads_off { background-color: #1b262c; color: #93a29d; }
+    .squads_warn { background-color: #8a4a35; }
+    .squads_button:hover, .squads_on:hover, .squads_off:hover, .squads_warn:hover { border-color: #e4bd78; }
+    .squads_cell.squads_cursor { border-color: #fff1b0; }
     #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
 </head>
@@ -335,9 +361,7 @@
     <p class="need_label" id="bell_status">Build an alarm bell first.</p>
     <div>
       <button class="sim_control" id="bell_ring">Ring the bell</button>
-      <button class="sim_control" id="bell_auto">Ring for raids ON</button>
     </div>
-    <button id="bell_keeper">Rung by: anyone</button>
     <div>
       <button class="sim_control" id="bell_here">Gather here</button>
       <button class="sim_control" id="bell_home">Gather at bell</button>
@@ -459,93 +483,8 @@
     <button id="auto_snapshots">Enable automatic snapshots</button>
     <p>Snapshots create a new archive every five minutes while running. Archives are kept until you remove them.</p>
     <p class="eyebrow">SQUADS</p>
-    <p id="squad_status">Select a settler.</p>
-    <div>
-      <button class="sim_control" id="squad_select">Next settler</button>
-      <button class="sim_control" id="squad_add">Add squad</button>
-    </div>
-    <div>
-      <button class="sim_control" id="squad_previous">Previous squad</button>
-      <button class="sim_control" id="squad_next">Next squad</button>
-      <button class="sim_control" id="squad_remove">Unassign</button>
-    </div>
-    <p id="squad_result">Select a settler to change assignments.</p>
-    <p class="eyebrow">EQUIPMENT</p>
-    <p id="gear_status">Select a settler to give him weapons and armor.</p>
-    <div>
-      <button class="sim_control" id="gear_weapon">Weapon: None</button>
-      <button class="sim_control" id="gear_armor">Armor: None</button>
-    </div>
-    <div>
-      <button class="sim_control" id="gear_squad">Same for squad</button>
-      <button class="sim_control" id="gear_make">Make gear ON</button>
-    </div>
-    <p class="eyebrow">COMBAT (EXPERIMENTAL)</p>
-    <p id="combat_status">Select a settler under Squads to give orders.</p>
-    <button id="combat_rules">Squad rules OFF</button>
-    <div>
-      <button class="sim_control" id="combat_role">Role: Fighter</button>
-      <button class="sim_control" id="combat_row">Front row</button>
-    </div>
-    <div>
-      <button class="sim_control" id="combat_lead">Make leader</button>
-      <button class="sim_control" id="combat_retreat">Retreat OFF</button>
-    </div>
-    <p class="eyebrow">SQUAD DUTY</p>
-    <div>
-      <button class="sim_control" id="duty_set">Duty: Off duty</button>
-      <button class="sim_control" id="duty_alert">Raids: as usual</button>
-    </div>
-    <div>
-      <button class="sim_control" id="duty_defend">Draw position</button>
-      <button class="sim_control" id="duty_patrol">Draw patrol</button>
-    </div>
-    <div>
-      <button class="sim_control" id="duty_turn">Faces north</button>
-      <button class="sim_control" id="duty_remove">Remove place</button>
-    </div>
-    <p class="eyebrow">RULES OF THIS SETTLER</p>
-    <p id="rule_list">Put a settler in a squad to give him a role.</p>
-    <div>
-      <button class="recipe_control" id="rule_next">Next rule</button>
-      <button class="recipe_control" id="rule_toggle">Rule on/off</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="rule_if">Change if</button>
-      <button class="recipe_control" id="rule_then">Change then</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="rule_less">Less</button>
-      <button class="recipe_control" id="rule_more">More</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="rule_add">Add rule</button>
-      <button class="recipe_control" id="rule_remove">Remove rule</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="rule_up">Move up</button>
-      <button class="recipe_control" id="rule_reset">Role's rules</button>
-    </div>
-    <button id="squad_raiders">Squad attacks raiders OFF</button>
-    <div>
-      <button class="sim_control" id="combat_missile">Missile OFF</button>
-      <button class="sim_control" id="teach_missile">Teach missile</button>
-    </div>
-    <div>
-      <button class="sim_control" id="combat_healing">Healing OFF</button>
-      <button class="sim_control" id="teach_healing">Teach healing</button>
-    </div>
-    <div>
-      <button class="sim_control" id="combat_beasts">Battle yaks OFF</button>
-      <button class="sim_control" id="beast_enlist">Enlist yak</button>
-    </div>
-    <div>
-      <button class="sim_control" id="combat_guard">Guarding OFF</button>
-      <button class="sim_control" id="beast_guard">Guard settler</button>
-    </div>
-    <button id="combat_exhaustion">Exhaustion OFF</button>
-    <button id="combat_practice">Practice raid (5 goblins)</button>
-    <p id="combat_result">All features here are off until you turn them on.</p>
+    <p id="squad_status">No squads yet.</p>
+    <button id="squads_open">Open squad screen (U)</button>
     <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
   </div>
   <div id="jobs_screen">
@@ -560,6 +499,16 @@
         <button id="jobs_forget">Delete custom job</button>
         <button id="jobs_close">Close (Esc)</button>
       </div>
+    </div>
+  </div>
+  <div id="squads_screen">
+    <div id="squads_panel">
+      <h2>Squads</h2>
+      <p id="squads_help">Click for the next choice, right-click for the previous one. Green is on or worn, red is hurt or still missing. Or use the arrow keys, Enter and Backspace. Controller: A next, X previous, B closes.</p>
+      <div id="squads_top"></div>
+      <div id="squads_body"></div>
+      <p id="squads_detail"></p>
+      <div id="squads_foot"></div>
     </div>
   </div>
 </body>

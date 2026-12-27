@@ -31,6 +31,7 @@
 #include "combat_controls.h"
 #include "gear.h"
 #include "bell_controls.h"
+#include "squad_board.h"
 
 #include <QApplication>
 #include <QDir>
@@ -1173,6 +1174,118 @@ static void townBell(GameManager& manager, EventConnector* connector) {
     std::puts("Bell: raid, relief, all clear and saving work");
 }
 
+static void squadScreen(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 6);
+    auto* mil = game->mil();
+    const auto crew = game->gm()->gnomes();
+    SquadBoard board;
+    std::vector<SquadRows::Row> shown;
+    while (!mil->squads().isEmpty()) mil->removeSquad(mil->squads().first().id);
+    const auto find = [&](const std::string& row, const std::string& act) -> const SquadRows::Cell* {
+        shown = board.rows(game);
+        for (const auto& line : shown) if (line.key == row) for (const auto& cell : line.cells) if (cell.act == act) return &cell;
+        return nullptr;
+    };
+    // Only what is on screen can be pressed.
+    const auto press = [&](const std::string& row, const std::string& act, int step = 1) {
+        require(find(row, act), ("No button " + row + " " + act).c_str());
+        const auto hint = board.hint(game, row, act);
+        require(!hint.isEmpty() && !hint.contains('$'), ("No explanation for " + act).c_str());
+        return board.act(game, row, act, step);
+    };
+    const auto man = [&](int i) { return SquadBoard::key("settler", crew[i]->id()); };
+    const auto text = [&](const std::string& row, const std::string& act) { const auto* cell = find(row, act); return cell ? cell->text : std::string("?"); };
+
+    require(press(man(0), "move").contains("Add a squad first") && !find(man(0), "role"), "A settler without a squad has squad buttons");
+    press("foot", "squad_new"); press("foot", "squad_new");
+    const auto a = mil->squads()[0].id, b = mil->squads()[1].id;
+    const auto first = SquadBoard::key("squad", a), second = SquadBoard::key("squad", b);
+    press(man(0), "move"); press(man(1), "move"); press(man(2), "move", -1);
+    require(mil->getSquadForGnome(crew[0]->id())->id == a && mil->squad(a)->gnomes.size() == 2 && mil->getSquadForGnome(crew[2]->id())->id == b, "Settlers are in the wrong squads");
+    require(SquadBoard::summary(game) == "3 of 4 settlers are in 2 squads.", "Wrong summary");
+    // The role goes along to another squad, and nobody is ever in two.
+    press(man(0), "role", -1);
+    require(game->tactics()->post(*mil->squad(a), crew[0]->id()).role == SquadRole::MEDIC, "Right-click did not choose the last role");
+    press(man(0), "row");
+    const bool back = game->tactics()->post(*mil->squad(a), crew[0]->id()).back;
+    press(man(0), "move");
+    require(mil->squad(a)->gnomes.size() == 1 && mil->squad(b)->gnomes.count(crew[0]->id()) == 1 && game->tactics()->post(*mil->squad(b), crew[0]->id()).role == SquadRole::MEDIC &&
+            game->tactics()->post(*mil->squad(b), crew[0]->id()).back == back, "The role was lost on the way");
+    require(!mil->moveGnomeDown(crew[0]->id()) && mil->squad(a)->gnomes.size() == 1, "A settler ended up in two squads");
+    press(man(0), "move");
+    require(!mil->getSquadForGnome(crew[0]->id()), "Could not leave the squads");
+    press(man(0), "move"); press(man(0), "role"); press(man(0), "lead");
+    require(game->tactics()->leader(*mil->squad(a)) == crew[0]->id() && text(man(0), "lead").find("(leads)") != std::string::npos, "He does not lead");
+
+    require(SquadBoard::health(crew[0]) == 100 && find(man(0), "lead")->style == SquadRows::On && find(man(1), "lead")->style == SquadRows::Button, "A healthy settler looks hurt");
+
+    // Gear forwards and back, then for everyone.
+    press(man(0), "weapon"); press(man(0), "armor", -1);
+    require(Gear::kitOf(game, crew[0]) == Gear::Kit{"Sword", "HeavyPlate"} && text(man(0), "armor") == "Heavy plate", "Wrong gear");
+    press(first, "gear_same");
+    require(Gear::kitOf(game, crew[1]) == Gear::Kit{"Sword", "HeavyPlate"}, "The squad did not get the leader's gear");
+    press(man(3), "weapon", -1);
+    require(Gear::kitOf(game, crew[3]).weapon == "Crossbow", "A settler without a squad could not get a weapon");
+
+    // Duties, places and the raid order in both directions.
+    const auto post = mil->addPlace({Position(at.x + 2, at.y, at.z)}, false);
+    const auto round = mil->addPlace({Position(at.x + 3, at.y, at.z), Position(at.x + 4, at.y, at.z)}, true);
+    press(first, "duty_set", -1); require(mil->squad(a)->duty == SquadDuty{SquadDuty::PATROL, round}, "Wrong duty going back");
+    press(first, "duty_set", -1); require(mil->squad(a)->duty == SquadDuty{SquadDuty::DEFEND, post}, "Wrong second duty going back");
+    press(first, "duty_alert"); require(mil->squad(a)->ownAlert && mil->squad(a)->alert.kind == SquadDuty::OFF, "No own raid order");
+    press(first, "duty_alert", -1); require(!mil->squad(a)->ownAlert, "Raid order did not go back to as usual");
+    press(first, "duty_alert", -1); require(mil->squad(a)->alert == SquadDuty{SquadDuty::PATROL, round}, "Raid order did not start over");
+    const auto spot = SquadBoard::key("place", post);
+    press(spot, "place_turn", -1); require(mil->place(post)->facing == 3, "The position did not turn back");
+    press(spot, "place_remove"); require(!mil->place(post) && mil->squad(a)->duty == SquadDuty(), "Removed place is still used");
+    press(first, "squad_raiders"); require(CombatControls::attacksRaiders(mil->squad(a)), "The squad does not attack raiders");
+    press(first, "combat_retreat"); require(mil->squad(a)->retreats, "The squad does not retreat");
+    require(press(second, "gear_same").size() > 0, "No answer");
+
+    // Rules unfold under the settler. Back undoes forward, whatever the condition.
+    press(man(1), "rules");
+    const auto rules = [&] { return game->tactics()->post(*mil->squad(a), crew[1]->id()).list(); };
+    const auto rule = [&](int i) { return SquadBoard::key("rule", crew[1]->id(), i); };
+    const auto end = [&] { return rule(int(rules().size()) - 1) + ":end"; };
+    press(end(), "rule_add");
+    const int added = int(rules().size()) - 1;
+    for (int i = 0; i < 20; ++i) {
+        const auto before = rules();
+        press(rule(added), "rule_if"); press(rule(added), "rule_if", -1);
+        const auto now = rules();
+        require(now[added].condition == before[added].condition && now[added].who == before[added].who, "Right-click does not undo a click on a condition");
+        press(rule(added), "rule_if");
+        press(rule(added), "rule_then"); press(rule(added), "rule_then", -1);
+        require(rules()[added].action == before[added].action, "Right-click does not undo a click on an action");
+        if (find(rule(added), "rule_number")) { press(rule(added), "rule_number"); press(rule(added), "rule_number", -1); }
+    }
+    press(rule(added), "rule_toggle"); require(!rules()[added].enabled, "The rule is still on");
+    press(rule(added), "rule_up"); require(!rules()[added - 1].enabled, "The rule did not move up");
+    press(rule(added - 1), "rule_remove"); require(int(rules().size()) == added, "The rule was not removed");
+    press(end(), "rule_reset");
+    press(man(1), "rules"); require(!find(rule(0), "rule_if"), "The rules did not fold away");
+
+    // Bell keeper: anyone, squads, settlers.
+    press("bell", "bell_keeper"); require(game->bell()->keeperSquad() == a, "The squad does not ring");
+    press("bell", "bell_keeper", -1); press("bell", "bell_keeper", -1); require(game->bell()->keeper() == crew[3]->id(), "The last settler does not ring");
+    press("top", "combat_rules"); require(GameState::squadRules, "Rules are off");
+    press("top", "combat_rules");
+    press("top", "gear_make"); require(!Gear::makes(), "Gear is still made"); press("top", "gear_make");
+
+    // Deleting asks first and lets everyone go.
+    press(first, "squad_delete"); require(mil->squad(a), "Deleted without asking");
+    press(first, "combat_retreat"); press(first, "squad_delete"); require(mil->squad(a), "Another click did not take the question back");
+    press(first, "squad_delete");
+    require(!mil->squad(a) && !mil->getSquadForGnome(crew[0]->id()) && !mil->getSquadForGnome(crew[1]->id()), "Members of a deleted squad are still in it");
+    press(man(0), "move"); require(mil->getSquadForGnome(crew[0]->id())->id == b && mil->squad(b)->gnomes.size() == 2, "Could not join another squad after that");
+    advance(manager, 200);
+
+    // Every cell of every row adds up to the same width or less.
+    for (const auto& line : board.rows(game)) { int width = 0; for (const auto& cell : line.cells) width += cell.width; require(width <= SquadRows::Units, ("Row too wide: " + line.key).c_str()); }
+    std::printf("Squad screen: %d rows, every button works both ways\n", int(board.rows(game).size()));
+}
+
 static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed, int raiders = 5, bool exhaustion = false, bool rules = false) {
     auto* game = fresh(manager, connector, seed);
     const auto battle = setup(game, features, raiders);
@@ -1328,6 +1441,7 @@ int main(int argc, char** argv) {
         gearAndControls(manager, connector);
         crossbows(manager, connector);
         townBell(manager, connector);
+        squadScreen(manager, connector);
 
         // The same raid with everything off, twice, then on, twice. Equal runs must match exactly.
         const auto plain = encounter(manager, connector, false, 7);

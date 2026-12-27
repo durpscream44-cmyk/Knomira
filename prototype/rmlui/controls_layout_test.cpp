@@ -8,6 +8,7 @@
 #include <RmlUi/Core/RenderInterface.h>
 #include "controls_hit_test.h"
 #include "jobs_grid.h"
+#include "squad_grid.h"
 
 #include <cmath>
 
@@ -175,6 +176,74 @@ int main(int argc, char** argv) {
                     status = 8;
                 }
                 element("screen")->SetProperty("display", "none");
+                // Squad screen: the same for a full board, at every window size.
+                {
+                    using G = SquadGrid;
+                    G grid;
+                    const auto line = [](std::string key, G::Region region, std::string look, std::vector<int> widths) {
+                        G::Row row{std::move(key), region, std::move(look), {}};
+                        for (int w : widths) row.cells.push_back({"act" + std::to_string(row.cells.size()), "Raids: Defend 1", w, G::On});
+                        return row;
+                    };
+                    grid.rows.push_back(line("top", G::Top, "head", {140, 140, 130, 120, 140, 130, 150}));
+                    grid.rows.push_back(line("bell", G::Top, "head", {400, 140, 180, 230}));
+                    grid.rows[1].cells[0].act.clear();
+                    for (int s = 0; s < 5; ++s) {
+                        grid.rows.push_back(line("squad:" + std::to_string(s), G::Body, "head", {160, 130, 160, 130, 90, 110, 90, 80}));
+                        for (int m = 0; m < 6; ++m) grid.rows.push_back(line("settler:" + std::to_string(s * 6 + m), G::Body, "member", {160, 120, 110, 70, 110, 110, 80, 70, 60, 60}));
+                        grid.rows.push_back(line("rule:" + std::to_string(s), G::Body, "rule", {40, 330, 250, 80, 70, 60, 100}));
+                    }
+                    grid.rows.push_back(line("foot", G::Foot, "foot", {160, 180, 190, 170, 160}));
+                    const int last = int(grid.rows.size()) - 1;
+                    element("squads_screen")->SetProperty("display", "block");
+                    element("squads_detail")->SetInnerRML("Two lines of explanation have to fit here without moving the buttons below. This sentence is long enough to need the second line in a small window, or nearly so.");
+                    for (auto size : {Rml::Vector2i(1024, 600), Rml::Vector2i(1280, 800), Rml::Vector2i(1920, 1080)}) {
+                        context->SetDimensions(size);
+                        for (int region = 0; region < G::Regions; ++region) element(G::Container(region))->SetInnerRML(grid.Html(region, size.x));
+                        element("squads_body")->SetProperty("max-height", std::to_string(G::BodyHeight(size.y)) + "px");
+                        element("squads_body")->SetScrollTop(0.f);
+                        grid.Paint(doc);
+                        context->Update();
+                        const auto hits = [&](int r, int c) {
+                            auto* e = doc->GetElementById(G::Id(r, c));
+                            if (!e) { std::fprintf(stderr, "Missing squad cell %d %d\n", r, c); status = 20; return; }
+                            const auto at = e->GetAbsoluteOffset(Rml::BoxArea::Border) + Rml::Vector2f(e->GetOffsetWidth() / 2.f, e->GetOffsetHeight() / 2.f);
+                            int fr = -1, fc = -1;
+                            if (!G::Resolve(context->GetElementAtPoint(at), fr, fc) || fr != r || fc != c || right(e) > size.x || at.y + e->GetOffsetHeight() / 2.f > size.y) {
+                                std::fprintf(stderr, "Squad cell %d %d unreachable at %.0f %.0f in %d x %d, found %d %d\n", r, c, at.x, at.y, size.x, size.y, fr, fc);
+                                status = 20;
+                            }
+                        };
+                        for (int r : {0, 1, 2, 3, last}) for (int c = 0; c < int(grid.rows[size_t(r)].cells.size()); ++c) hits(r, c);
+                        Rml::ScrollIntoViewOptions nearest;
+                        nearest.vertical = nearest.horizontal = Rml::ScrollAlignment::Nearest;
+                        doc->GetElementById(G::Id(last - 1, 0))->ScrollIntoView(nearest);
+                        context->Update();
+                        for (int c = 0; c < 7; ++c) hits(last - 1, c);
+                        for (auto corner : {Rml::Vector2f(2.f, 2.f), Rml::Vector2f(size.x - 3.f, size.y - 3.f)}) {
+                            auto* e = context->GetElementAtPoint(corner);
+                            while (e && e->GetId() != "squads_screen") e = e->GetParentNode();
+                            if (!e) { std::fprintf(stderr, "Squad backdrop leaves the map exposed\n"); status = 21; }
+                        }
+                    }
+                    // The cursor skips labels, moves by position and stays with its row.
+                    grid.row = 0; grid.col = 0;
+                    grid.Move(1, 0);
+                    if (grid.row != 1 || grid.col != 1) status = 22;
+                    grid.Move(0, -1);
+                    if (grid.col != 1) status = 22;
+                    for (int i = 0; i < 200; ++i) grid.Move(1, 0);
+                    if (grid.row != last) status = 22;
+                    grid.row = 5; grid.col = 4;
+                    const auto kept = grid.rows[5].key;
+                    grid.rows.erase(grid.rows.begin() + 2);
+                    grid.Follow(kept, "act4");
+                    if (grid.row != 4 || grid.col != 4) status = 22;
+                    if (status == 22) std::fprintf(stderr, "Squad cursor is wrong\n");
+                    element("squads_screen")->SetProperty("display", "none");
+                    context->SetDimensions({1280, 800});
+                    context->Update();
+                }
                 // Jobs screen: every cell must be on screen, readable and hit itself.
                 {
                     JobsGrid grid;
@@ -281,7 +350,7 @@ int main(int argc, char** argv) {
                                          alert->GetAbsoluteLeft(), right(alert), right(hud));
                             status = 16;
                         }
-                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "alert_goto", "alert_pause", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_auto", "bell_keeper", "bell_here", "bell_home", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "gear_weapon", "gear_armor", "gear_squad", "gear_make", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "duty_set", "duty_alert", "duty_defend", "duty_patrol", "duty_turn", "duty_remove", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_exhaustion", "combat_practice", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "alert_goto", "alert_pause", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
                                         "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }

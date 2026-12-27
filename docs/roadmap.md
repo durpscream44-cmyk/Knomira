@@ -38,7 +38,8 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Crossbows and equipment | done (T140) |
 | Build menu for everything, emergencies first | done (T141) |
 | Town bell | done (T142) |
-| Pack beast, own squad screen | open |
+| Squad screen | done (T143) |
+| Pack beast | open |
 
 ## Differences from the documents
 
