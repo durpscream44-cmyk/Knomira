@@ -287,6 +287,11 @@
     <p id="action_status">Mode: tile inspection</p>
     <p id="tile_info">Click a tile to inspect its contents.</p>
     <p id="simulation_status">Simulation: paused</p>
+    <p class="need_label" id="alert_status">No alerts.</p>
+    <div>
+      <button class="sim_control" id="alert_goto">Go to alert</button>
+      <button class="sim_control" id="alert_pause">Alert pause ON</button>
+    </div>
     <div>
       <button class="sim_control" id="world_pause">Pause</button>
       <button class="sim_control" id="world_resume">Resume</button>
@@ -309,6 +314,17 @@
       <button class="recipe_control" id="need_drink_more">More drink</button>
     </div>
     <button id="auto_orders">Auto food and drink OFF</button>
+    <p class="eyebrow">FIELDS</p>
+    <p class="need_label" id="fields_status">Fields are left to you.</p>
+    <div>
+      <button class="sim_control" id="fields_auto">Self-running ON</button>
+      <button class="sim_control" id="fields_home">Near home OFF</button>
+    </div>
+    <div>
+      <button class="sim_control" id="fields_zone">Draw farm zone</button>
+      <button class="sim_control" id="fields_clear">Remove zones</button>
+    </div>
+    <button id="fields_lock">Lock selected farm</button>
     <p class="eyebrow">SHELTER</p>
     <p class="need_label" id="shelter_status">Mark a gate in your wall to use the shelter.</p>
     <button id="shelter_gate">Mark gate at selected tile</button>

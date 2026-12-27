@@ -1,0 +1,426 @@
+// Keeps the colony fed from its fields without the player: switches harvests, reuses idle plots
+// and, when food or drink stays short, plants new plots. Farm zones the player drew come first.
+// Ground around home is only used while the player allows it. Every action is written to History.
+#pragma once
+#include "colony_work_orders.h"
+#include "colony_shelter.h"
+#include "../../src/base/db.h"
+#include "../../src/base/global.h"
+#include "../../src/game/farm.h"
+#include "../../src/game/farmingmanager.h"
+#include "../../src/game/jobmanager.h"
+#include "../../src/game/plant.h"
+#include <cmath>
+
+struct FarmManager {
+    static constexpr int DayTicks = 14400, HourTicks = 600, SeasonDays = 12;
+    static constexpr int Block = 4;           // plots are planned in 4 by 4 blocks
+    static constexpr int TilesPerDay = 16;
+    static constexpr int HomeRange = 18;      // around home while there is no closed wall
+    static constexpr double PerDay = 36;      // hunger and thirst lost by one settler in a day
+    static constexpr double WinterFactor = 4.0 / 3, Margin = 1.25;
+
+    struct Crop {
+        QString id, item, season;
+        double first = 0, again = 0;          // days to the first harvest, and to the next one. 0: planted anew
+        int amount = 0;                       // items a harvest always gives
+        int value = 0;                        // hunger one item stills. Grain counts as the bread made from it
+        bool grain = false, survivesWinter = false;
+        double cycle() const { return again > 0 ? again : first; }
+        double itemsPerTile() const { return amount / cycle(); }
+        double foodPerTile() const { return value * itemsPerTile(); }
+    };
+
+    enum class Fit { Good, NoSeeds, OutOfSeason, TooLate, NeedsKitchen };
+
+    bool enabled = true;                      // works together with the automatic food and drink orders
+    bool useHome = false;                     // may plant around home when no zone has room
+    int waitHours = 12;
+    QSet<unsigned int> zone;                  // tiles the player drew
+    QSet<unsigned int> own;                   // farms this manager made
+    QSet<unsigned int> locked;                // farms the player keeps to himself
+    QString status = "Fields are left to you.";
+    bool needsPlayer = false;                 // short, and nothing left to do without the player
+
+    // --- crops
+
+    // Every crop that feeds settlers, best food per tile first. Read from the game database.
+    static const QList<Crop>& crops() {
+        static const QList<Crop> list = [] {
+            QList<Crop> out;
+            for (const auto& plant : DB::selectRows("Plants")) {
+                Crop c;
+                c.id = plant.value("ID").toString();
+                c.season = plant.value("GrowsInSeason").toString();
+                if (plant.value("Type").toString() != "Plant" || plant.value("SeedItemID").toString() != "Seed" ||
+                    plant.value("GrowsIn").toString() != "Sun") continue;
+                QMap<QString,int> yields;
+                for (const auto& row : DB::selectRows("Plants_OnHarvest_HarvestedItem",c.id))
+                    if (row.value("Chance").toDouble() == 0) ++yields[row.value("ItemID").toString()];
+                for (auto it = yields.begin(); it != yields.end(); ++it) {
+                    const bool grain = it.key() == "Grain";
+                    const int value = grain ? 100 : DB::select("EatValue","Items",it.key()).toInt();
+                    if (value <= 0) continue;
+                    c.item = it.key(); c.amount = it.value(); c.value = value; c.grain = grain;
+                }
+                if (c.item.isEmpty()) continue;
+                double planted = 0, growing = 0;
+                for (const auto& row : DB::selectRows("Plants_States",c.id)) {
+                    if (row.value("Harvest").toBool()) continue;
+                    (row.value("ID2").toString() == "Planted" ? planted : growing) += row.value("GrowTime").toDouble();
+                }
+                c.first = planted + growing;
+                if (DB::select("Action","Plants_OnHarvest",c.id).toString() == "StateOneBack") c.again = growing;
+                c.survivesWinter = plant.value("IsKilledInSeason").toString().isEmpty();
+                if (c.first > 0) out.append(c);
+            }
+            std::sort(out.begin(),out.end(),[](const Crop& a, const Crop& b) {
+                return a.foodPerTile() != b.foodPerTile() ? a.foodPerTile() > b.foodPerTile() : a.id < b.id;
+            });
+            return out;
+        }();
+        return list;
+    }
+
+    static const Crop* crop(const QString& id) {
+        for (const auto& c : crops()) if (c.id == id) return &c;
+        return nullptr;
+    }
+
+    // Days until the next winter begins, 0 during winter.
+    static double daysToWinter() {
+        static const QStringList order{"Spring","Summer","Autumn","Winter"};
+        const int season = int(order.indexOf(GameState::seasonString));
+        if (season < 0 || season == 3) return 0;
+        const double today = GameState::day - 1 + (GameState::hour * 60 + GameState::minute) / 1440.0;
+        return (3 - season) * SeasonDays - today;
+    }
+
+    static Fit fit(Game* game, const Crop& c) {
+        if (!c.season.split('|').contains(GameState::seasonString)) return Fit::OutOfSeason;
+        if (!c.survivesWinter && c.first > daysToWinter()) return Fit::TooLate;
+        if (c.grain && !hasWorkshop(game,"FlourKitchen")) return Fit::NeedsKitchen;
+        return seeds(game,c) > 0 ? Fit::Good : Fit::NoSeeds;
+    }
+
+    static QString why(Fit fit) {
+        switch (fit) {
+        case Fit::NoSeeds: return "no seeds";
+        case Fit::OutOfSeason: return "not in season";
+        case Fit::TooLate: return "would not ripen before winter";
+        case Fit::NeedsKitchen: return "needs a kitchen for the grain";
+        case Fit::Good: break;
+        }
+        return {};
+    }
+
+    static int seeds(Game* game, const Crop& c) { return int(game->inv()->itemCount("Seed",c.id)); }
+
+    static const Crop* best(Game* game) {
+        for (const auto& c : crops()) if (fit(game,c) == Fit::Good) return &c;
+        return nullptr;
+    }
+
+    // --- how much is needed
+
+    // Food and drink the fields should yield in a day, as hunger points. One fruit makes one wine.
+    static double needPerDay(int settlers, const Crop& c, double drinkValue = 40) {
+        return settlers * PerDay * (1 + c.value / (c.grain ? 50 : drinkValue)) * WinterFactor * Margin;
+    }
+
+    // Tiles of this crop that would cover what the present fields do not. Whole rows of a block.
+    int missingTiles(Game* game, const Crop& c) const {
+        double covered = 0; // share of the colony's needs that existing fields already meet
+        const int settlers = int(game->gm()->gnomes().size());
+        for (auto* farm : game->fm()->allFarms())
+            if (const auto* grown = crop(farm->plantType()))
+                covered += farm->countTiles() * grown->foodPerTile() / needPerDay(settlers,*grown);
+        const double open = (1 + extra / 100.0) - covered;
+        if (open <= 0) return 0;
+        const int tiles = int(std::ceil(open * needPerDay(settlers,c) / c.foodPerTile()));
+        return (tiles + Block - 1) / Block * Block;
+    }
+
+    // --- running
+
+    void save() const {
+        const auto list = [](const QSet<unsigned int>& ids) {
+            auto sorted = ids.values();
+            std::sort(sorted.begin(),sorted.end());
+            QVariantList out;
+            for (auto id : sorted) out.append(id);
+            return out;
+        };
+        GameState::colonyPlan.insert("Fields",QVariantMap{{"On",enabled},{"Home",useHome},{"Wait",waitHours},{"Zone",list(zone)},
+            {"Own",list(own)},{"Locked",list(locked)},{"ShortSince",shortSince},{"Extra",extra},{"Day",day},{"Today",today},{"Grown",grownTick}});
+    }
+
+    void restore() {
+        *this = {};
+        const auto in = GameState::colonyPlan.value("Fields").toMap();
+        if (in.isEmpty()) return;
+        const auto read = [&](const char* key) {
+            QSet<unsigned int> out;
+            for (const auto& id : in.value(key).toList()) out.insert(id.toUInt());
+            return out;
+        };
+        enabled = in.value("On").toBool();
+        useHome = in.value("Home").toBool();
+        waitHours = qBound(1,in.value("Wait",12).toInt(),48);
+        zone = read("Zone"); own = read("Own"); locked = read("Locked");
+        shortSince = in.value("ShortSince").value<quint64>();
+        extra = qBound(0,in.value("Extra").toInt(),200);
+        day = in.value("Day").value<quint64>();
+        today = in.value("Today").toInt();
+        grownTick = in.value("Grown").value<quint64>();
+    }
+
+    void toggle() { enabled = !enabled; note(enabled ? "The colony tends its own fields." : "Fields are left to you."); }
+    void toggleHome() { useHome = !useHome; needsPlayer = false; note(useHome ? "New fields may be planted around home." : "New fields only go into farm zones."); }
+
+    void addZone(const QList<Position>& tiles) {
+        for (const auto& at : tiles) zone.insert(at.toInt());
+        needsPlayer = false;
+        note("Farm zone drawn.");
+    }
+
+    void clearZone() { zone.clear(); note("Farm zones removed. Existing fields stay."); }
+
+    void toggleLock(unsigned int farm) {
+        if (!locked.remove(farm)) locked.insert(farm);
+        save();
+    }
+
+    void update(Game* game, bool autoOrders, const ColonyNeeds& needs, const ColonyShelter& shelter) {
+        if (!game || GameState::tick < nextCheck) return;
+        nextCheck = GameState::tick + 120;
+        const int settlers = int(game->gm()->gnomes().size());
+        if (!settlers) return;
+        if (!enabled || !autoOrders) {
+            status = enabled ? "Turn on automatic food and drink to let the colony farm." : "Fields are left to you.";
+            needsPlayer = false;
+            return;
+        }
+        for (auto* set : {&own,&locked}) // forget farms that are gone
+            for (auto it = set->begin(); it != set->end();) it = game->fm()->getFarm(*it) ? std::next(it) : set->erase(it);
+        harvests(game,settlers);
+        const bool replanted = reuse(game);
+
+        const auto have = ColonyWorkOrders::stock(game->inv());
+        const bool isShort = have.food < needs.foodMinimum(settlers) || have.drink < needs.drinkMinimum(settlers);
+        if (!isShort) {
+            shortSince = 0;
+            needsPlayer = false;
+            status = describe(game);
+            return;
+        }
+        if (!shortSince) { shortSince = GameState::tick; save(); }
+        if (replanted) return;
+        // Waiting is only safe while the stock lasts until something could ripen.
+        const double left = have.food * 20.0 / (settlers * PerDay);
+        const quint64 waited = GameState::tick - shortSince;
+        if (waited < quint64(waitHours) * HourTicks && left > 2.2) {
+            status = QString("Food or drink is short. New fields in %1 hours if that lasts.").arg(waitHours - int(waited / HourTicks));
+            return;
+        }
+        // Raiders outside make field work deadly.
+        if (shelter.danger() && !shelter.active()) { status = "New fields wait until the raid is over."; return; }
+        expand(game,settlers,shelter);
+    }
+
+    static QString describe(Game* game) {
+        int tiles = 0, planted = 0, ripe = 0;
+        for (auto* farm : game->fm()->allFarms()) {
+            int size, tilled, crops, ready;
+            farm->getInfo(size,tilled,crops,ready);
+            tiles += size; planted += crops; ripe += ready;
+        }
+        return tiles ? QString("Fields: %1 plots, %2 planted, %3 ripe.").arg(tiles).arg(planted).arg(ripe) : QString("No fields yet.");
+    }
+
+    // Free soil in the open where a plot may go.
+    static bool usable(Game* game, const Position& at) {
+        const auto& tile = game->w()->getTile(at);
+        if (!(tile.floorType & FT_SOLIDFLOOR) || tile.wallType || !(tile.flags & TileFlag::TF_WALKABLE) || !(tile.flags & TileFlag::TF_SUNLIGHT) ||
+            tile.floorType & FT_CONSTRUCTION || tile.flags & (TileFlag::TF_STOCKPILE + TileFlag::TF_GROVE + TileFlag::TF_FARM + TileFlag::TF_PASTURE +
+            TileFlag::TF_ROOM + TileFlag::TF_NOPASS + TileFlag::TF_WORKSHOP + TileFlag::TF_OCCUPIED)) return false;
+        static QHash<int,bool> soil;
+        auto it = soil.find(tile.floorMaterial);
+        if (it == soil.end()) it = soil.insert(tile.floorMaterial,DB::select("Type","Materials",DBH::materialSID(tile.floorMaterial)).toString() == "Soil");
+        return *it && !game->w()->plants().contains(at.toInt()) && game->jm()->getJobAtPos(at).isNull() && !game->wsm()->workshopAt(at);
+    }
+
+private:
+    quint64 nextCheck = 0, shortSince = 0, day = 0, grownTick = 0;
+    int today = 0;   // tiles laid out this day
+    int extra = 0;   // percent on top of the computed need, raised when a full set of fields is not enough
+    QString lastReason;
+
+    static bool hasWorkshop(Game* game, const QString& craft) {
+        for (auto* shop : game->wsm()->workshops()) if (shop->crafts().contains(craft)) return true;
+        return false;
+    }
+
+    void note(const QString& text) {
+        status = text;
+        Global::logger().log(LogType::COLONY,text,0);
+        save();
+    }
+
+    void ask(const QString& text) {
+        status = text;
+        needsPlayer = true;
+        if (lastReason == text) return;
+        lastReason = text;
+        Global::logger().log(LogType::COLONY,text,0);
+    }
+
+    // Leave ripe crops standing while the piles are full. Nothing spoils on the plant before winter.
+    void harvests(Game* game, int settlers) {
+        for (auto* farm : game->fm()->allFarms()) {
+            if (locked.contains(farm->id())) continue;
+            const auto* c = crop(farm->plantType());
+            if (!c) continue;
+            const int stock = int(game->inv()->itemCount(c->item,"any"));
+            if (farm->harvest() && stock > 53 * settlers) farm->setHarvest(false);
+            else if (!farm->harvest() && stock < 43 * settlers) farm->setHarvest(true);
+        }
+    }
+
+    // Plots without a crop in the ground and without seeds for it get one that can grow.
+    bool reuse(Game* game) {
+        bool changed = false;
+        for (auto* farm : game->fm()->allFarms()) {
+            if (locked.contains(farm->id())) continue;
+            int size, tilled, planted, ripe;
+            farm->getInfo(size,tilled,planted,ripe);
+            const auto* now = crop(farm->plantType());
+            if (planted || (now && seeds(game,*now) > 0) || (!farm->plantType().isEmpty() && !now)) continue;
+            const auto* next = best(game);
+            if (!next || next == now) continue;
+            const auto old = farm->plantType();
+            farm->setPlantType(next->id);
+            note(old.isEmpty() ? QString("An empty farm now grows %1.").arg(next->id)
+                               : QString("No seeds left for %1, so that farm now grows %2.").arg(old,next->id));
+            changed = true;
+        }
+        return changed;
+    }
+
+    void expand(Game* game, int settlers, const ColonyShelter& shelter) {
+        const quint64 now = GameState::tick;
+        if (now / DayTicks != day) { day = now / DayTicks; today = 0; }
+        const auto* c = best(game);
+        if (!c) {
+            if (daysToWinter() <= 0) { status = "Food or drink is short, and nothing grows in winter."; needsPlayer = true; return; }
+            // Seeds already in the ground or on the way are not a problem yet.
+            if (game->fm()->countFarms()) status = "Food or drink is short. The planted fields have to ripen.";
+            else ask("Food is short and there are no seeds that would still ripen.");
+            return;
+        }
+        int missing = missingTiles(game,*c);
+        if (!missing) {
+            // Enough fields on paper. Give them time to carry, then plan for more.
+            if (!grownTick) grownTick = now;
+            if (now - grownTick < 4 * DayTicks || extra >= 200) { status = "Food or drink is short. The planted fields have to ripen."; return; }
+            extra += 25;
+            grownTick = now;
+            missing = missingTiles(game,*c);
+        }
+        // Whole rows, so that a few seeds at a time do not scatter single plots.
+        const int budget = std::min({missing,TilesPerDay - today,seedsLeft(game,*c)}) / Block * Block;
+        if (budget <= 0) { status = "Food or drink is short. More fields follow when there are seeds and hands for them."; return; }
+
+        const auto center = middle(game);
+        QList<Position> candidates;
+        for (auto id : zone) if (const Position at(id); usable(game,at)) candidates.append(at);
+        bool home = false;
+        if (candidates.size() < Block && useHome) { candidates = homeGround(game,center,shelter); home = true; }
+        const auto tiles = pick(game,candidates,center,budget);
+        if (tiles.isEmpty()) {
+            ask(useHome ? "Food is short and there is no free soil near home. Draw a farm zone."
+                        : "Food is short and there is no room in a farm zone. Draw one, or allow fields around home.");
+            return;
+        }
+        needsPlayer = false;
+        lastReason.clear();
+        QMap<QPair<int,int>,QList<QPair<Position,bool>>> blocks;
+        for (const auto& at : tiles) blocks[{at.x / Block,at.y / Block}].append({at,true});
+        for (const auto& block : blocks) {
+            // Continue a block begun earlier with the same crop.
+            Position first = block.first().first;
+            for (auto id : own)
+                if (auto* farm = game->fm()->getFarm(id); farm && farm->plantType() == c->id)
+                    for (int y = 0; y < Block; ++y) for (int x = 0; x < Block; ++x)
+                        if (const Position at(first.x / Block * Block + x,first.y / Block * Block + y,first.z); game->fm()->getFarmAtPos(at) == farm) first = at;
+            const bool begun = game->fm()->isFarm(first);
+            game->fm()->addFarm(first,block);
+            if (auto* farm = game->fm()->getFarmAtPos(first); farm && !begun) {
+                farm->setPlantType(c->id);
+                own.insert(farm->id());
+            }
+        }
+        today += int(tiles.size());
+        grownTick = now;
+        note(QString("Planting %1 on %2 new plots %3. Food or drink was short for %4 hours.").arg(c->id).arg(tiles.size())
+             .arg(home ? "around home" : "in the farm zone").arg((now - shortSince) / HourTicks));
+    }
+
+    // Seeds that no plot is waiting for.
+    static int seedsLeft(Game* game, const Crop& c) {
+        int waiting = 0;
+        for (auto* farm : game->fm()->allFarms()) {
+            if (farm->plantType() != c.id) continue;
+            int size, tilled, planted, ripe;
+            farm->getInfo(size,tilled,planted,ripe);
+            waiting += size - planted;
+        }
+        return seeds(game,c) - waiting;
+    }
+
+    static Position middle(Game* game) {
+        if (const auto dorm = ColonyShelter::homeTile(game); !dorm.isZero()) return dorm;
+        qint64 x = 0, y = 0;
+        const auto& gnomes = game->gm()->gnomes();
+        for (auto* gnome : gnomes) { x += gnome->getPos().x; y += gnome->getPos().y; }
+        const Position mean(int(x / gnomes.size()),int(y / gnomes.size()),gnomes.first()->getPos().z);
+        Position best = gnomes.first()->getPos();
+        for (auto* gnome : gnomes) if (gnome->getPos().distSquare(mean) < best.distSquare(mean)) best = gnome->getPos();
+        return best;
+    }
+
+    // Inside the closed wall if there is one, otherwise what is near.
+    static QList<Position> homeGround(Game* game, const Position& center, const ColonyShelter& shelter) {
+        QList<Position> out;
+        const auto walled = shelter.homeGround(game);
+        for (auto id : walled) if (const Position at(id); usable(game,at)) out.append(at);
+        if (!walled.isEmpty()) return out;
+        for (int y = -HomeRange; y <= HomeRange; ++y) for (int x = -HomeRange; x <= HomeRange; ++x)
+            if (const Position at(center.x + x,center.y + y,center.z); at.valid() && usable(game,at) &&
+                game->w()->regionMap().checkConnectedRegions(center,at)) out.append(at);
+        return out;
+    }
+
+    // Whole blocks close to home, filled row by row. Same input, same plots.
+    static QList<Position> pick(Game* game, const QList<Position>& candidates, const Position& center, int budget) {
+        QMap<QPair<int,QPair<int,int>>,QList<Position>> blocks; // by level, then block
+        for (const auto& at : candidates) blocks[{at.z,{at.y / Block,at.x / Block}}].append(at);
+        struct Choice { int score; QList<Position> tiles; };
+        QList<Choice> order;
+        for (auto it = blocks.begin(); it != blocks.end(); ++it) {
+            auto tiles = it.value();
+            const Position corner(it.key().second.second * Block,it.key().second.first * Block,it.key().first);
+            int begun = 0;
+            for (int y = 0; y < Block; ++y) for (int x = 0; x < Block; ++x) begun += game->fm()->isFarm(Position(corner.x + x,corner.y + y,corner.z));
+            // Scraps make long walks for little food, unless they finish a block.
+            if (tiles.size() < Block) continue;
+            std::sort(tiles.begin(),tiles.end(),[](const Position& a, const Position& b) { return a.toInt() < b.toInt(); });
+            const int dx = corner.x + 2 - center.x, dy = corner.y + 2 - center.y, dz = corner.z - center.z;
+            order.append({int(std::sqrt(dx * dx + dy * dy) * 4) + 40 * std::abs(dz) + 2 * int(Block * Block - tiles.size() - begun) - (begun ? 40 : 0),tiles});
+        }
+        std::stable_sort(order.begin(),order.end(),[](const Choice& a, const Choice& b) { return a.score < b.score; });
+        QList<Position> out;
+        for (const auto& choice : order) for (const auto& at : choice.tiles) if (out.size() < budget) out.append(at);
+        return out;
+    }
+};

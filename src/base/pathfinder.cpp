@@ -30,8 +30,11 @@
 
 #include <QDebug>
 #include <QElapsedTimer>
+#include <algorithm>
+#include <atomic>
 #include <functional>
 #include <future>
+#include <thread>
 #include <unordered_set>
 
 /** @brief Constructs the PathFinder.
@@ -143,7 +146,7 @@ void PathFinder::findPaths()
 {
 	using namespace std::placeholders;
 
-	std::vector<std::future<void>> tasks;
+	std::vector<PathFinderThread> searches;
 	decltype( m_jobs ) jobs;
 
 	{
@@ -156,6 +159,7 @@ void PathFinder::findPaths()
 			{
 				it.value().state = PathFinderResult::Running;
 				jobs.insert( it.key(), it.value() );
+				m_waiting.insert( waitingKey( it->start, it->goal ), it.key() );
 			}
 		}
 	}
@@ -191,15 +195,21 @@ void PathFinder::findPaths()
 				++it2;
 			}
 		}
-		tasks.emplace_back(std::async(
-			std::launch::async,
-			PathFinderThread( m_world, start, std::move( goals ), ignoreNoPass, std::bind( &PathFinder::onResult, this, _1, _2, _3, _4 ) )
-		));
+		searches.emplace_back( m_world, start, std::move( goals ), ignoreNoPass, std::bind( &PathFinder::onResult, this, _1, _2, _3, _4 ) );
 	}
-	for ( auto& task : tasks )
-	{
-		task.get();
-	}
+
+	// The world stands still until every search is done, so they may share it. This thread helps, and most
+	// ticks have so little to do that starting another one would take longer than the search.
+	std::atomic<size_t> next { 0 };
+	const auto work = [&]() {
+		for ( size_t i = next++; i < searches.size(); i = next++ ) searches[i]();
+	};
+	std::vector<std::future<void>> helpers;
+	const size_t threads = std::min<size_t>( std::max( 1u, std::thread::hardware_concurrency() ), searches.size() / 4 + 1 );
+	for ( size_t i = 1; i < threads; ++i ) helpers.push_back( std::async( std::launch::async, work ) );
+	work();
+	for ( auto& helper : helpers ) helper.get();
+	m_waiting.clear();
 }
 
 
@@ -216,8 +226,10 @@ void PathFinder::findPaths()
 void PathFinder::onResult( Position start, Position goal, bool ignoreNoPass, std::vector<Position> path )
 {
 	QMutexLocker lock( &m_mutex );
-	for ( auto& job : m_jobs )
+	// Only requests between these two tiles, in either direction.
+	for ( const auto id : m_waiting.values( waitingKey( start, goal ) ) )
 	{
+		auto& job = m_jobs[id];
 		const bool forwardPath = ( job.goal == goal && job.start == start );
 		const bool reversePath = ( job.goal == start && job.start == goal );
 		if ( ( forwardPath || reversePath ) && job.ignoreNoPass == ignoreNoPass )
@@ -231,7 +243,7 @@ void PathFinder::onResult( Position start, Position goal, bool ignoreNoPass, std
 				job.state = PathFinderResult::FoundPath;
 				if ( forwardPath )
 				{
-					job.path = std::move( path );
+					job.path = path; // several creatures may walk the same way
 				}
 				else
 				{

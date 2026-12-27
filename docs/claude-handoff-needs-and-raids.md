@@ -204,3 +204,22 @@ Speed: `BT_Node` no longer halts branches that did not run since the last halt, 
 These timings are from a different machine session than the T127 table, so compare only within a table.
 
 Ten-year `raids` runs on T130 code, exhaustion off: seeds 120531 and 120532 both kept 10 of 10 original settlers, with 34 and 35 shelter closings and no unmatched hauls. The second map had a bush in the wall line. Windows run 52022870750 passed.
+
+## T131: Path searches
+
+- The distance estimate now counts diagonals and climbs properly, so a search opens fewer tiles. Closed tiles are not opened again.
+- `PathFinder` finds a waiting request by its two tiles and starts helper threads only when many searches wait.
+- **Old fault:** two creatures asking for the same trip shared one path by moving it, so the second was told there is no connection. It is copied now.
+- `path_test` compares 349 paths (145 with climbs) with an exhaustive search: all are as short. Tiles opened per round fell from 5964 to 3271.
+- `combat_bench`, mean ms per tick before and after: 200 units 0.61 to 0.47, 400 units 1.20 to 0.98, 400 units with all combat rules 1.63 to 1.16. Peaceful colonies are unchanged.
+
+## T132: Fields that run themselves, and alerts
+
+`prototype/rmlui/farm_manager.h`, `prototype/rmlui/colony_alerts.h`, HUD section FIELDS. Saved in `GameState::colonyPlan` under `Fields` and `Alerts`.
+
+- **Runs only** with "Auto food and drink" on. Harvest goes off above 53 food or drink per settler and on again below 43. Idle farms get a crop that has seeds and ripens in time.
+- **New plots** after 12 hours of shortage, in farm zones first, near home only if "Near home" is on. Whole rows, at most 16 tiles a day and never more than there are seeds. With neither zone nor permission the colony asks once.
+- **Never** on rooms, workshops, stockpiles, groves or gate lanes, and never on a locked farm.
+- **Alerts** pause and jump to the place. A raid gives one alert, not one more per fight.
+- Tests: `farm_manager_test`. `KNOMIRA_SELF_RUNNING=1` lets the managed ten-year test plant and harvest through the manager only. Seeds 120531 and 120532 with the `raids` plan both kept 10 of 10 original settlers.
+- Not covered yet: zones are named in the hover text but not drawn on the map, and fields never shrink.

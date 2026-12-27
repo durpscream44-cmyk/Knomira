@@ -55,92 +55,24 @@ void PathFinderThread::operator()()
 	findPath();
 }
 
-/** @brief Evaluates a neighboring tile for A* expansion.
- *
- *  Checks whether @p next is walkable and passable (respecting ignoreNoPass),
- *  and that fluid level is below the lethal threshold. If so, computes the
- *  new cost and updates the path field and priority queue if this is a cheaper route.
- *
- *  @param current  The position currently being expanded.
- *  @param next     The neighbor position to evaluate.
- *  @param path     The path field mapping positions to costs and predecessors.
- *  @param frontier The A* priority queue.
- *  @param goal     The current target position (used for heuristic calculation).
- *  @return True if the neighbor is walkable and was considered, false otherwise.
- */
-bool PathFinderThread::evalPos( const Position& current, const Position& next, std::unordered_map<Position, PathElement>& path, PriorityQueue<Position, double>& frontier, const Position& goal ) const
+bool PathFinderThread::passable( const Position& pos ) const
 {
-	const Tile& tile = m_world->getTile( next );
-
-	if ( tile.flags & TileFlag::TF_WALKABLE && tile.fluidLevel < DEADLYFLUIDLEVEL )
-	{
-		if ( m_ignoreNoPass || !( tile.flags & TileFlag::TF_NOPASS ) )
-		{
-			double new_cost = path[current].cost + cost( current, next );
-			// Try insert, doesn't overwrite if already visited
-			auto nextIt   = path.insert( { next, { new_cost, current } } );
-			auto& oldPath = nextIt.first->second;
-			// If actually new or at least cheaper
-			if ( nextIt.second || new_cost < oldPath.cost )
-			{
-				// then update costs and priority
-				oldPath.cost     = new_cost;
-				oldPath.previous = current;
-				double priority  = new_cost + heuristic( next, goal );
-				frontier.put( next, priority );
-			}
-			return true;
-		}
-	}
-	return false;
+	const Tile& tile = m_world->getTile( pos );
+	return tile.flags & TileFlag::TF_WALKABLE && tile.fluidLevel < DEADLYFLUIDLEVEL && ( m_ignoreNoPass || !( tile.flags & TileFlag::TF_NOPASS ) );
 }
 
-/** @brief Evaluates a ramp-top neighbor for A* expansion.
- *
- *  Checks whether @p rampPos has a ramp-top floor type, then evaluates the tile
- *  directly below the ramp top for walkability. This handles downward movement
- *  via ramps from the current level to the level below a neighboring ramp top.
- *
- *  @param current  The position currently being expanded.
- *  @param rampPos  The adjacent position to check for a ramp top.
- *  @param path     The path field mapping positions to costs and predecessors.
- *  @param frontier The A* priority queue.
- *  @param goal     The current target position (used for heuristic calculation).
- *  @return True if the ramp-bottom tile is walkable and was considered, false otherwise.
- */
-bool PathFinderThread::evalRampPos( const Position& current, const Position& rampPos, std::unordered_map<Position, PathElement>& path, PriorityQueue<Position, double>& frontier, const Position& goal ) const
+bool PathFinderThread::relax( const Position& current, double currentCost, const Position& next, PathField& path, Frontier& frontier, const Position& goal ) const
 {
-	const Tile& rampTopTile = m_world->getTile( rampPos );
-
-	if ( !(bool)( rampTopTile.floorType & FT_RAMPTOP ) )
-		return false;
-
-	auto next = rampPos.belowOf();
-
-	const Tile& tile = m_world->getTile( next );
-
-	if ( tile.flags & TileFlag::TF_WALKABLE && tile.fluidLevel < DEADLYFLUIDLEVEL )
+	if ( !passable( next ) ) return false;
+	const double newCost = currentCost + cost( current, next );
+	const auto [it, isNew] = path.try_emplace( next, PathElement { newCost, current } );
+	if ( isNew || ( !it->second.done && newCost < it->second.cost ) )
 	{
-		if ( m_ignoreNoPass || !( tile.flags & TileFlag::TF_NOPASS ) )
-		{
-			double new_cost = path[current].cost + cost( current, next );
-			// Try insert, doesn't overwrite if already visited
-			auto nextIt   = path.insert( { next, { new_cost, current } } );
-			auto& oldPath = nextIt.first->second;
-			// If actually new or at least cheaper
-			if ( nextIt.second || new_cost < oldPath.cost )
-			{
-				// then update costs and priority
-				oldPath.cost     = new_cost;
-				oldPath.previous = current;
-				double priority  = new_cost + heuristic( next, goal );
-				frontier.put( next, priority );
-			}
-
-			return true;
-		}
+		it->second.cost     = newCost;
+		it->second.previous = current;
+		frontier.put( next, newCost + heuristic( next, goal ) );
 	}
-	return false;
+	return true;
 }
 
 /** @brief Runs the A* pathfinding algorithm for all goals.
@@ -155,145 +87,86 @@ bool PathFinderThread::evalRampPos( const Position& current, const Position& ram
  */
 void PathFinderThread::findPath()
 {
-	//qDebug() << "find path " << m_start.toString() << " " << m_goal.toString();
-	std::unordered_map<Position, PathElement> pathField;
-	PriorityQueue<Position, double> frontier;
-
-	// Take a pessimistic guess for how many positions we need to visit
-	int expectedPositions = 0;
-	for(const auto& goal : m_goals)
-	{
-		expectedPositions = std::max( m_start.distSquare( goal, 3 ) / 8, expectedPositions );
-	}
-	pathField.reserve( expectedPositions );
+	PathField pathField;
+	Frontier frontier;
+	quint64 count = 0;
 
 	frontier.put( m_start, 0 );
 	pathField.insert( { m_start, PathElement { 0.0, m_start } } );
 
 	for ( const auto& goal : m_goals )
 	{
-		bool found = false;
-		// Chance we already passed the current goal while searching for a previous one
-		if ( pathField.count(goal) > 0 )
+		// An earlier goal may have settled this one already.
+		const auto known = pathField.find( goal );
+		bool found       = known != pathField.end() && known->second.done;
+		if ( !found )
 		{
-			found = true;
-		}
-		else
-		{
-			// Re-weight frontier acording to current goal
+			// Point the frontier at the current goal. Drop entries that were settled in the meantime.
+			const auto oldFrontier = std::move( frontier );
+			frontier               = {};
+			for ( const auto& entry : oldFrontier.raw() )
 			{
-				auto oldFrontier = std::move( frontier );
-				// Don't care about order
-				for ( const auto& pos : oldFrontier.raw() )
-				{
-					const auto& field = pathField[pos.second];
-					frontier.put( pos.second, field.cost + heuristic( pos.second, goal ) );
-				}
+				const auto& field = pathField.at( entry.second );
+				if ( !field.done ) frontier.put( entry.second, field.cost + heuristic( entry.second, goal ) );
 			}
 		}
 
 		while ( !frontier.empty() && !found )
 		{
 			const auto current = frontier.top().second;
-
-			// Either shortcut or fully process
+			auto& element      = pathField.at( current );
+			if ( element.done )
+			{
+				// A cheaper way here was found and used after this entry was queued.
+				frontier.pop();
+				continue;
+			}
 			if ( current == goal )
 			{
+				// Stays in the frontier, other goals may lie behind it.
 				found = true;
 				break;
 			}
-			else
-			{
-				frontier.pop();
-			}
+			frontier.pop();
+			element.done     = true;
+			const double now = element.cost;
+			++count;
 
-			bool north = false;
-			bool east  = false;
-			bool south = false;
-			bool west  = false;
+			const auto step = [&]( const Position& next ) { return relax( current, now, next, pathField, frontier, goal ); };
+			const auto side = [&]( const Position& next ) {
+				const bool open = step( next );
+				if ( m_world->getTile( next ).floorType & FT_RAMPTOP ) step( next.belowOf() );
+				return open;
+			};
+			const bool north = side( current.northOf() );
+			const bool east  = side( current.eastOf() );
+			const bool south = side( current.southOf() );
+			const bool west  = side( current.westOf() );
+			// No cutting corners.
+			if ( north && east ) step( current.neOf() );
+			if ( east && south ) step( current.seOf() );
+			if ( south && west ) step( current.swOf() );
+			if ( west && north ) step( current.nwOf() );
 
-			auto next = current.northOf();
-			north     = evalPos( current, next, pathField, frontier, goal );
-			evalRampPos( current, next, pathField, frontier, goal );
-
-			next = current.eastOf();
-			east = evalPos( current, next, pathField, frontier, goal );
-			evalRampPos( current, next, pathField, frontier, goal );
-
-			next  = current.southOf();
-			south = evalPos( current, next, pathField, frontier, goal );
-			evalRampPos( current, next, pathField, frontier, goal );
-
-			next = current.westOf();
-			west = evalPos( current, next, pathField, frontier, goal );
-			evalRampPos( current, next, pathField, frontier, goal );
-
-			if ( north && east )
+			const Tile& tile = m_world->getTile( current );
+			if ( (bool)( tile.wallType & ( WT_STAIR | WT_SCAFFOLD ) ) ) step( current.aboveOf() );
+			if ( (bool)( tile.floorType & ( FT_STAIRTOP | FT_SCAFFOLD ) ) ) step( current.belowOf() );
+			if ( (bool)( tile.wallType & WT_RAMP ) )
 			{
-				next = current.neOf();
-				evalPos( current, next, pathField, frontier, goal );
-			}
-			if ( east && south )
-			{
-				next = current.seOf();
-				evalPos( current, next, pathField, frontier, goal );
-			}
-			if ( south && west )
-			{
-				next = current.swOf();
-				evalPos( current, next, pathField, frontier, goal );
-			}
-			if ( west && north )
-			{
-				next = current.nwOf();
-				evalPos( current, next, pathField, frontier, goal );
-			}
-
-			Tile& curTile = m_world->getTile( current );
-
-			if ( (bool)( curTile.wallType & ( WT_STAIR | WT_SCAFFOLD ) ) )
-			{
-				next = current.aboveOf();
-				evalPos( current, next, pathField, frontier, goal );
-			}
-			if ( (bool)( curTile.floorType & ( FT_STAIRTOP | FT_SCAFFOLD ) ) )
-			{
-				next = current.belowOf();
-				evalPos( current, next, pathField, frontier, goal );
-			}
-			if ( (bool)( curTile.wallType & ( WT_RAMP ) ) )
-			{
-				auto above = current.aboveOf();
-				next       = above.northOf();
-				evalPos( current, next, pathField, frontier, goal );
-				next = above.eastOf();
-				evalPos( current, next, pathField, frontier, goal );
-				next = above.southOf();
-				evalPos( current, next, pathField, frontier, goal );
-				next = above.westOf();
-				evalPos( current, next, pathField, frontier, goal );
+				const auto above = current.aboveOf();
+				step( above.northOf() );
+				step( above.eastOf() );
+				step( above.southOf() );
+				step( above.westOf() );
 			}
 		}
 
 		Path path;
-		if ( found )
+		for ( Position next = goal; found && next != m_start; next = pathField.at( next ).previous )
 		{
-			Position next = goal;
-			while ( next != m_start )
-			{
-				path.push_back( next );
-				next = pathField[next].previous;
-			}
+			path.push_back( next );
 		}
-		else
-		{
-			/*
-		qDebug() << "##################################################################################################";
-		qDebug() << "no path found";
-		qDebug() << "start: " << m_start.toString() << " goal: " << m_goal.toString();
-		qDebug() << "##################################################################################################";
-		*/
-		}
-		m_callback( m_start, goal, m_ignoreNoPass, std::move(path) );
+		m_callback( m_start, goal, m_ignoreNoPass, std::move( path ) );
 	}
+	expanded += count;
 }
