@@ -63,11 +63,12 @@ struct ColonyWorkOrders {
         return s;
     }
 
-    // Winter days ahead, from the middle of summer on: time for one more round of every crop.
+    // Days without a harvest ahead: winter, and the first crop of spring needs about four more.
+    // Counted from the middle of summer on, while there is time for another round of every crop.
     static double winterDays() {
         const double gone = GameState::day - 1 + GameState::hour / 24.0;
-        if (GameState::seasonString == "Winter") return qMax(0.0,12 - gone);
-        return GameState::seasonString == "Autumn" || (GameState::seasonString == "Summer" && gone >= 6) ? 12 : 0;
+        if (GameState::seasonString == "Winter") return qMax(0.0,16 - gone);
+        return GameState::seasonString == "Autumn" || (GameState::seasonString == "Summer" && gone >= 6) ? 16 : 0;
     }
 
     void adjust(Game* game, bool food, int direction) {
@@ -82,6 +83,7 @@ struct ColonyWorkOrders {
         nextCheck = GameState::tick + 120;
         const int n = int(game->gm()->gnomes().size());
         if (!n) return;
+        ManagedOrders::sweep(game);
         auto* inv = game->inv();
         const auto have = stock(inv,ColonyShelter::base(game));
         needs.winterDays = winterDays();
@@ -105,7 +107,7 @@ struct ColonyWorkOrders {
                 report(state,"waiting"+recipe,recipe + (found ? " waiting for an idle workshop." : " needs a workshop."));
                 return;
             }
-            if (WorkshopOrder::queue(idle,inv,recipe,{},false) != WorkshopOrder::Result::Queued) {
+            if (ManagedOrders::queue(idle,inv,recipe) != WorkshopOrder::Result::Queued) {
                 report(state,"missing"+recipe,recipe+" needs available ingredients.");
                 return;
             }

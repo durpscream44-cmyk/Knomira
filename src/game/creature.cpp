@@ -428,6 +428,7 @@ void Creature::setSkillLevel( QString id, int level )
  */
 void Creature::forceMove( const Position& to )
 {
+	m_currentPath.clear(); // it starts where the creature stood before
 	//qDebug() << name() << " force move from " << m_position.toString() << " to " << to.toString();
 	g->w()->removeCreatureFromPosition( m_position, m_id );
 	m_position = to;

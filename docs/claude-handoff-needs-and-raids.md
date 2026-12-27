@@ -261,3 +261,16 @@ Ten-year `raids` runs on T130 code, exhaustion off: seeds 120531 and 120532 both
 | scattered, two piles | 3267 | 2450 to 2990 | 1.2 |
 | in one heap | 2933 | 1010 to 1400 | 3.0 |
 | in one heap, 2 wheelbarrows | 3767 | 670 to 890 | 7 |
+
+## Survival fixes found by running more maps
+
+The world layout varies between runs even with one seed, so two maps were not enough. `KNOMIRA_MANAGED_DAYS=60` runs the first winter only, which makes ten maps affordable. Faults found and fixed:
+
+- **A few seeds of a better crop held up the fields.** Wild vegetables bring in a handful of onion seeds. The manager planted 4 onions at a time and left the strawberry seeds lying. One colony starved in its first winter. It now goes through every crop with seeds.
+- **Plots changed crop while their last seeds were being carried.**
+- **Wine before food.** While food is short, wine is brewed only if drinks would run out first. Player numbers still count.
+- **No stock for winter.** The automatic food minimum rises to 32 per settler from mid-summer and falls through winter: 12 days without growth and four until the first spring harvest.
+- **Impossible orders blocked a workshop.** An order is bound to one material. If that kind of fruit is eaten first, the order waited forever. One colony died of thirst next to 400 strawberries, probably from this. `ManagedOrders` remembers what the colony ordered itself, saved as `OwnOrders`, and withdraws such orders after an hour. Player orders are never touched.
+- **Paths could jump.** `moveOnPath` checked that the next tile is walkable, not that it is next to the settler. A settler pushed aside kept his old path. In one ten-year run a settler was found outside a closed wall during a raid and died. The guard caught one jump over two tiles since. Whether that was the cause of the death is not proven.
+
+Result: twelve maps through the first winter, nobody lost, hunger never below 26.

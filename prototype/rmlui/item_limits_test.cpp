@@ -312,6 +312,25 @@ std::fflush(stdout); }
         require(distillery->jobList().isEmpty(), "Drink order never completed");
         std::printf("Drink minimum %d with %d in stock ordered %s\n", target, drinks, qPrintable(brewed));
 
+        // An order bound to a kind of fruit that is gone must not block the distillery.
+        for (auto& item : inv->allItems()) if (item.itemSID() == "Fruit" || item.itemSID() == "Grain") inv->destroyObject(item.id());
+        orders.needs.drinkSetting = ColonyNeeds::Max;
+        orders.needs.foodSetting = 0;
+        const auto where = game->gm()->gnomes().first()->getPos();
+        QList<unsigned int> apples;
+        for (int i = 0; i < 70; ++i) apples.append(inv->createItem(where, "Fruit", "Apple"));
+        orders.nextCheck = 0; orders.update(game);
+        require(distillery->jobList().size() == 1 && distillery->jobList().first().requiredItems.first().materialSID == "Apple", "Apples were not ordered");
+        for (auto id : apples) inv->destroyObject(id);
+        for (int i = 0; i < 70; ++i) inv->createItem(where, "Fruit", "Strawberry");
+        kitchen->addJob("Bread", int(CraftMode::CraftNumber), 1, {"Barley"});
+        const auto playerOrder = kitchen->jobList().last().id;
+        const int cellar = int(inv->itemCount("Wine", "Strawberry"));
+        for (int i = 0; i < 60 && int(inv->itemCount("Wine", "Strawberry")) <= cellar; ++i) { orders.nextCheck = 0; orders.update(game); advance(manager, 120); }
+        require(int(inv->itemCount("Wine", "Strawberry")) > cellar, "An impossible order blocked the distillery");
+        require(!kitchen->jobList().isEmpty() && kitchen->jobList().last().id == playerOrder, "A player order was withdrawn");
+        std::puts("Impossible order withdrawn, strawberries brewed instead");
+
         connector->onEndGame();
         Global::cfg = nullptr;
         qunsetenv("KNOMIRA_TEST_DATA_ROOT");

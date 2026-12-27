@@ -14,7 +14,7 @@ struct ColonyNeeds {
     // Automatic follows the population until the player sets a number.
     int foodSetting = Automatic, drinkSetting = Automatic;
     bool brewing = false;
-    // Winter days the stock still has to last, once winter is near. Nothing grows then, and a settler
+    // Days without a harvest the stock still has to last, once winter is near. Nothing grows then, and a settler
     // eats about two pieces of raw food a day.
     double winterDays = 0;
 

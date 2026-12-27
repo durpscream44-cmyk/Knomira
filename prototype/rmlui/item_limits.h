@@ -96,6 +96,7 @@ struct ItemLimits {
     void update(Game* game, const GatherManager& gathering = {}, bool foodShort = false) {
         if (!game || minimums.isEmpty() || GameState::tick < nextCheck) return;
         nextCheck = GameState::tick + 120;
+        ManagedOrders::sweep(game);
         // Rotate the starting point so one large limit cannot hold a shared workshop.
         auto items = minimums.keys();
         const auto home = ColonyShelter::base(game);
@@ -147,7 +148,7 @@ private:
                 if (!order.ready()) continue;
                 // Leave the player's own queue alone.
                 if (!shop->jobList().isEmpty()) { busy = true; continue; }
-                if (WorkshopOrder::queue(shop,game->inv(),craft,{},false) == WorkshopOrder::Result::Queued) {
+                if (ManagedOrders::queue(shop,game->inv(),craft) == WorkshopOrder::Result::Queued) {
                     detail = craft;
                     return Outcome::Queued;
                 }

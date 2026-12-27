@@ -15,7 +15,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     const int day = Global::util->ticksPerDay;
     require(day == 14400 && Global::util->ticksPerMinute == 10, "Unexpected game clock");
     const bool stress = qEnvironmentVariableIntValue("KNOMIRA_WALL_STRESS") == 1;
-    const auto deadline = start + quint64(stress ? 5 : 480) * day;
+    const auto deadline = start + quint64(stress ? 5 : qEnvironmentVariableIsSet("KNOMIRA_MANAGED_DAYS") ? qEnvironmentVariableIntValue("KNOMIRA_MANAGED_DAYS") : 480) * day;
     const int opening[] = {32,32,0,128,32,0,32,64,128,64};
     int n = 0;
     for (const auto& r : ShellResources)
