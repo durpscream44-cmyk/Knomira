@@ -120,6 +120,11 @@ QVariantMap Anatomy::serialize() const
 	out.insert( "Blood", m_blood );
 	out.insert( "Bleeding", m_bleeding );
 	out.insert( "Healing", m_healing );
+	if ( m_dressing > 0 )
+	{
+		out.insert( "Dressed", (int)m_dressed );
+		out.insert( "Dressing", m_dressing );
+	}
 	out.insert( "Status", m_status );
 	out.insert( "Aquatic", m_isAquatic );
 
@@ -156,6 +161,8 @@ void Anatomy::deserialize( QVariantMap in )
 	m_blood         = in.value( "Blood" ).toFloat();
 	m_bleeding      = in.value( "Bleeding" ).toFloat();
 	m_healing       = in.value( "Healing" ).toFloat();
+	m_dressed       = (CreaturePart)in.value( "Dressed", (int)KCP_NONE ).toInt();
+	m_dressing      = in.value( "Dressing" ).toFloat();
 
 	auto vl = in.value( "Parts" ).toList();
 	for ( auto vpart : vl )
@@ -459,6 +466,17 @@ void Anatomy::heal( float amount )
 	{
 		return;
 	}
+	if ( m_dressing > 0 )
+	{
+		// Rounding must not leave a tiny rest that keeps the wound "dressed".
+		const float next = m_dressing < 1.5f * amount ? 0.0f : m_dressing - amount;
+		auto part        = m_parts.find( m_dressed );
+		if ( part != m_parts.end() && part->hp > 0 )
+		{
+			part->hp = qMin( part->maxHP, part->hp + int( part->maxHP * m_dressing / 2 ) - int( part->maxHP * next / 2 ) );
+		}
+		m_dressing = next;
+	}
 	const float before = m_healing;
 	m_healing += amount;
 	bool stillWounded = false;
@@ -489,6 +507,18 @@ float Anatomy::worstPart() const
 		if ( part.hp > 0 && part.maxHP > 0 ) worst = qMin( worst, float( part.hp ) / part.maxHP );
 	}
 	return worst;
+}
+
+void Anatomy::dress()
+{
+	float worst = 1;
+	for ( const auto& part : m_parts )
+	{
+		if ( part.hp <= 0 || part.maxHP <= 0 || float( part.hp ) / part.maxHP >= worst ) continue;
+		worst      = float( part.hp ) / part.maxHP;
+		m_dressed  = part.id;
+		m_dressing = 0.25f;
+	}
 }
 
 int Anatomy::restore( int amount )

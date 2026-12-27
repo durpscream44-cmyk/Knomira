@@ -22,8 +22,8 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Path estimate and search count | done (T131) |
 | Harvest switching, idle farms, farm zones, crop chart, expansion | done (T132) |
 | Critical alerts with pause and Go to | done (T132) |
-| Treating wounds: Medic, Tending, bandages | next (T133) |
-| Restart and stop levels, reachable counting, one target list | open |
+| Treating wounds: Medic, Tending, bandages | done (T133) |
+| Restart and stop levels, reachable counting, one target list | next |
 | Tree felling and foraging for targets | open |
 | Shrinking fields after a long surplus | open |
 | Worker coverage warnings, urgency, emergency profile | open |

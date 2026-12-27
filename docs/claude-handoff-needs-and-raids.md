@@ -223,3 +223,16 @@ Ten-year `raids` runs on T130 code, exhaustion off: seeds 120531 and 120532 both
 - **Alerts** pause and jump to the place. A raid gives one alert, not one more per fight.
 - Tests: `farm_manager_test`. `KNOMIRA_SELF_RUNNING=1` lets the managed ten-year test plant and harvest through the manager only. Seeds 120531 and 120532 with the `raids` plan both kept 10 of 10 original settlers.
 - Not covered yet: zones are named in the hover text but not drawn on the map, and fields never shrink.
+
+## T133: Treating the wounded
+
+`src/game/medicine.h/.cpp`, always on. `Medicine` hands patients to medics from one place, 3 times a game minute at most, and costs nothing while nobody is hurt.
+
+- **Bandage:** stops all bleeding. A medic also dresses the worst wound, which then heals half as fast again for one night. 60 ticks, 3 fewer per Medic level, at least 20.
+- **No bandage:** pressing on the wound halves the bleeding and takes twice as long. This is an addition to the design: a new colony has no loom, and three wounds used to kill without help.
+- **Alone:** a settler treats itself with Caretaking, twice as slowly and without a dressing.
+- **Who:** the nearest free settler. The skill, being awake and experience count as shorter distance. With Medic at 0 a settler only helps when someone is losing blood. Nobody treats within 3 tiles of an enemy.
+- **Calm wounds** below 75 percent are dressed on the hour if there is a bandage. Sleeping patients stay in bed.
+- Medic is now a column and a job on the jobs screen. The tailor makes bandages, so "keep at least" works for them.
+- `content/ai/gnome_standard.xml` has a new `TreatWounds` tree. Older AI files simply never treat anyone.
+- `medicine_test`: five settlers with three wounds each and one bandage all live. Assignments are not saved, bleeding and dressings are.

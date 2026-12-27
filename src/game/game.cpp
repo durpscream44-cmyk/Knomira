@@ -38,6 +38,7 @@
 #include "../game/mechanismmanager.h"
 #include "../game/militarymanager.h"
 #include "../game/combat.h"
+#include "../game/medicine.h"
 #include "../game/newgamesettings.h"
 #include "../game/roommanager.h"
 #include "../game/soundmanager.h"
@@ -115,6 +116,7 @@ Game::Game( QObject* parent ) :
 	
 	m_creatureManager	= new CreatureManager( this );
 	m_combat.reset( new Combat( this ) );
+	m_medicine.reset( new Medicine( this ) );
 	m_gnomeManager		= new GnomeManager( this );
 	m_militaryManager	= new MilitaryManager( this );
 
@@ -238,6 +240,7 @@ void Game::loop()
 
 			m_creatureManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
 
+			m_medicine->onTick( GameState::tick );
 			// process gnomes
 			QElapsedTimer timer2;
 			timer2.start();
@@ -611,6 +614,11 @@ World*				Game::w(){ return m_world.get(); }
 SpriteFactory*		Game::sf(){ return m_sf.get(); }
 RoomManager*		Game::rm(){ return m_roomManager; }
 GnomeManager*		Game::gm(){ return m_gnomeManager; }
+Medicine* Game::medicine()
+{
+	return m_medicine.get();
+}
+
 Combat* Game::combat()
 {
 	return m_combat.get();

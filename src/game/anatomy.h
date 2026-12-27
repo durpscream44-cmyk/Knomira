@@ -83,6 +83,13 @@ public:
 	bool empty() const { return m_parts.isEmpty(); }
 	bool isBleeding() const { return m_bleeding > 0; }
 	void stopBleeding() { m_bleeding = 0; }
+	/** @brief Blood lost per tick. */
+	float bleeding() const { return m_bleeding; }
+	/** @brief First aid without a bandage. */
+	void pressWound() { m_bleeding /= 2; }
+	/** @brief Dresses the worst wound. It heals half as fast again until a full night's healing is used up. */
+	void dress();
+	bool dressed() const { return m_dressing > 0; }
 	/** @brief Health of the worst wounded part that still works, from 0 to 1. A body without wounds is 1. */
 	float worstPart() const;
 	/** @brief Restores HP to that part. Destroyed parts stay destroyed.
@@ -114,6 +121,9 @@ private:
 	float m_blood    = 5000;
 	float m_bleeding = 0.0;
 	float m_healing  = 0.0; // share healed since the last full round, so small parts gain whole HP in step
+
+	CreaturePart m_dressed = KCP_NONE;
+	float m_dressing       = 0.0; // share of healing the dressing still speeds up
 
 	bool m_statusChanged   = false;
 	AnatomyStatus m_status = AS_HEALTHY;

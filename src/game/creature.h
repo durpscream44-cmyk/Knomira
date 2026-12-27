@@ -149,6 +149,7 @@ struct Equipment
 class Creature : public Object
 {
 	friend class Combat;
+	friend class Medicine;
 
 public:
 	Creature( const Position& pos, QString name, Gender gender, QString species, Game* game );

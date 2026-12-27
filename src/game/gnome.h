@@ -162,6 +162,11 @@ protected:
 	BT_RESULT conditionIsInCombat( bool halt = false );
 	BT_RESULT conditionIsFallingBack( bool halt = false );
 	BT_RESULT actionFallBack( bool halt = false );
+	friend class Medicine;
+	BT_RESULT conditionHasPatient( bool halt = false );
+	BT_RESULT conditionIsPatient( bool halt = false );
+	BT_RESULT actionHoldStill( bool halt = false );
+	BT_RESULT actionTreat( bool halt = false );
 
 	BT_RESULT actionSleep( bool halt );
 	BT_RESULT actionFindBed( bool halt );
