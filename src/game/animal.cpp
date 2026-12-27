@@ -28,6 +28,7 @@
 #include "../base/global.h"
 #include "../base/util.h"
 #include "../game/game.h"
+#include "../game/packs.h"
 #include "../game/creaturemanager.h"
 #include "../game/farmingmanager.h"
 #include "../game/gnomemanager.h"
@@ -523,6 +524,10 @@ CreatureTickResult Animal::onTick( quint64 tickNumber, bool seasonChanged, bool 
 	if ( isBattleBeast() && GameState::battleBeasts )
 	{
 		battleTick();
+	}
+	else if ( g->packs()->has( m_id ) )
+	{
+		g->packs()->tick( *this );
 	}
 	else if ( m_behaviorTree )
 	{

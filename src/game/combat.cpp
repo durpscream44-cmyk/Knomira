@@ -25,6 +25,7 @@
 #include "../game/creaturemanager.h"
 #include "../game/farmingmanager.h"
 #include "../game/game.h"
+#include "../game/packs.h"
 #include "../game/gnome.h"
 #include "../game/gnomemanager.h"
 #include "../game/militarymanager.h"
@@ -624,7 +625,7 @@ bool Combat::canEnlist( unsigned int animalID ) const
 {
 	Animal* animal = g->cm()->animal( animalID );
 	return GameState::battleBeasts && alive( animal ) && animal->species() == "Yak" && animal->isTame() && animal->isAdult() &&
-		   !animal->inJob() && !animal->toButcher() && !animal->isBattleBeast();
+		   !animal->inJob() && !animal->toButcher() && !animal->isBattleBeast() && !g->packs()->has( animalID );
 }
 
 bool Combat::enlist( unsigned int animalID, unsigned int squadID )

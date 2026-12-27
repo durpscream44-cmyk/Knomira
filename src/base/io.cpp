@@ -46,6 +46,7 @@
 #include "../game/jobmanager.h"
 #include "../game/mechanismmanager.h"
 #include "../game/militarymanager.h"
+#include "../game/packs.h"
 #include "../game/townbell.h"
 #include "../game/neighbormanager.h"
 #include "../game/plant.h"
@@ -394,6 +395,15 @@ void IO::sanitize()
 			}
 		}
 
+		// What pack beasts carry for their squads.
+		for ( const auto& entry : GameState::packs.value( "Beasts" ).toList() )
+		{
+			const auto beast = entry.toMap();
+			const auto id    = beast.value( "ID" ).toUInt();
+			if ( !g->cm()->animal( id ) ) continue;
+			for ( const auto& item : beast.value( "Load" ).toList() ) carriedItems.emplace( item.toUInt(), id );
+		}
+
 		for ( auto& item : g->inv()->allItems() )
 		{
 			const auto job = item.isInJob();
@@ -546,6 +556,7 @@ QJsonArray IO::jsonArrayGame()
 	GameState::neighbors = g->nm()->serialize();
 	GameState::military  = g->mil()->serialize();
 	GameState::townBell  = g->bell()->serialize();
+	GameState::packs     = g->packs()->serialize();
 
 	g->mil()->save(); // TODO why this? maybe move it into serialize
 

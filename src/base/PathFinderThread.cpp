@@ -37,14 +37,14 @@
  *  @param world        Pointer to the game World for tile lookups.
  *  @param start        The search origin (typically the shared goal of multiple creatures).
  *  @param goals        Set of target positions to find paths to.
- *  @param ignoreNoPass If true, tiles marked TF_NOPASS are treated as passable.
+ *  @param mode PathMode flags.
  *  @param callback     Callback invoked for each goal once its path is found (or not).
  */
-PathFinderThread::PathFinderThread( World* world, Position start, const std::unordered_set<Position>& goals, bool ignoreNoPass, PathFinderThread::CompletionCallback callback ) :
+PathFinderThread::PathFinderThread( World* world, Position start, const std::unordered_set<Position>& goals, int mode, PathFinderThread::CompletionCallback callback ) :
 	m_world( world ),
 	m_start( start ),
 	m_goals( goals ),
-	m_ignoreNoPass( ignoreNoPass ),
+	m_mode( mode ),
 	m_callback( callback )
 {
 }
@@ -58,7 +58,7 @@ void PathFinderThread::operator()()
 bool PathFinderThread::passable( const Position& pos ) const
 {
 	const Tile& tile = m_world->getTile( pos );
-	return tile.flags & TileFlag::TF_WALKABLE && tile.fluidLevel < DEADLYFLUIDLEVEL && ( m_ignoreNoPass || !( tile.flags & TileFlag::TF_NOPASS ) );
+	return tile.flags & TileFlag::TF_WALKABLE && tile.fluidLevel < DEADLYFLUIDLEVEL && ( ( m_mode & PATH_ANY_TILE ) || !( tile.flags & TileFlag::TF_NOPASS ) );
 }
 
 bool PathFinderThread::relax( const Position& current, double currentCost, const Position& next, PathField& path, Frontier& frontier, const Position& goal ) const
@@ -149,8 +149,11 @@ void PathFinderThread::findPath()
 			if ( west && north ) step( current.nwOf() );
 
 			const Tile& tile = m_world->getTile( current );
-			if ( (bool)( tile.wallType & ( WT_STAIR | WT_SCAFFOLD ) ) ) step( current.aboveOf() );
-			if ( (bool)( tile.floorType & ( FT_STAIRTOP | FT_SCAFFOLD ) ) ) step( current.belowOf() );
+			if ( !( m_mode & PATH_WHEELS ) )
+			{
+				if ( (bool)( tile.wallType & ( WT_STAIR | WT_SCAFFOLD ) ) ) step( current.aboveOf() );
+				if ( (bool)( tile.floorType & ( FT_STAIRTOP | FT_SCAFFOLD ) ) ) step( current.belowOf() );
+			}
 			if ( (bool)( tile.wallType & WT_RAMP ) )
 			{
 				const auto above = current.aboveOf();
@@ -166,7 +169,7 @@ void PathFinderThread::findPath()
 		{
 			path.push_back( next );
 		}
-		m_callback( m_start, goal, m_ignoreNoPass, std::move( path ) );
+		m_callback( m_start, goal, m_mode, std::move( path ) );
 	}
 	expanded += count;
 }

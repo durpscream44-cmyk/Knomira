@@ -97,6 +97,7 @@ public:
 
 	bool canDelete();
 	int countTiles();
+	bool covers( Position pos ) const { return m_fields.contains( pos.toInt() ); }
 
 	void removeAnimal( unsigned int animalID );
 	void removeAllAnimals();

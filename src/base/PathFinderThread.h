@@ -31,6 +31,13 @@
 #include <vector>
 #include <unordered_set>
 
+/** @brief How a path may lead. Flags, so that searches of the same kind can be shared. */
+enum PathMode
+{
+	PATH_ANY_TILE = 1, // tiles marked TF_NOPASS too
+	PATH_WHEELS   = 2  // ramps, but no stairs and scaffolds
+};
+
 class World;
 
 /**
@@ -44,9 +51,9 @@ class PathFinderThread
 {
 public:
 	using Path               = std::vector<Position>;
-	using CompletionCallback = std::function<void(Position, Position, bool ignoreNoPass, Path )>;
+	using CompletionCallback = std::function<void(Position, Position, int mode, Path )>;
 	PathFinderThread()       = delete;
-	PathFinderThread( World* world, Position start, const std::unordered_set<Position>& goals, bool ignoreNoPass, CompletionCallback callback );
+	PathFinderThread( World* world, Position start, const std::unordered_set<Position>& goals, int mode, CompletionCallback callback );
 
 	void operator()();
 private:
@@ -55,7 +62,7 @@ private:
 	World* m_world = nullptr;
 	const Position m_start;
 	const std::unordered_set<Position> m_goals;
-	const bool m_ignoreNoPass = false;
+	const int m_mode = 0;
 
 	CompletionCallback m_callback;
 

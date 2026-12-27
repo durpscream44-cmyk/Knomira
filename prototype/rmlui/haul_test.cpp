@@ -24,7 +24,9 @@
 #include "../../src/game/medicine.h"
 #include "../../src/game/combat.h"
 #include "../../src/game/creaturemanager.h"
+#include "../../src/game/animal.h"
 #include "../../src/game/monster.h"
+#include "../../src/game/packs.h"
 #include "../../src/game/room.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/game.h"
@@ -112,9 +114,12 @@ int main(int argc, char** argv) {
                          connector, &EventConnector::onHeartbeatResponse);
         // One colony per scene: goods scattered over the map or in one heap, one or two piles, with or without gear.
         enum Trouble { None, FieldsRemoved, Reloaded };
-        struct Scene { const char* name; int goods; bool heap, twoPiles, wheelbarrow; Trouble trouble = None; };
+        enum Extra { Plain, Bags = 1, Cart = 2, Beast = 4, Mixed = 8 };
+        struct Scene { const char* name; int goods; bool heap, twoPiles, wheelbarrow; Trouble trouble = None; int extra = Plain; };
         for (const Scene scene : {Scene{"scattered", 60, false, false, false}, Scene{"two piles", 60, false, true, false},
-                                  Scene{"heap", 60, true, false, false}, Scene{"heap, wheelbarrow", 60, true, false, true}, Scene{"fields removed", 30, true, false, true, FieldsRemoved}, Scene{"saved and loaded", 40, true, false, true, Reloaded}}) {
+                                  Scene{"heap", 60, true, false, false}, Scene{"heap, wheelbarrow", 60, true, false, true}, Scene{"scattered, backpacks", 60, false, false, false, None, Bags}, Scene{"heap, cart", 60, true, false, false, None, Cart},
+                                  Scene{"heap, cart, yak", 60, true, false, false, None, Cart | Beast}, Scene{"mixed heap", 60, true, false, false, None, Mixed}, Scene{"mixed heap, cart", 60, true, false, false, None, Mixed | Cart},
+                                  Scene{"cart, saved", 40, true, false, false, Reloaded, Cart | Beast}, Scene{"fields removed", 30, true, false, true, FieldsRemoved}, Scene{"saved and loaded", 40, true, false, true, Reloaded}}) {
             double ticks = 0, trips = 0, moved = 0;
             for (const int seed : {120531, 120532, 120533}) {
                 configureEmbarkWorld(Global::newGameSettings, 5);
@@ -153,24 +158,42 @@ int main(int argc, char** argv) {
                     require(made, "No stockpile");
                     for (const auto& category : inv->categories()) made->setCheckState(false, category);
                     const auto row = DB::selectRow("Items", "RawWood");
-                    made->setCheckState(true, row.value("Category").toString(), row.value("ItemGroup").toString(), "RawWood", material);
+                    for (const auto& kind : scene.extra & Mixed ? QStringList{"Oak", "Birch", "Pine", "AppleWood", "Willow", "OrangeWood"} : QStringList{material})
+                        made->setCheckState(true, row.value("Category").toString(), row.value("ItemGroup").toString(), "RawWood", kind);
                     piles.insert(material, made->id());
                 };
                 pile("Oak", scene.twoPiles ? -14 : 0);
                 if (scene.twoPiles) pile("Birch", 14);
                 if (scene.wheelbarrow) for (int i = 0; i < 2; ++i) inv->createItem(home, "Wheelbarrow", "Pine");
+                game->packs()->automatic = false;
+                if (scene.extra & Cart) inv->createItem(home, "Cart", "Pine");
+                if (scene.extra & Bags) {
+                    for (int i = 0; i < 5; ++i) inv->createItem(home, "Backpack", "CowLeather");
+                    const auto worn = [&] { int n = 0; for (auto* g : game->gm()->gnomes()) n += g->wearsBackpack(); return n; };
+                    for (int i = 0; i < 40 && worn() < 5; ++i) advance(manager, 100);
+                    if (worn() < 5) std::printf("Haul backpacks worn: %d\n", worn());
+                    require(worn() == 5, "Haulers did not put on their backpacks");
+                }
+                if (scene.extra & Beast) {
+                    const auto id = game->cm()->addCreature(CreatureType::ANIMAL, "Yak", home, Gender::MALE, true, true, 1);
+                    require(game->packs()->take(id, 0) && game->packs()->carters() == 1, "No carter");
+                    advance(manager, 200); // until it stands at the cart
+                }
+                // The colony's own logs would fill the pile.
+                if (scene.extra & Mixed) for (auto id : inv->getClosestItems(home, true, QString("RawWood"), QString("any"), 10000)) inv->destroyObject(id);
+                int pulled = 0;
                 QList<unsigned int> goods;
                 Position heap;
                 for (int i = 0; i < scene.goods; ++i) {
                     Position at = heap;
                     while (at.isZero()) { const Position any(4 + std::rand() % 56, 4 + std::rand() % 56, home.z); if (free(any)) at = any; }
                     if (scene.heap) heap = at;
-                    goods.append(inv->createItem(at, "RawWood", scene.twoPiles && i % 2 ? "Birch" : "Oak"));
+                    goods.append(inv->createItem(at, "RawWood", scene.extra & Mixed ? QStringList{"Oak", "Birch", "Pine", "AppleWood", "Willow", "OrangeWood"}.at(i % 6) : scene.twoPiles && i % 2 ? "Birch" : "Oak"));
                 }
                 int sent = 0;
                 QObject watcher;
                 QObject::connect(game->spm(), &StockpileManager::signalHaulDispatched, &watcher, [&](unsigned int) { ++sent; }, Qt::DirectConnection);
-                const auto stored = [&] { int n = 0; for (auto id : goods) n += inv->isInStockpile(id) == piles.value(inv->materialSID(id)); return n; };
+                const auto stored = [&] { int n = 0; for (auto id : goods) n += inv->isInStockpile(id) == (scene.twoPiles ? piles.value(inv->materialSID(id)) : piles.first()); return n; };
                 const auto start = GameState::tick;
                 if (scene.trouble) {
                     // Wait until someone carries a load for several fields.
@@ -200,7 +223,9 @@ int main(int argc, char** argv) {
                 while (stored() < scene.goods && GameState::tick - start < 40000) {
                     for (auto* g : game->gm()->gnomes()) { g->addNeed("Thirst", 90); g->addNeed("Hunger", 90); g->addNeed("Sleep", 90); }
                     advance(manager, 20);
+                    for (auto* g : game->gm()->gnomes()) pulled += g->pullsCart() && game->packs()->pulled(g->id());
                 }
+                require(!(scene.extra & Beast) || pulled, "The yak never pulled the cart");
                 for (auto id : goods) require(inv->itemExists(id), "Goods were lost");
                 if (stored() < scene.goods) { std::printf("Haul stuck: %d of %d\n", stored(), scene.goods); for (auto id : goods) if (inv->isInStockpile(id) != piles.first()) std::printf("Haul left %u at %s job %u held %u\n", id, qPrintable(inv->getItemPos(id).toString()), inv->isInJob(id), inv->isHeldBy(id)); }
                 std::fflush(stdout);
@@ -213,7 +238,7 @@ int main(int argc, char** argv) {
                 ticks += double(GameState::tick - 200 - start) / 3; trips += sent / 3.0; moved += scene.goods / 3.0;
                 connector->onEndGame();
             }
-            std::printf("Haul %-18s %6.0f ticks, %5.1f trips, %.2f items a trip\n", scene.name, ticks, trips, moved / trips);
+            std::printf("Haul %-22s %6.0f ticks, %5.1f trips, %.2f items a trip\n", scene.name, ticks, trips, moved / trips);
             std::fflush(stdout);
         }
         Global::cfg = nullptr;

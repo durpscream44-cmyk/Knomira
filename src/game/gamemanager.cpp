@@ -32,6 +32,7 @@
 #include "../game/game.h"
 #include "../game/mechanismmanager.h"
 #include "../game/militarymanager.h"
+#include "../game/packs.h"
 #include "../game/townbell.h"
 #include "../game/newgamesettings.h"
 #include "../game/world.h"
@@ -271,6 +272,7 @@ void GameManager::postCreationInit()
 {
 	m_game->mil()->init();
 	m_game->bell()->init();
+	m_game->packs()->init();
 
 	m_eventConnector->aggregatorAgri()->init( m_game );
 	m_eventConnector->aggregatorCreatureInfo()->init( m_game );

@@ -23,6 +23,7 @@
 #include "../game/gnomemanager.h"
 #include "../game/roommanager.h"
 #include "../game/game.h"
+#include "../game/packs.h"
 
 #include "../base/behaviortree/bt_tree.h"
 #include "../base/config.h"
@@ -747,7 +748,7 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 		}
 		count = 0;
 	};
-	if ( !m_carryBandages ) putAway( m_carriedBandages, [&]( unsigned int item ) { return g->inv()->itemSID( item ) == "Bandage"; } );
+	if ( !m_carryBandages && m_carriedBandages && !g->packs()->isMedic( *this ) ) putAway( m_carriedBandages, [&]( unsigned int item ) { return g->inv()->itemSID( item ) == "Bandage"; } );
 	if ( !m_carryFood ) putAway( m_carriedFood, [&]( unsigned int item ) { return g->inv()->nutritionalValue( item ) > 0; } );
 	if ( !m_carryDrinks ) putAway( m_carriedDrinks, [&]( unsigned int item ) { return g->inv()->drinkValue( item ) > 0; } );
 
@@ -1024,6 +1025,21 @@ void Gnome::setSchedule( unsigned char hour, ScheduleActivity activity )
 }
 
 /// @brief Recalculates move speed from the gnome's current Hauling skill level via the MoveSpeed DB table.
+bool Gnome::pullsCart() const
+{
+	return m_equipment.rightHandHeld.itemID && m_equipment.rightHandHeld.item == "Cart";
+}
+
+bool Gnome::wantsBackpack() const
+{
+	return m_type == CreatureType::GNOME && m_skillPriorities.contains( "Hauling" ) && m_skillActive.value( "Hauling", true ).toBool();
+}
+
+double Gnome::drag() const
+{
+	return pullsCart() && !g->packs()->pulled( m_id ) ? Packs::Drag : 1.;
+}
+
 void Gnome::updateMoveSpeed()
 {
 	int skill   = getSkillLevel( "Hauling" );

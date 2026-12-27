@@ -37,6 +37,7 @@ class Animal : public Creature
 {
 	friend class AnimalWidget;
 	friend class Combat;
+	friend class Packs;
 
 public:
 	Animal( QString species, Position& pos, Gender gender, bool adult, Game* game );

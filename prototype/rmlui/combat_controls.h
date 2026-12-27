@@ -91,12 +91,13 @@ struct CombatControls {
             else {
                 rule.who = SquadRule::ANYONE;
                 rule.condition = SquadRule::Condition((rule.condition + 1) % SquadRule::CONDITIONS);
-                rule.number = rule.condition == SquadRule::NO_ENEMY_NEAR ? 3 : rule.condition == SquadRule::ALLY_BELOW || rule.condition == SquadRule::BELOW ? 50 : 0;
+                rule.number = rule.condition == SquadRule::NO_ENEMY_NEAR || rule.condition == SquadRule::LOW_SUPPLIES ? 3 : rule.condition == SquadRule::ALLY_BELOW || rule.condition == SquadRule::BELOW ? 50 : 0;
             }
         } else if (action == "rule_then") rule.action = SquadRule::Action((rule.action + 1) % SquadRule::ACTIONS);
         else if (action == "rule_less" || action == "rule_more") {
             const int step = action == "rule_more" ? 1 : -1;
             if (rule.condition == SquadRule::NO_ENEMY_NEAR) rule.number = qBound(1, rule.number + step, 8);
+            else if (rule.condition == SquadRule::LOW_SUPPLIES) rule.number = qBound(1, rule.number + step, 10);
             else if (rule.condition == SquadRule::ALLY_BELOW || rule.condition == SquadRule::BELOW) rule.number = qBound(10, rule.number + 10 * step, 100);
             else return "This rule has no number.";
         } else return {};

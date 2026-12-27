@@ -48,6 +48,7 @@
 #include "../gfx/spritefactory.h"
 #include "../gui/strings.h"
 #include "game.h"
+#include "packs.h"
 #include "gnome.h"
 #include "gnomemanager.h"
 
@@ -264,10 +265,13 @@ BT_RESULT Gnome::actionMove( bool halt )
 		return BT_RESULT::SUCCESS;
 	}
 
-	PathFinderResult pfr = g->pf()->getPath( m_id, m_position, targetPos, m_ignoreNoPass, m_currentPath );
+	const bool wheels    = pullsCart();
+	PathFinderResult pfr = g->pf()->getPath( m_id, m_position, targetPos, ( m_ignoreNoPass ? PATH_ANY_TILE : 0 ) | ( wheels ? PATH_WHEELS : 0 ), m_currentPath );
 	switch ( pfr )
 	{
 		case PathFinderResult::NoConnection:
+			// Next time this pile is served without a cart.
+			if ( wheels && m_job && m_job->stockpile() ) g->packs()->noCartWay( m_job->stockpile() );
 			//abortJob( "actionMove - no connection - [" + m_position.toString() + "] [" + targetPos.toString() + "]" );
 			return BT_RESULT::FAILURE;
 		case PathFinderResult::Running:
@@ -1461,6 +1465,14 @@ bool Gnome::checkUniformItem( QString slot, Uniform* uniform, bool& dropped )
 	return false;
 }
 
+static Uniform backpackUniform()
+{
+	Uniform bag;
+	bag.parts["Back"].item     = "Backpack";
+	bag.parts["Back"].material = "any";
+	return bag;
+}
+
 /// @brief BT action: iterates all uniform equipment slots and fixes any mismatch via checkUniformItem().
 ///        Throttled to avoid running every tick (300-tick cooldown after a fully-correct check).
 ///        If the gnome has no role, strips all worn uniform items.
@@ -1477,6 +1489,10 @@ BT_RESULT Gnome::actionCheckUniform( bool halt = false )
 			{
 				bool dropped = false;
 				bool success = false;
+				// A uniform without anything on the back leaves room for a hauler's backpack.
+				const auto worn = uniform->parts.value( "Back" ).item;
+				auto bag        = backpackUniform();
+				auto* back      = wantsBackpack() && ( worn.isEmpty() || worn == "none" ) ? &bag : uniform;
 				if ( checkUniformItem( "HeadArmor", uniform, dropped ) )
 				{
 					if ( dropped )
@@ -1543,7 +1559,7 @@ BT_RESULT Gnome::actionCheckUniform( bool halt = false )
 					}
 					success = true;
 				}
-				else if ( checkUniformItem( "Back", uniform, dropped ) )
+				else if ( checkUniformItem( "Back", back, dropped ) )
 				{
 					if ( dropped )
 					{
@@ -1623,15 +1639,25 @@ BT_RESULT Gnome::actionCheckUniform( bool halt = false )
 				checkUniformItem( "FootArmor", &uniform, dropped );
 				checkUniformItem( "LeftHandHeld", &uniform, dropped );
 				checkUniformItem( "RightHandHeld", &uniform, dropped );
-				checkUniformItem( "Back", &uniform, dropped );
+				const bool keepsBag = wearsBackpack() && wantsBackpack();
+				const auto kept     = keepsBag ? m_equipment.back : EquipmentItem();
+				if ( !keepsBag ) checkUniformItem( "Back", &uniform, dropped );
 				equipHand( 0, "Left" );
 				equipHand( 0, "Right" );
 				m_uniformWorn = false;
 				if ( dropped )
 				{
 					m_equipment.clearAllItems();
+					m_equipment.back = kept;
 					updateSprite();
 				}
+			}
+			m_nextUniformCheckTick = GameState::tick + 300;
+			if ( !wearsBackpack() && wantsBackpack() )
+			{
+				auto bag     = backpackUniform();
+				bool dropped = false;
+				return checkUniformItem( "Back", &bag, dropped ) ? BT_RESULT::SUCCESS : BT_RESULT::FAILURE;
 			}
 		}
 	}

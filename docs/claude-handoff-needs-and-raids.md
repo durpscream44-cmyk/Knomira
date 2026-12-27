@@ -356,3 +356,15 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - The combat switches and the bell's keeper and automatic ringing moved here from the side panel. The panel lost 43 buttons and keeps ringing the bell and choosing the gathering place, because those need the map.
 - `MilitaryManager::assignGnome` puts a settler into any squad and keeps his role. Fixed on the way: "next squad" from the last squad added a settler to the first squad without leaving the last, and members of a deleted squad stayed registered in it. New squads are numbered.
 - `squad_raid_test` presses every kind of button both ways, the layout test checks the screen at 1024 × 600 to 1920 × 1080.
+
+## T144: Pack beasts, carts and hauling gear
+
+- **Backpack**: haulers put one on when there is one to spare. It adds 4 items of any kind to a trip. It stays on when a uniform leaves the back free.
+- **Cart** (new item, carpenter, 8 planks and 4 sticks): 40 items of any kind. A settler alone pulls it at 75 % speed. `PathMode::PATH_WHEELS` keeps carts off stairs and scaffolds. If a pile cannot be reached that way, it is served without a cart for a day.
+- `Stockpile::createJob` compares carrying by hand, the item's own container and a cart by walking per item (`tripCost`) and finds room item by item (`roomFor`). A load may hold different kinds now, only bags, buckets and wheelbarrows stay with one.
+- **Animals** (`src/game/packs.*`): tame grown yaks, llamas and cows. One for each cart waits beside it and walks behind whoever takes it, at full speed. Every herd keeps two females and a male. "Animals pull carts" switches it off.
+- **Squad beast**: one for each squad, chosen on the squad screen, apart from the battle yak. In quiet times it fetches up to 30 bolts, 6 bandages, 5 meals and 5 drinks. On duty it stays with the back row, refills quivers and medics within 2 tiles, and feeds members before they would leave. It never fights. New rule: "If I have fewer than X bolts or bandages, restock at the pack beast", part of the archer's and medic's own rules.
+- `Gear::haulGear`: from day 5, once fighters have everything, workshops make a wheelbarrow for three haulers, a cart for eight and a backpack each, one at a time. The "Make gear" switch covers it.
+- Fixed on the way: bandages carried by someone without the backpack setting were put down again every tick. `IO::sanitize` dropped anything an animal carried.
+- `haul_test`, 60 logs, average of three worlds, ticks: scattered 2000 to 2400, with backpacks 1590 to 1740. Heap by hand 1030 to 1430, with a cart 750 to 930, with cart and yak 770 to 790. Mixed heap 1360, with a cart 1030.
+- Pack beasts do not eat while on duty, like battle yaks. The cart on the ground uses the loaded wagon picture (`CartFL`). In a settler's hands it still looks like a wheelbarrow, because the wagon would cover him.

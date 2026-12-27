@@ -73,6 +73,7 @@ public:
 	static QVariantList itemFilter;
 
 	static QVariantMap military; // military manager
+	static QVariantMap packs;    // beasts that pull carts or carry for a squad
 	static QVariantMap townBell; // who rings, where to gather
 	static QVariantList neighbors; // neighbor manager
 

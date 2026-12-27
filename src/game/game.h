@@ -47,6 +47,7 @@ class Combat;
 class Medicine;
 class SquadTactics;
 class TownBell;
+class Packs;
 class EventManager;
 class MechanismManager;
 class FluidManager;
@@ -123,6 +124,7 @@ public:
 	Medicine* medicine();
 	SquadTactics* tactics();
 	TownBell* bell();
+	Packs* packs();
 	EventManager* em();
 	MechanismManager* mcm();
 	FluidManager* flm();
@@ -139,6 +141,7 @@ private:
 	QScopedPointer<Medicine> m_medicine;
 	QScopedPointer<SquadTactics> m_tactics;
 	QScopedPointer<TownBell> m_bell;
+	QScopedPointer<Packs> m_packs;
 
 	QPointer<QTimer> m_timer;
 	

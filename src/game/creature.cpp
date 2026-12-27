@@ -327,7 +327,7 @@ void Creature::processCooldowns( quint64 tickNumber )
 {
 	int diff = tickNumber - m_lastOnTick;
 
-	m_moveCooldown -= diff * m_moveSpeed;
+	m_moveCooldown -= diff * m_moveSpeed * drag();
 
 	m_globalCooldown -= diff;
 	m_kickCooldown -= diff;

@@ -227,6 +227,40 @@ int main(int argc, char** argv) {
             require(result == PathFinderResult::FoundPath && !path.empty() && path.front() == places[3] && path.back().distSquare(places[2]) <= 3, "An outdated path was handed out");
         }
 
+        // Carts take the ramp or do not come at all, where others use the stairs.
+        {
+            int tried = 0, built = 0, around = 0;
+            for (int i = 0; i < ground.size() && built < 12; ++i) {
+                const Position low = ground[i], up(low.aboveOf());
+                Position top;
+                for (const auto& to : {up.northOf(), up.eastOf(), up.southOf(), up.westOf()}) if (world->isWalkableGnome(to)) top = to;
+                if (top.isZero() || world->isWalkableGnome(up) || world->getTile(low).wallType || world->fluidLevel(low)) continue;
+                const auto plank = game->inv()->createItem(low, "Plank", "Pine");
+                ++tried;
+                if (!world->construct("PlankStairs", low, 0, {plank}, low) || !(world->getTile(low).wallType & WT_STAIR)) continue;
+                ++built;
+                const auto climb = [&](unsigned int id, int mode, std::vector<Position>& path) {
+                    auto result = game->pf()->getPath(id, low, top, mode, path);
+                    for (int n = 0; n < 3 && (result == PathFinderResult::Pending || result == PathFinderResult::Running); ++n) { game->pf()->findPaths(); result = game->pf()->getPath(id, low, top, mode, path); }
+                    return result;
+                };
+                std::vector<Position> feet, wheels;
+                require(climb(900001, 0, feet) == PathFinderResult::FoundPath && feet.size() <= 2, "The stairs do not lead up");
+                const auto result = climb(900002, PATH_WHEELS, wheels);
+                require(result == PathFinderResult::FoundPath || result == PathFinderResult::NoConnection, "The cart waits forever");
+                if (result == PathFinderResult::NoConnection) continue;
+                ++around;
+                Position at = low;
+                for (auto next = wheels.rbegin(); next != wheels.rend(); ++next) {
+                    require(!(next->x == at.x && next->y == at.y && next->z != at.z), "A cart climbed stairs");
+                    at = *next;
+                }
+                require(at == top, "The cart stops early");
+            }
+            std::printf("Carts: %d of %d stairs built, %d with a way around for wheels\n", built, tried, around); std::fflush(stdout);
+            require(built >= 5 && around, "The stairs test too little");
+        }
+
         connector->onEndGame();
         Global::cfg = nullptr;
         qunsetenv("KNOMIRA_TEST_DATA_ROOT");

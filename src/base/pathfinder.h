@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include "../base/PathFinderThread.h"
 #include "../base/position.h"
 
 #include <QHash>
@@ -40,7 +41,7 @@ struct PathFindingRequest
 	unsigned int ID;
 	Position start;
 	Position goal;
-	bool ignoreNoPass;
+	int mode;
 };
 
 /** @brief Result state of a pathfinding request. */
@@ -73,7 +74,7 @@ private:
 	{
 		Position start;
 		Position goal;
-		bool ignoreNoPass      = false;
+		int mode               = 0;
 		PathFinderResult state = PathFinderResult::Pending;
 		std::vector<Position> path;
 	};
@@ -95,13 +96,13 @@ private:
 	World* m_world = nullptr;
 
 public:
-	PathFinderResult getPath( unsigned int id, Position start, Position goal, bool ignoreNoPass, std::vector<Position>& path );
+	PathFinderResult getPath( unsigned int id, Position start, Position goal, int mode, std::vector<Position>& path );
 
 	void cancelRequest( unsigned int id );
 
 	bool checkConnectedRegions( const Position start, const Position goal );
 
-	void onResult( Position start, Position goal, bool ignoreNoPass, std::vector<Position> path );
+	void onResult( Position start, Position goal, int mode, std::vector<Position> path );
 	// Dispatch workers for all outstanding pathfinding requests
 	void findPaths();
 

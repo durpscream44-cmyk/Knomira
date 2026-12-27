@@ -4,6 +4,7 @@
 #include "combat_controls.h"
 #include "gear.h"
 #include "squad_rows.h"
+#include "../../src/game/packs.h"
 #include "../../src/gui/strings.h"
 #include <QRegularExpression>
 
@@ -53,12 +54,13 @@ struct SquadBoard {
         for (const auto& squad : game->mil()->squads()) {
             const auto beasts = game->combat()->beasts(squad.id);
             out.push_back({key("squad", squad.id), G::Body, "head", {
-                cell("squad_name", squad.name, 160), cell("duty_set", "Duty: " + CombatControls::dutyName(game, squad.duty), 130),
-                cell("duty_alert", "Raids: " + (squad.ownAlert ? CombatControls::dutyName(game, squad.alert) : QString("as usual")), 160),
-                cell("squad_raiders", CombatControls::attacksRaiders(&squad) ? "Attacks raiders" : "Defends itself", 130, CombatControls::attacksRaiders(&squad) ? G::On : G::Off),
-                cell("combat_retreat", squad.retreats ? "Retreats" : "Holds on", 90, squad.retreats ? G::On : G::Off),
-                cell("gear_same", "Gear for all", 110), cell("beast_enlist", beasts.isEmpty() ? "No yak" : "Has yak", 90, beasts.isEmpty() ? G::Off : G::On),
-                cell("squad_delete", deleting == squad.id ? "Sure?" : "Delete", 80, deleting == squad.id ? G::Warn : G::Button)}});
+                cell("squad_name", squad.name, 135), cell("duty_set", "Duty: " + CombatControls::dutyName(game, squad.duty), 125),
+                cell("duty_alert", "Raids: " + (squad.ownAlert ? CombatControls::dutyName(game, squad.alert) : QString("as usual")), 150),
+                cell("squad_raiders", CombatControls::attacksRaiders(&squad) ? "Attacks raiders" : "Defends itself", 120, CombatControls::attacksRaiders(&squad) ? G::On : G::Off),
+                cell("combat_retreat", squad.retreats ? "Retreats" : "Holds on", 80, squad.retreats ? G::On : G::Off),
+                cell("gear_same", "Gear for all", 100), cell("beast_enlist", beasts.isEmpty() ? "No yak" : "Has yak", 70, beasts.isEmpty() ? G::Off : G::On),
+                cell("pack_beast", pack(game, squad.id), 95, game->packs()->beastOf(squad.id) ? G::On : G::Off),
+                cell("squad_delete", deleting == squad.id ? "Sure?" : "Delete", 75, deleting == squad.id ? G::Warn : G::Button)}});
             for (auto id : squad.gnomes) if (auto* gnome = game->gm()->gnome(id); gnome && !gnome->isDead()) member(game, gnome, &squad, out);
             if (squad.gnomes.isEmpty()) out.push_back({key("empty", squad.id), G::Body, "info", {cell("", "Nobody here yet. Click the squad beside a settler below.", 950, G::Label)}});
         }
@@ -88,7 +90,7 @@ struct SquadBoard {
         if (act == "combat_healing") return "Lets you teach healing to single settlers.";
         if (act == "combat_beasts") return "Lets a tame adult yak join a squad.";
         if (act == "combat_guard") return "Lets a battle yak guard one settler.";
-        if (act == "gear_make") return "Workshops make weapons and armor that settlers should wear and do not have.";
+        if (act == "gear_make") return "Workshops make weapons and armor that settlers should wear and do not have, and wheelbarrows, carts and backpacks for haulers.";
         if (act == "bell_ring") return "Somebody runs to the bell and everyone gathers. Choose the place under Town bell beside the map.";
         if (act == "bell_auto") return "The bell is rung as soon as raiders arrive. Those who fight stay out.";
         if (act == "bell_keeper") return "Who runs to the bell: anyone, one squad or one settler.";
@@ -99,6 +101,7 @@ struct SquadBoard {
         if (act == "combat_retreat") return "Whether the squad falls back once more than half are down." + needs;
         if (act == "gear_same") return "Everyone in the squad gets the same weapon and armor as the leader.";
         if (act == "beast_enlist") return "A tame adult yak joins or leaves the squad. Needs battle yaks on.";
+        if (act == "pack_beast") return packHint(game, QString::fromStdString(rowKey).split(':').value(1).toUInt());
         if (act == "squad_delete") return "Deletes the squad. Its members stay in the colony.";
         if (act == "squad_new") return "Adds an empty squad.";
         if (act == "draw_defend" || act == "draw_patrol") {
@@ -154,7 +157,46 @@ struct SquadBoard {
         return at < 0 ? list.first() : list.at((at + step + size) % size);
     }
 
+    static QString pack(Game* game, unsigned int squad) {
+        const auto* beast = game->cm()->animal(game->packs()->beastOf(squad));
+        return beast ? "Pack " + beast->species().toLower() : QString("No pack");
+    }
+    static QString packHint(Game* game, unsigned int squad) {
+        const auto* packs = game->packs();
+        if (!packs->beastOf(squad)) return "A tame yak, llama or cow that carries bolts, bandages, food and drink for the squad. It never fights.";
+        return QString("Carries %1 bolts, %2 bandages, %3 meals and %4 drinks. It fills up from the stores in quiet times.").arg(packs->carried(squad, Packs::BOLTS))
+            .arg(packs->carried(squad, Packs::BANDAGES)).arg(packs->carried(squad, Packs::FOOD)).arg(packs->carried(squad, Packs::DRINK));
+    }
+
 private:
+    // None, then one kind after the other.
+    static QString nextPack(Game* game, unsigned int squad, int step) {
+        auto* packs = game->packs();
+        const auto* now = game->cm()->animal(packs->beastOf(squad));
+        QStringList kinds{""};
+        for (const auto* kind : {"Yak", "Llama", "Cow"}) {
+            bool some = now && now->species() == kind;
+            for (auto* animal : game->cm()->animals()) some |= animal->species() == kind && free(game, animal->id());
+            if (some) kinds << kind;
+        }
+        if (kinds.size() == 1) return "There is no free tame grown yak, llama or cow.";
+        const auto kind = turned(QList<QString>(kinds), now ? now->species() : QString(), step);
+        if (now) packs->release(now->id());
+        if (kind.isEmpty()) return "The pack beast returned to the livestock.";
+        const auto* mil = game->mil()->squad(squad);
+        const auto* leader = mil->gnomes.isEmpty() ? nullptr : game->gm()->gnome(mil->gnomes.first());
+        Animal* best = nullptr;
+        const auto worth = [&](Animal* a) { return (packs->has(a->id()) ? 100000 : 0) + (leader ? int(a->getPos().distSquare(leader->getPos())) : 0); };
+        for (auto* animal : game->cm()->animals())
+            if (animal->species() == kind && free(game, animal->id()) && (!best || worth(animal) < worth(best))) best = animal;
+        if (!best) return "There is no free " + kind.toLower() + ".";
+        if (packs->has(best->id())) packs->release(best->id()); // it pulled carts until now
+        return packs->take(best->id(), squad) ? "A " + kind.toLower() + " carries supplies for " + mil->name + "." : QString("That animal is busy.");
+    }
+    static bool free(Game* game, unsigned int animal) {
+        const auto* duty = game->packs()->duty(animal);
+        return duty ? !duty->squadID : game->packs()->canTake(animal);
+    }
     static Gnome* settlerOf(Game* game, const std::string& rowKey) {
         const auto part = QString::fromStdString(rowKey).split(':');
         return part.value(0) == "settler" || part.value(0) == "rule" ? game->gm()->gnome(part.value(1).toUInt()) : nullptr;
@@ -194,7 +236,7 @@ private:
             // "if A: B" is one sentence in the engine. Both halves can be changed.
             const auto words = rule.text();
             const int split = int(words.indexOf(QRegularExpression("[:,] ")));
-            const bool number = rule.condition == SquadRule::NO_ENEMY_NEAR || rule.condition == SquadRule::ALLY_BELOW || rule.condition == SquadRule::BELOW;
+            const bool number = rule.condition == SquadRule::NO_ENEMY_NEAR || rule.condition == SquadRule::LOW_SUPPLIES || rule.condition == SquadRule::ALLY_BELOW || rule.condition == SquadRule::BELOW;
             out.push_back({key("rule", id, i), G::Body, "rule", {
                 cell("", QString::number(i + 1) + ".", 40, G::Label), cell("rule_if", split < 0 ? QString("Always") : words.left(split), 330),
                 cell("rule_then", split < 0 ? words : words.mid(split + 2), 250), number ? cell("rule_number", "Number", 80) : blank(80),
@@ -241,6 +283,7 @@ private:
             return name + (alert ? " when raiders come: " + (it->ownAlert ? CombatControls::dutyName(game, it->alert) : QString("as usual")) : ": " + CombatControls::dutyName(game, it->duty)) + "." +
                 (GameState::squadRules ? "" : " Turn squad rules on to use it.");
         }
+        if (act == "pack_beast") return nextPack(game, id, step);
         if (act == "combat_retreat") {
             mil->setRetreats(id, !it->retreats);
             return it->retreats ? "The squad retreats once more than half are down." : "The squad stands its ground.";

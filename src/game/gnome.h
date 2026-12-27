@@ -99,6 +99,12 @@ public:
 	QList<ScheduleActivity> schedule() { return m_schedule; }
 
 	virtual void updateMoveSpeed();
+	virtual double drag() const;
+	/** @brief True while he pulls a cart, which cannot use stairs. */
+	bool pullsCart() const;
+	bool wearsBackpack() const { return m_equipment.back.item == "Backpack"; }
+	/** @brief Haulers wear a backpack if there is one to spare. */
+	bool wantsBackpack() const;
 
 	void assignWorkshop( unsigned int id );
 
@@ -174,6 +180,7 @@ protected:
 	BT_RESULT conditionIsFallingBack( bool halt = false );
 	BT_RESULT actionFallBack( bool halt = false );
 	friend class Medicine;
+	friend class Packs;
 	friend class SquadTactics;
 	BT_RESULT conditionHasSquadPatient( bool halt = false );
 	BT_RESULT conditionHasSquadMove( bool halt = false );

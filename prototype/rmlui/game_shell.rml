@@ -389,6 +389,7 @@
       <button class="recipe_control" id="limit_stop_more">Stop later</button>
     </div>
     <button id="limit_gather">Gather near home ON</button>
+    <button id="haul_beasts">Animals pull carts ON</button>
     <p class="need_label" id="limit_status"></p>
     <div>
       <button class="recipe_control" id="history_colony">History</button>

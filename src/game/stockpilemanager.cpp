@@ -264,7 +264,7 @@ unsigned int StockpileManager::getJob( const Position& hauler )
 {
 	for ( auto stockpileID : m_stockpilesOrdered )
 	{
-		unsigned int job = m_stockpiles[stockpileID]->getJob( hauler );
+		unsigned int job = m_stockpiles[stockpileID]->getJob( hauler, m_extraLoad );
 		if ( job )
 		{
 			if ( m_stockpiles[stockpileID]->suspendChanged() )

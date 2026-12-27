@@ -28,9 +28,11 @@
 #include "../base/util.h"
 #include "../game/farmingmanager.h"
 #include "../game/game.h"
+#include "../game/gnome.h"
 #include "../game/gnomemanager.h"
 #include "../game/inventory.h"
 #include "../game/mechanismmanager.h"
+#include "../game/stockpile.h"
 #include "../game/stockpilemanager.h"
 #include "../game/workshopmanager.h"
 #include "../game/world.h"
@@ -569,6 +571,8 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 {
 	// The highest priority is for emergencies such as closing a gate. It goes before everything else
 	// a settler does, whatever comes first in his own order of work.
+	const auto* gnome = g->gm()->gnome( gnomeID );
+	g->spm()->setExtraLoad( gnome && gnome->wearsBackpack() ? Stockpile::PackLoad : 0 );
 	const bool urgent = std::any_of( m_jobsPerType.cbegin(), m_jobsPerType.cend(), []( const auto& jobs ) { return jobs.contains( Urgent ); } );
 	if ( urgent )
 	{

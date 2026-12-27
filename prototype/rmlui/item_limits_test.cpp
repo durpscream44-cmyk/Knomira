@@ -368,6 +368,26 @@ std::fflush(stdout); }
             std::printf("Then %d crossbows, %d bolts, %d within reach, %d bars left\n", count("Crossbow"), count("CrossbowBolt"), int(inv->reachableCount("CrossbowBolt", ColonyShelter::base(game))), count("Bar"));
             require(count("Crossbow") == 0 && count("Bar") >= 6 && count("CrossbowBolt") >= Gear::BoltsSpare && count("CrossbowBolt") < Gear::BoltsSpare + 32, "Made more gear than needed");
         }
+        // With everyone armed, haulers get a wheelbarrow, then a cart, from the wood that is there.
+        {
+            const auto home = ColonyShelter::base(game);
+            const auto all = [&](const char* item) { return int(inv->itemCountWithInJob(item, "any")); };
+            for (auto id : inv->getClosestItems(home, true, QString("Wheelbarrow"), QString("any"), 100)) inv->destroyObject(id);
+            for (auto id : inv->getClosestItems(home, true, QString("Cart"), QString("any"), 100)) inv->destroyObject(id);
+            for (int i = 0; i < 20; ++i) inv->createItem(home, "Plank", "Pine");
+            for (int i = 0; i < 10; ++i) inv->createItem(home, "Stick", "Pine");
+            const auto wanted = Gear::haulGear(game);
+            require(wanted.contains("Wheelbarrow") && !wanted.contains("Cart"), "A cart comes before the first wheelbarrow");
+            GameState::tick = std::max<quint64>(GameState::tick, Gear::HaulGearFrom + 1);
+            Gear gear;
+            int turns = 0;
+            for (; turns < 1000 && (!all("Wheelbarrow") || !all("Cart")); ++turns) { gear.update(game, {}, false); advance(manager, 60); }
+            std::printf("Haul gear after %d ticks: %d wheelbarrows, %d carts\n", turns * 60, all("Wheelbarrow"), all("Cart"));
+            for (auto it = gear.notes.begin(); it != gear.notes.end(); ++it) std::printf("Gear %s: %s\n", qPrintable(it.key()), qPrintable(it.value()));
+            require(all("Wheelbarrow") && all("Cart"), "Nobody made a wheelbarrow and a cart");
+            for (int i = 0; i < 100; ++i) { gear.update(game, {}, false); advance(manager, 60); }
+            require(all("Cart") == 1 && all("Wheelbarrow") <= std::max<int>(1, int(game->gm()->gnomes().size()) / Gear::PerBarrow), "Made more haul gear than needed");
+        }
         std::puts("Impossible order withdrawn, strawberries brewed instead");
 
         connector->onEndGame();

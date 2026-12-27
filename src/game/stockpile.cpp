@@ -26,6 +26,7 @@
 #include "../base/global.h"
 #include "../base/util.h"
 #include "../game/game.h"
+#include "../game/packs.h"
 #include "../game/inventory.h"
 #include "../game/jobmanager.h"
 #include "../game/stockpilemanager.h"
@@ -39,6 +40,8 @@
 #include <QString>
 
 namespace {
+const char* const Cart = "Cart";
+
 bool isCurrentHaulCandidate( Game* game, unsigned int stockpile, bool pullOthers, unsigned int id )
 {
 	// Item locations are ground or carried, and claims are job or equipment.
@@ -451,9 +454,10 @@ QSet<QPair<QString, QString>> Stockpile::freeSlots() const
 ///        Checks item limits, region connectivity, container rules, and stack eligibility.
 ///        Creates a multi-item haul job (HauleMultipleItems) when a carry container is available.
 /// @return The job ID of the created job, or 0 if no suitable item/field pair was found.
-unsigned int Stockpile::getJob( const Position& hauler )
+unsigned int Stockpile::getJob( const Position& hauler, int extraLoad )
 {
-	m_hauler = hauler;
+	m_hauler    = hauler;
+	m_extraLoad = extraLoad;
 	if ( m_isFull || !m_active || m_filter.getActive().isEmpty() || m_fields.empty() )
 		return 0;
 
@@ -626,17 +630,59 @@ void Stockpile::takeNearest()
 	if ( best > 0 ) m_possibleItems.move( best, 0 );
 }
 
-/// @brief True if fetching a wheelbarrow, bag or bucket costs less walking than the trips it saves.
-bool Stockpile::gearPays( const QString& gear, unsigned int itemID, const Position& field, int items ) const
+/// @brief Walking for each item, in tiles, if @p items are carried @p load at a time. Without gear by hand.
+///        Negative if that gear is not there or cannot be used.
+double Stockpile::tripCost( const QString& gear, unsigned int itemID, const Position& field, int items, int load ) const
 {
-	const auto from = g->inv()->getItemPos( itemID );
-	const auto tool = g->inv()->getClosestItem( from, true, gear );
-	if ( !tool ) return false;
-	const auto way = []( const Position& a, const Position& b ) { return qMax( abs( a.x - b.x ), abs( a.y - b.y ) ) + 3 * abs( a.z - b.z ); };
-	const auto at   = g->inv()->getItemPos( tool );
+	const auto way   = []( const Position& a, const Position& b ) { return qMax( abs( a.x - b.x ), abs( a.y - b.y ) ) + 3 * abs( a.z - b.z ); };
+	const auto from  = g->inv()->getItemPos( itemID );
 	const auto start = m_hauler.isZero() ? field : m_hauler;
-	const int saved = ( ( items + HandLoad - 1 ) / HandLoad - 1 ) * 2 * way( from, field );
-	return saved > way( start, at ) + way( at, from ) - way( start, from );
+	const int trips  = ( items + load - 1 ) / load;
+	int fetch        = way( start, from );
+	double slower    = 1;
+	if ( !gear.isEmpty() )
+	{
+		const auto tool = g->inv()->getClosestItem( from, true, gear );
+		if ( !tool ) return -1;
+		const auto at = g->inv()->getItemPos( tool );
+		fetch         = way( start, at ) + way( at, from );
+		if ( gear == Cart )
+		{
+			if ( !g->packs()->cartWay( m_id ) || !g->w()->regionMap().checkConnectedRegions( from, at ) ) return -1;
+			if ( !g->packs()->waitsAt( tool ) ) slower = 1 / Packs::Drag;
+		}
+	}
+	return ( fetch + slower * ( 2 * trips - 1 ) * way( from, field ) ) / items;
+}
+
+/// @brief A field that takes this item, counting what is on its way already: containers first, then
+///        started stacks, then the empty field closest to @p near. nullptr if there is none.
+InventoryField* Stockpile::roomFor( unsigned int itemID, const InventoryField* near ) const
+{
+	const auto itemSID = g->inv()->itemSID( itemID );
+	InventoryField *stack = nullptr, *empty = nullptr;
+	for ( auto field : m_fields )
+	{
+		if ( field->isFull ) continue;
+		const int there          = field->items.size() + field->reservedItems.size();
+		const unsigned int first = !field->items.empty() ? *field->items.begin() : there ? *field->reservedItems.begin() : 0;
+		if ( first && !g->inv()->itemExists( first ) ) continue;
+		if ( field->hasContainer() )
+		{
+			if ( there >= field->capacity ) continue;
+			if ( there && field->requireSame ? g->inv()->isSameTypeAndMaterial( itemID, first ) : field->allowedItems.contains( itemSID ) ) return field;
+		}
+		else if ( there )
+		{
+			const int size = field->items.empty() ? g->inv()->stackSize( first ) : field->stackSize;
+			if ( !stack && there < size && g->inv()->isSameTypeAndMaterial( itemID, first ) ) stack = field;
+		}
+		else if ( !empty || field->pos.distSquare( near->pos ) < empty->pos.distSquare( near->pos ) )
+		{
+			empty = field;
+		}
+	}
+	return stack ? stack : empty;
 }
 
 /// @brief True if stored and expected items of this kind reach the player's upper limit.
@@ -656,115 +702,116 @@ Position Stockpile::fieldFor( unsigned int item ) const
 	return Position();
 }
 
-/// @brief Creates a HauleItem (or HauleMultipleItems) job targeting @p infi for item @p itemID.
-///        Updates item limits, reserves the item slot, and registers the job.
+/// @brief Creates a HauleItem (or HauleMultipleItems) job that brings @p itemID to @p infi, and more
+///        items to it and the fields around if they lie close. Carrying them in a wheelbarrow, bag,
+///        bucket or cart is chosen if that saves walking. Reserves the place of every item.
 /// @param itemID UID of the item to haul.
 /// @param infi   Target inventory field in this stockpile.
 /// @return The job ID of the created job.
 unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi )
 {
-	QString itemSID        = g->inv()->itemSID( itemID );
-	QString materialSID    = g->inv()->materialSID( itemID );
-	int freeSpace          = 1;
-	int countItems         = infi->items.size();
-	int countReservedItems = infi->reservedItems.size();
-	if ( infi->hasContainer() )
-	{
-		freeSpace = infi->capacity - ( countItems + countReservedItems );
-	}
-	else
-	{
-		if ( infi->items.size() == 0 && infi->reservedItems.size() == 0 )
-		{
-			freeSpace = g->inv()->stackSize( itemID );
-		}
-		else if ( infi->items.size() == 0 && infi->reservedItems.size() > 0 )
-		{
-			freeSpace = g->inv()->stackSize( *infi->reservedItems.begin() ) - ( countItems + countReservedItems );
-		}
-		else
-		{
-			freeSpace = infi->stackSize - ( countItems + countReservedItems );
-		}
-	}
+	auto* inv              = g->inv();
+	const auto itemSID     = inv->itemSID( itemID );
+	const auto materialSID = inv->materialSID( itemID );
+	const auto from        = inv->getItemPos( itemID );
 
-	// Where the load goes: this field first, then empty ones next to it.
-	QList<InventoryField*> targets { infi };
-	int room = qMax( 1, freeSpace );
-	if ( !infi->hasContainer() )
-	{
-		const int stack = qMax( 1, (int)g->inv()->stackSize( itemID ) );
-		QList<InventoryField*> empty;
-		for ( auto field : m_fields )
-		{
-			if ( field != infi && !field->isFull && !field->hasContainer() && field->items.isEmpty() && field->reservedItems.isEmpty() ) empty.append( field );
-		}
-		std::stable_sort( empty.begin(), empty.end(), [infi]( InventoryField* a, InventoryField* b ) { return a->pos.distSquare( infi->pos ) < b->pos.distSquare( infi->pos ); } );
-		for ( auto field : empty )
-		{
-			if ( room >= 20 ) break;
-			targets.append( field );
-			room += stack;
-		}
-	}
-
-	// More of the same kind that could come along.
-	QString gear = Global::util->carryContainerForItem( itemSID );
-	if ( !gear.isEmpty() && g->inv()->itemCount( gear, "any" ) == 0 ) gear.clear();
-	const int load = qMin( room, gear.isEmpty() ? HandLoad : qMax( HandLoad, (int)Global::util->capacity( gear ) ) );
-	const auto from = g->inv()->getItemPos( itemID );
-	QList<unsigned int> close, wide;
-	for ( int index = 0; load > 1 && index < m_possibleItems.size() && index < 64; ++index )
+	// What lies around. A cart and a backpack take different things at once, the rest only one kind.
+	struct Extra { unsigned int id; int away; bool same; };
+	QList<Extra> extras;
+	const bool cart = inv->itemCount( Cart, "any" ) > 0;
+	int close = 1, same = 1;
+	for ( int index = 0; index < m_possibleItems.size() && index < 96; ++index )
 	{
 		const auto next = m_possibleItems[index];
-		if ( next == itemID || materialSID != g->inv()->materialSID( next ) || itemSID != g->inv()->itemSID( next ) || !isCurrentHaulCandidate( g.data(), m_id, m_pullOthers, next ) ) continue;
-		const auto pos = g->inv()->getItemPos( next );
+		if ( next == itemID || inv->itemSID( next ) == Cart ) continue; // it may be the one that is needed
+		const auto pos = inv->getItemPos( next );
 		const int away = pos.z == from.z ? qMax( abs( pos.x - from.x ), abs( pos.y - from.y ) ) : GearReach + 1;
-		if ( away > GearReach || !g->w()->regionMap().checkConnectedRegions( infi->pos, pos ) ) continue;
-		if ( away <= HandReach ) close.append( next );
-		if ( !gear.isEmpty() ) wide.append( next );
-	}
-	const bool useGear = 1 + wide.size() > HandLoad && gearPays( gear, itemID, infi->pos, qMin( load, 1 + (int)wide.size() ) );
-	QList<unsigned int> items { itemID };
-	for ( auto next : useGear ? wide : close )
-	{
-		if ( items.size() >= ( useGear ? load : qMin( load, HandLoad ) ) ) break;
-		items.append( next );
+		if ( away > GearReach ) continue;
+		const bool alike = materialSID == inv->materialSID( next ) && itemSID == inv->itemSID( next );
+		if ( !alike && !cart && ( !m_extraLoad || away > PackReach ) ) continue;
+		if ( !isCurrentHaulCandidate( g.data(), m_id, m_pullOthers, next ) || !g->w()->regionMap().checkConnectedRegions( infi->pos, pos ) ) continue;
+		extras.append( { next, away, alike } );
+		same += alike;
+		close += alike && away <= HandReach;
 	}
 
+	// The way that costs least for each item. Room is found item by item below, this only has to be close.
+	int room = 0;
+	for ( auto field : m_fields )
+	{
+		if ( field->isFull ) continue;
+		const int there = field->items.size() + field->reservedItems.size();
+		if ( field->hasContainer() ) room += qMax( 0, field->capacity - there );
+		else if ( !there ) room += qMax( 1, (int)inv->stackSize( itemID ) );
+		if ( room >= 60 ) break;
+	}
+	room = qMax( 1, room );
+	QString gear;
+	int load    = HandLoad;
+	double best = tripCost( QString(), itemID, infi->pos, qMin( room, qMax( close, same ) ), HandLoad + m_extraLoad );
+	const auto consider = [&]( const QString& sid, int items ) {
+		if ( sid.isEmpty() || sid == itemSID || items <= HandLoad + m_extraLoad || inv->itemCount( sid, "any" ) == 0 ) return;
+		const int capacity = Global::util->capacity( sid );
+		if ( capacity <= HandLoad ) return;
+		const double cost = tripCost( sid, itemID, infi->pos, items, capacity + ( sid == Cart ? 0 : m_extraLoad ) );
+		if ( cost < 0 || cost >= best ) return;
+		best = cost;
+		gear = sid;
+		load = capacity;
+	};
+	consider( Global::util->carryContainerForItem( itemSID ), qMin( room, same ) );
+	if ( cart ) consider( Cart, qMin( room, 1 + (int)extras.size() ) );
+
 	QSharedPointer<Job> job( new Job );
-	job->setType( items.size() > 1 ? "HauleMultipleItems" : "HauleItem" );
 	job->setRequiredSkill( "Hauling" );
-	if ( useGear ) job->setRequiredTool( gear, 0 );
+	if ( !gear.isEmpty() ) job->setRequiredTool( gear, 0 );
 	job->setStockpile( m_id );
 	job->setPos( infi->pos );
 	job->setPosItemInput( infi->pos );
 	job->addPossibleWorkPosition( infi->pos );
-	if ( items.size() == 1 ) job->setWorkPos( infi->pos );
 
-	const int stack = infi->hasContainer() ? freeSpace : qMax( 1, (int)g->inv()->stackSize( itemID ) );
-	int target      = 0;
-	int space       = qMax( 1, freeSpace );
-	for ( auto next : items )
-	{
-		// The player's limit for this kind also ends a trip.
-		if ( next != itemID && limitReached( itemSID, materialSID ) ) break;
-		if ( space == 0 )
+	QSet<QString> suspended;
+	const auto bring = [&]( unsigned int item, InventoryField* field ) {
+		job->addItemToHaul( item );
+		field->reservedItems.insert( item );
+		inv->setInJob( item, job->id() );
+		m_possibleItems.removeOne( item );
+		const auto sid = inv->itemSID( item ), material = inv->materialSID( item );
+		// The player's limit for a kind ends its part of the trip.
+		if ( limitReached( sid, material ) )
 		{
-			++target;
-			space = stack;
+			const auto key          = m_limitWithmaterial ? sid + material : sid;
+			m_limits[key].suspended = true;
+			m_suspendStatusChanged  = true;
 		}
-		job->addItemToHaul( next );
-		targets[target]->reservedItems.insert( next );
-		g->inv()->setInJob( next, job->id() );
-		m_possibleItems.removeOne( next );
-		--space;
-	}
-
-	if ( limitReached( itemSID, materialSID ) )
+	};
+	const auto wanted = [&]( unsigned int item ) {
+		const auto limit = m_limits.constFind( m_limitWithmaterial ? inv->itemSID( item ) + inv->materialSID( item ) : inv->itemSID( item ) );
+		return ( limit == m_limits.constEnd() || !limit->suspended ) && !limitReached( inv->itemSID( item ), inv->materialSID( item ) );
+	};
+	bring( itemID, infi );
+	int filled = 1, packed = 0;
+	for ( const bool alike : { true, false } )
 	{
-		m_limits[m_limitWithmaterial ? itemSID + materialSID : itemSID].suspended = true;
-		m_suspendStatusChanged                                                 = true;
+		for ( const auto& extra : extras )
+		{
+			if ( extra.same != alike ) continue;
+			// Into the hands or the gear first, then into the backpack.
+			const bool fits = filled < load && ( gear == Cart || ( alike && ( !gear.isEmpty() || extra.away <= HandReach ) ) );
+			const bool bag  = !fits && packed < m_extraLoad && extra.away <= PackReach;
+			if ( ( !fits && !bag ) || !wanted( extra.id ) ) continue;
+			auto* field = roomFor( extra.id, infi );
+			if ( !field ) continue;
+			bring( extra.id, field );
+			++( fits ? filled : packed );
+		}
+	}
+	const bool several = job->itemsToHaul().size() > 1;
+	job->setType( several ? "HauleMultipleItems" : "HauleItem" );
+	if ( !several )
+	{
+		job->setWorkPos( infi->pos );
+		job->setRequiredTool( QString(), 0 );
 	}
 
 	m_jobsOut.insert( job->id(), job );

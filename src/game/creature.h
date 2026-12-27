@@ -150,6 +150,7 @@ class Creature : public Object
 {
 	friend class Combat;
 	friend class Medicine;
+	friend class Packs;
 	friend class SquadTactics;
 
 public:
@@ -217,6 +218,8 @@ public:
 	int getSkillXP( QString id ) const;
 
 	virtual void updateMoveSpeed() = 0;
+	/** @brief Part of its speed a creature keeps with what it pulls. */
+	virtual double drag() const { return 1.; }
 	int moveSpeed() const;
 
 	QString name() const

@@ -71,17 +71,17 @@ void PathFinder::cancelRequest( unsigned int id )
  *  @param id           Unique identifier for this pathfinding request.
  *  @param start        The starting position.
  *  @param goal         The target position.
- *  @param ignoreNoPass If true, tiles marked TF_NOPASS are treated as passable.
+ *  @param mode PathMode flags.
  *  @param[out] path    Populated with the computed path on success, cleared otherwise.
  *  @return The current state of the request (FoundPath, NoConnection, Running, or Pending).
  */
-PathFinderResult PathFinder::getPath( unsigned int id, Position start, Position goal, bool ignoreNoPass, std::vector<Position>& path )
+PathFinderResult PathFinder::getPath( unsigned int id, Position start, Position goal, int mode, std::vector<Position>& path )
 {
 	QMutexLocker lock( &m_mutex );
 	auto it = m_jobs.find( id );
 	// Whoever changed his mind or was pushed aside since must not get the path he asked for before.
 	if ( it != m_jobs.end() && it->state != PathFinderResult::Running &&
-		 ( it->start != start || it->goal != goal || it->ignoreNoPass != ignoreNoPass ) )
+		 ( it->start != start || it->goal != goal || it->mode != mode ) )
 	{
 		m_jobs.erase( it );
 		it = m_jobs.end();
@@ -133,7 +133,7 @@ PathFinderResult PathFinder::getPath( unsigned int id, Position start, Position 
 			{
 				start,
 				goal,
-				ignoreNoPass,
+				mode,
 				PathFinderResult::Pending,
 				{}
 			}
@@ -176,11 +176,11 @@ void PathFinder::findPaths()
 		// Common case is for many creatures to have the same goal, so invert path finding direction by default
 		const Position start = it->goal;
 		std::unordered_set<Position> goals = { it->start };
-		const bool ignoreNoPass = it->ignoreNoPass;
+		const int mode = it->mode;
 		// Fold all other requests which share either of goal or start into this one
 		for (auto it2 = it + 1; it2 != jobs.end();)
 		{
-			if (it2->ignoreNoPass == ignoreNoPass)
+			if (it2->mode == mode)
 			{
 				if (it2->goal == start)
 				{
@@ -202,7 +202,7 @@ void PathFinder::findPaths()
 				++it2;
 			}
 		}
-		searches.emplace_back( m_world, start, std::move( goals ), ignoreNoPass, std::bind( &PathFinder::onResult, this, _1, _2, _3, _4 ) );
+		searches.emplace_back( m_world, start, std::move( goals ), mode, std::bind( &PathFinder::onResult, this, _1, _2, _3, _4 ) );
 	}
 
 	// The world stands still until every search is done, so they may share it. This thread helps, and most
@@ -227,10 +227,10 @@ void PathFinder::findPaths()
  *
  *  @param start        The search origin used by the worker (may be the original goal).
  *  @param goal         The search target used by the worker (may be the original start).
- *  @param ignoreNoPass Whether TF_NOPASS tiles were ignored during the search.
+ *  @param mode PathMode flags of the search.
  *  @param path         The computed path from start to goal, empty if no path found.
  */
-void PathFinder::onResult( Position start, Position goal, bool ignoreNoPass, std::vector<Position> path )
+void PathFinder::onResult( Position start, Position goal, int mode, std::vector<Position> path )
 {
 	QMutexLocker lock( &m_mutex );
 	// Only requests between these two tiles, in either direction.
@@ -239,7 +239,7 @@ void PathFinder::onResult( Position start, Position goal, bool ignoreNoPass, std
 		auto& job = m_jobs[id];
 		const bool forwardPath = ( job.goal == goal && job.start == start );
 		const bool reversePath = ( job.goal == start && job.start == goal );
-		if ( ( forwardPath || reversePath ) && job.ignoreNoPass == ignoreNoPass )
+		if ( ( forwardPath || reversePath ) && job.mode == mode )
 		{
 			if ( path.empty() )
 			{

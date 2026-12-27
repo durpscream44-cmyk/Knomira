@@ -30,7 +30,8 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Worker coverage warnings, saving and bringing back all job numbers | done (T139) |
 | Urgent orders first | open |
 | Hauling: nearest item, loads for several fields, gear only when it pays | done (T135) |
-| Hauling on the way to other work, one trip for all ingredients, backpack and cart | open |
+| Backpack, cart, animals that pull carts | done (T144) |
+| Hauling on the way to other work, one trip for all ingredients | open |
 | Quarry, mining reserves, large workshops, resource screen, adviser | open |
 | Farm zones shown on the map | done (T136) |
 | Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |
@@ -39,7 +40,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Build menu for everything, emergencies first | done (T141) |
 | Town bell | done (T142) |
 | Squad screen | done (T143) |
-| Pack beast | open |
+| Pack beast | done (T144), a hand cart in its place is open |
 
 ## Differences from the documents
 

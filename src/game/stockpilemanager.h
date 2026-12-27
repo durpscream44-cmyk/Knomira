@@ -66,6 +66,8 @@ public:
 	void setInfiNotFull( Position pos );
 
 	unsigned int getJob( const Position& hauler = Position() );
+	/** @brief Items the settler who asks next can take on top of the usual load. */
+	void setExtraLoad( int items ) { m_extraLoad = items; }
 	/** @brief Where an item on its way to that pile belongs. Zero if nowhere. */
 	Position fieldFor( unsigned int stockpileID, unsigned int item ) const;
 	bool finishJob( unsigned int jobID );
@@ -103,6 +105,7 @@ private:
 	QHash<unsigned int, unsigned int> m_allStockpileTiles;
 
 	unsigned int m_lastAdded = 0;
+	int m_extraLoad          = 0;
 
 signals:
 	void signalSuspendStatusChanged( unsigned int stockpileUID );

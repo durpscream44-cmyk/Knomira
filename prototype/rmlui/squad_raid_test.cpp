@@ -1056,6 +1056,125 @@ static void crossbows(GameManager& manager, EventConnector* connector) {
     require(!archer->carriedBolts(), "He kept bolts without a crossbow");
 }
 
+static void packBeasts(GameManager& manager, EventConnector* connector, const QString& root) {
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 14);
+    auto* inv = game->inv();
+    auto* mil = game->mil();
+    auto* packs = game->packs();
+    packs->automatic = false;
+    const auto crew = game->gm()->gnomes();
+    auto *archer = crew[0], *medic = crew[1], *fighter = crew[2];
+    const auto beast = [&](const char* kind, Gender gender, bool adult = true, bool tame = true) { return game->cm()->addCreature(CreatureType::ANIMAL, kind, at, gender, adult, tame, 1); };
+    const auto run = [&](int ticks, bool fed = true) {
+        for (int i = 0; i < ticks; i += 20) {
+            for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) if (fed || need == QString("Sleep")) gnome->addNeed(need, 100);
+            advance(manager, 20);
+        }
+    };
+    const auto until = [&](auto done, int most = 4000) { int waited = 0; for (; waited < most && !done(); waited += 20) run(20); return done() ? waited : -1; };
+
+    // Who may carry.
+    GameState::squadRules = true;
+    for (auto* gnome : {archer, medic, fighter}) { gnome->forceMove(at); require(mil->moveGnomeDown(gnome->id()), "Could not form a squad"); }
+    const auto squad = mil->getSquadForGnome(archer->id())->id;
+    const auto yak = beast("Yak", Gender::MALE), calf = beast("Yak", Gender::MALE, false), wild = beast("Yak", Gender::MALE, true, false), llama = beast("Llama", Gender::MALE);
+    require(!packs->take(calf, squad) && !packs->take(wild, squad) && !packs->take(yak, 1), "Took an unfit animal");
+    require(packs->take(yak, squad) && !packs->take(llama, squad) && packs->beastOf(squad) == yak, "Wrong pack beast");
+    GameState::battleBeasts = true;
+    require(!game->combat()->enlist(yak, squad) && game->combat()->enlist(beast("Yak", Gender::MALE), squad), "A pack beast and a battle yak must be two animals");
+
+    // It fills up while there is peace.
+    Gear::give(game, archer, {"Crossbow", "None"});
+    mil->setPost(archer->id(), SquadPost::of(SquadRole::RANGED));
+    mil->setPost(medic->id(), SquadPost::of(SquadRole::MEDIC));
+    const Position shelf(at.x + 3, at.y, at.z);
+    inv->createItem(shelf, "Crossbow", QList<unsigned int>{inv->createItem(shelf, "CrossbowBow", "Iron"), inv->createItem(shelf, "CrossbowStock", "Oak")});
+    for (int i = 0; i < 60; ++i) inv->createItem(shelf, "CrossbowBolt", "Iron");
+    for (int i = 0; i < 12; ++i) inv->createItem(shelf, "Bandage", "Cotton");
+    using P = Packs;
+    const auto full = [&] { for (int kind = 0; kind < P::SUPPLIES; ++kind) if (packs->carried(squad, P::Supply(kind)) <= P::Keeps[kind] * 2 / 3) return false; return true; };
+    const int filled = until([&] { return full() && archer->bolts() == Combat::BoltsCarried; }, 20000);
+    std::printf("Pack beast filled after %d ticks: %d bolts, %d bandages, %d meals, %d drinks\n", filled, packs->carried(squad, P::BOLTS), packs->carried(squad, P::BANDAGES), packs->carried(squad, P::FOOD), packs->carried(squad, P::DRINK));
+    require(filled >= 0, "The pack beast did not fill up");
+    require(packs->carried(squad, P::BOLTS) <= P::Keeps[P::BOLTS] && SquadBoard::packHint(game, squad).contains("bolts"), "It carries too much");
+
+    // Out with the squad it stays near, feeds them and hands over bolts.
+    const auto post = mil->addPlace({Position(at.x + 12, at.y, at.z), Position(at.x + 12, at.y + 1, at.z), Position(at.x + 11, at.y, at.z)}, false);
+    mil->setDuty(squad, {SquadDuty::DEFEND, post}, false);
+    const auto near = [&] { return game->cm()->animal(yak)->getPos().distSquare(archer->getPos()) <= 9 && archer->getPos().distSquare(Position(at.x + 12, at.y, at.z)) <= 9; };
+    require(until(near) >= 0, "The pack beast did not come along");
+    require(until([&] { return !packs->lacks(*medic, P::BANDAGES); }) >= 0, "The medic got no bandages");
+    fighter->addNeed("Hunger", 40); fighter->addNeed("Thirst", 40);
+    const int meals = packs->carried(squad, P::FOOD);
+    for (int i = 0; i < 200 && (fighter->need("Hunger") < 50 || fighter->need("Thirst") < 50); ++i) advance(manager, 1);
+    require(fighter->need("Hunger") > 50 && fighter->need("Thirst") > 50 && packs->carried(squad, P::FOOD) == meals - 1, "Nobody was fed at his post");
+
+    // In a fight the archer who runs low walks to the beast and shoots on.
+    mil->onSetAttitude(squad, "Goblin", MilAttitude::ATTACK);
+    while (archer->bolts() > 1) archer->spendBolt(archer->getPos(), true);
+    for (auto id : inv->getClosestItems(at, true, QString("CrossbowBolt"), QString("any"), 1000)) inv->destroyObject(id);
+    archer->forceMove(Position(at.x + 4, at.y, at.z));
+    game->cm()->animal(yak)->forceMove(at);
+    const auto goblin = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", Position(at.x + 12, at.y + 2, at.z), Gender::MALE, true, false, 1);
+    int waited = 0;
+    bool walked = false;
+    for (; waited < 400 && archer->bolts() < 10; ++waited) {
+        advance(manager, 1);
+        if (const auto* order = game->tactics()->order(*archer)) walked |= order->action == SquadRule::RESTOCK;
+    }
+    std::printf("Archer restocked to %d bolts after %d ticks, by order %d\n", archer->bolts(), waited, walked);
+    require(archer->bolts() >= 10, "The archer did not restock");
+    require(!game->cm()->animal(yak)->attackTarget(), "The pack beast fights");
+    if (auto* m = game->cm()->monster(goblin)) game->cm()->removeCreature(m->id());
+
+    // Carts: one spare animal for each, the herd keeps its breeders.
+    for (int i = 0; i < 2; ++i) inv->createItem(shelf, "Cart", "Pine");
+    for (int i = 0; i < 2; ++i) beast("Cow", Gender::FEMALE);
+    beast("Cow", Gender::MALE);
+    packs->automatic = true;
+    run(620);
+    int cows = 0;
+    for (auto* animal : game->cm()->animals()) if (animal->species() == "Cow" && packs->has(animal->id())) ++cows;
+    require(!cows, "The herd lost its breeders");
+    for (int i = 0; i < 3; ++i) beast("Cow", Gender::FEMALE);
+    run(620);
+    require(packs->carters() == 2, "Not one animal for each cart");
+
+    // Everything is there again after loading, and dropped when the beast dies.
+    const int bolts = packs->carried(squad, P::BOLTS), bandages = packs->carried(squad, P::BANDAGES), food = packs->carried(squad, P::FOOD);
+    connector->onSaveGame();
+    QString folder = root + "/save";
+    for (int level = 0; level < 2; ++level) {
+        const auto entries = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+        require(!entries.isEmpty(), "No save was written");
+        folder += "/" + entries.first();
+    }
+    connector->onEndGame();
+    connector->onLoadGame(folder);
+    game = manager.game();
+    require(game, "Could not load the save");
+    packs = game->packs(); inv = game->inv(); mil = game->mil();
+    std::printf("Pack beast %u was %u, %d carters, %d/%d %d/%d %d/%d\n", packs->beastOf(squad), yak, packs->carters(), packs->carried(squad, P::BOLTS), bolts, packs->carried(squad, P::BANDAGES), bandages, packs->carried(squad, P::FOOD), food);
+    require(packs->beastOf(squad) == yak && packs->carters() == 2 && packs->carried(squad, P::BOLTS) == bolts && packs->carried(squad, P::BANDAGES) == bandages &&
+            packs->carried(squad, P::FOOD) == food, "The pack beast lost something in the save");
+    require(food > 0, "Nothing left to check");
+    const auto load = packs->duty(yak)->load;
+    auto* carrier = game->cm()->animal(yak);
+    while (!(saved(carrier).value("Anatomy").toMap().value("Status").toUInt() & AS_DEAD)) carrier->attack(DT_BLUNT, AH_HIGH, 500, 30, at, 0);
+    advance(manager, 5);
+    require(!packs->beastOf(squad), "A dead beast is still on duty");
+    for (auto id : load) require(!inv->itemExists(id) || !inv->isHeldBy(id) || inv->isHeldBy(id) != yak, "Its load is gone with it");
+
+    // The button goes through what is there.
+    SquadBoard board;
+    const auto key = SquadBoard::key("squad", squad);
+    require(board.act(game, key, "pack_beast", 1).contains("carries supplies") && packs->beastOf(squad), "The button found no beast");
+    for (int i = 0; i < 4 && packs->beastOf(squad); ++i) board.act(game, key, "pack_beast", 1);
+    require(!packs->beastOf(squad), "The button never sends it home");
+    std::puts("Pack beasts: PASS");
+}
+
 static void townBell(GameManager& manager, EventConnector* connector) {
     auto* game = fresh(manager, connector, 5);
     const auto at = arena(game, 14);
@@ -1440,6 +1559,7 @@ int main(int argc, char** argv) {
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
         crossbows(manager, connector);
+        packBeasts(manager, connector, root.path());
         townBell(manager, connector);
         squadScreen(manager, connector);
 

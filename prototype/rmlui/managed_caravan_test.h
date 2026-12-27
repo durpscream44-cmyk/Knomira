@@ -238,6 +238,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     QMap<unsigned int,QStringList> trails;
     QSet<unsigned int> indoors;
     bool leaking = false;
+    quint64 packNote = 0;
     const bool guards = qEnvironmentVariableIntValue("KNOMIRA_RAID_SQUAD") == 1;
     unsigned int guardPlace = 0;
     int alertChecks = 0, guardsPosted = 0, guardsArmed = 0;
@@ -298,6 +299,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 }
                 if (!shelter.gates.isEmpty()) raids ? shelter.toggleAutomatic() : shelter.toggle(game);
             }
+            if (qEnvironmentVariableIntValue("KNOMIRA_HAUL_GEAR") && now >= packNote) { packNote = now + 14400 * 12; int bags = 0; for (auto* g : game->gm()->gnomes()) bags += g->wearsBackpack(); std::printf("Packs %llu carters %d handed out %llu backpacks %d\n",(unsigned long long)now,game->packs()->carters(),(unsigned long long)game->packs()->handedOut,bags); }
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);
             if (shelter.active() && !wasActive) ++raidClosings;
@@ -335,6 +337,16 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                             inv->createItem(shelf,bow ? "Crossbow" : "Sword",QList<unsigned int>{inv->createItem(shelf,bow ? "CrossbowBow" : "SwordBlade","Iron"),inv->createItem(shelf,bow ? "CrossbowStock" : "Hilt","Oak")});
                         }
                         for (int i = 0; i < 200; ++i) inv->createItem(shelf,"CrossbowBolt","Iron");
+                    }
+                    // KNOMIRA_HAUL_GEAR: backpacks, wheelbarrows and carts, with animals to pull and one for the squad.
+                    if (qEnvironmentVariableIntValue("KNOMIRA_HAUL_GEAR")) {
+                        auto* inv = game->inv();
+                        const auto shelf = tiles.first();
+                        for (int i = 0; i < game->gm()->gnomes().size(); ++i) inv->createItem(shelf,"Backpack","CowLeather");
+                        for (int i = 0; i < 2; ++i) { inv->createItem(shelf,"Wheelbarrow","Pine"); inv->createItem(shelf,"Cart","Pine"); }
+                        unsigned int beast = 0;
+                        for (int i = 0; i < 6; ++i) beast = game->cm()->addCreature(CreatureType::ANIMAL,"Llama",shelf,i % 3 ? Gender::FEMALE : Gender::MALE,true,true,1);
+                        require(game->packs()->take(beast,squad),"No pack beast for the squad");
                     }
                     std::printf("Guards %llu %d tiles behind the gate at %s\n",now,int(tiles.size()),qPrintable(gate.toString()));
                 }

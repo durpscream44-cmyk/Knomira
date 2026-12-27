@@ -8,11 +8,14 @@
 #include "../../src/game/gnomemanager.h"
 #include "../../src/game/inventory.h"
 #include "../../src/game/militarymanager.h"
+#include "../../src/game/packs.h"
+#include "../../src/game/stockpilemanager.h"
 #include "../../src/game/squadtactics.h"
 #include "../../src/gui/strings.h"
 
 struct Gear {
     static constexpr int BoltsSpare = 20;
+    static constexpr quint64 HaulGearFrom = 14400 * 5;
     static QStringList weapons() { return {"None","Sword","HandAxe","BattleAxe","Claymore","Hammer","Warhammer","Crossbow"}; }
     static QStringList armors() { return {"None","Leather","Bone","Chainmail","Plate","HeavyPlate"}; }
     static QStringList pieces() { return {"HeadArmor","ChestArmor","ArmArmor","HandArmor","LegArmor","FootArmor","RightHandHeld"}; }
@@ -108,6 +111,23 @@ struct Gear {
         return out;
     }
 
+    // What haulers use: a backpack each, a wheelbarrow for three of them and a cart for eight.
+    static constexpr int PerBarrow = 3, PerCart = 8;
+    static QMap<QString,int> haulGear(Game* game) {
+        QMap<QString,int> out;
+        int haulers = 0;
+        for (auto* gnome : game->gm()->gnomes()) haulers += !gnome->isDead() && gnome->wantsBackpack();
+        if (!haulers || game->spm()->allStockpiles().isEmpty()) return out;
+        const auto lack = [&](const QString& item, int wanted) {
+            const int left = wanted - int(game->inv()->itemCountWithInJob(item,"any"));
+            if (left > 0) out[item] = left;
+        };
+        lack("Wheelbarrow",qMax(1,haulers / PerBarrow));
+        if (out.isEmpty()) lack("Cart",qMax(1,haulers / PerCart));
+        lack("Backpack",haulers);
+        return out;
+    }
+
     QMap<QString,QString> notes; // what is being made, or why not
     quint64 nextCheck = 0;
     int turn = 0;
@@ -126,14 +146,19 @@ struct Gear {
         }
         if (bows) need["CrossbowBolt"] += BoltsSpare;
         notes.clear();
-        const auto items = need.keys();
         const auto home = ColonyShelter::base(game);
+        for (auto it = need.begin(); it != need.end();) {
+            it.value() -= int(game->inv()->reachableCount(it.key(),home));
+            if (it.value() > 0) ++it; else it = need.erase(it);
+        }
+        // Haulers get theirs one at a time, once fighters have everything and the colony has settled in.
+        if (need.isEmpty() && !foodShort && GameState::tick > HaulGearFrom)
+            if (const auto kinds = haulGear(game).keys(); !kinds.isEmpty()) need[kinds.at(turn % kinds.size())] = 1;
+        const auto items = need.keys();
         for (int i = 0; i < items.size(); ++i) {
             const auto item = items.at((i + turn) % items.size());
-            const int left = need.value(item) - int(game->inv()->reachableCount(item,home));
-            if (left <= 0) continue;
             QString detail;
-            ItemLimits::produce(game,item,left,gathering,foodShort,detail);
+            ItemLimits::produce(game,item,need.value(item),gathering,foodShort,detail);
             notes[item] = detail;
         }
         ++turn; // another piece gets the first try next time

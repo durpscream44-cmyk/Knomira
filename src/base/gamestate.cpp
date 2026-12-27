@@ -45,6 +45,7 @@ QVariantList GameState::itemFilter;
 
 QVariantMap GameState::military; // military manager
 QVariantMap GameState::townBell;
+QVariantMap GameState::packs;
 
 QVariantList GameState::neighbors; // neighbor manager
 
@@ -143,6 +144,7 @@ bool GameState::init()
 	colonyPlan.clear();
 	military.clear();
 	townBell.clear();
+	packs.clear();
 	magicMissile = healingMagic = battleBeasts = beastGuard = exhaustion = squadRules = false;
 
 	nextID = 1000000;
@@ -170,6 +172,7 @@ void GameState::serialize( QVariantMap& out )
 
 	out.insert( "military", military );
 	out.insert( "townBell", townBell );
+	out.insert( "packs", packs );
 	out.insert( "neighbors", neighbors );
 
 	out.insert( "origin", origin.toString() );
@@ -310,6 +313,7 @@ void GameState::load( QVariantMap& vals )
 
 	military  = tmp.value( "military" ).toMap();   // military manager
 	townBell  = tmp.value( "townBell" ).toMap();
+	packs     = tmp.value( "packs" ).toMap();
 	neighbors = tmp.value( "neighbors" ).toList(); // neighbor manager
 
 	origin = Position( tmp.value( "origin" ) );
