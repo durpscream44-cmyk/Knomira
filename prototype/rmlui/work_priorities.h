@@ -22,7 +22,7 @@ struct WorkPriorities {
             "Smelting","Blacksmithing","Metalworking","WeaponCrafting","ArmorCrafting","Gemcutting","JewelryMaking",
             "Weaving","Tailoring","Dyeing","Pottery","Leatherworking","Bonecarving","Prospecting",
             "Tinkering","Machining","Engineering","Mechanic","AnimalHusbandry","Butchery","Fishing","Horticulture",
-            "Farming","Cooking","Brewing","Construction","Hauling","GlassMaking"};
+            "Farming","Cooking","Brewing","Construction","Hauling","Medic","GlassMaking"};
         return all;
     }
 
@@ -37,7 +37,8 @@ struct WorkPriorities {
             {"Cook",{{"Cooking",10},{"Brewing",9}}},
             {"Hauler",{{"Hauling",10}}},
             {"Rancher",{{"AnimalHusbandry",10},{"Butchery",9},{"Fishing",8}}},
-            {"Smith",{{"Smelting",10},{"Blacksmithing",10},{"Metalworking",9},{"WeaponCrafting",8},{"ArmorCrafting",8}}}};
+            {"Smith",{{"Smelting",10},{"Blacksmithing",10},{"Metalworking",9},{"WeaponCrafting",8},{"ArmorCrafting",8}}},
+            {"Medic",{{"Medic",10},{"Tailoring",9},{"Weaving",8}}}};
         Levels out;
         if (!leads.contains(job)) return out;
         const auto lead = leads.value(job);
@@ -46,13 +47,18 @@ struct WorkPriorities {
     }
 
     QStringList jobs() const {
-        return QStringList{"General","Farmer","Miner","Woodcutter","Builder","Cook","Hauler","Rancher","Smith"} + custom.keys();
+        return QStringList{"General","Farmer","Miner","Woodcutter","Builder","Cook","Hauler","Rancher","Smith","Medic"} + custom.keys();
     }
 
     Plan planFor(Gnome* gnome) const {
-        if (plans.contains(gnome->id())) return plans.value(gnome->id());
-        Plan plan{"Default",{}};
         const auto order = gnome->skillPrios();
+        if (plans.contains(gnome->id())) {
+            // Plans saved before a column existed say nothing about it.
+            auto plan = plans.value(gnome->id());
+            for (const auto& id : skills()) if (!plan.levels.contains(id)) plan.levels.insert(id,order.contains(id) ? Usual : 0);
+            return plan;
+        }
+        Plan plan{"Default",{}};
         for (const auto& id : skills()) plan.levels.insert(id,order.contains(id) ? Usual : 0);
         return plan;
     }

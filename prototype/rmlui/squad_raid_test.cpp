@@ -42,6 +42,7 @@
 #include "../../src/game/militarymanager.h"
 #include "../../src/game/animal.h"
 #include "../../src/game/combat.h"
+#include "../../src/game/medicine.h"
 #include "../../src/game/eventmanager.h"
 #include "../../src/game/monster.h"
 #include "../../src/game/neighbormanager.h"
@@ -682,6 +683,7 @@ static void exhaustion(GameManager& manager, EventConnector* connector) {
     for (int t = 0; t < 40000 && !woke; t += 10) {
         feed(game);
         hurt->addNeed("Sleep", 60);
+        for (auto* g : game->gm()->gnomes()) game->medicine()->drop(g->id());   // nobody helps
         advance(manager, 10);
         require(!hurt->isDead(), "Bled to death from two cuts");
         if (!down && Combat::fainted(*hurt)) { down = t; lay = hurt->getPos(); }

@@ -47,6 +47,21 @@
         </SequenceStar>
     </BehaviorTree>
     <!--  ===================================  -->
+    <BehaviorTree ID="TreatWounds">
+        <Fallback>
+            <SequenceStar>
+                <Condition ID="HasPatient"/>
+                <Action ID="AbortJob"/>
+                <Action ID="Treat"/>
+            </SequenceStar>
+            <SequenceStar>
+                <Condition ID="IsPatient"/>
+                <Action ID="AbortJob"/>
+                <Action ID="HoldStill"/>
+            </SequenceStar>
+        </Fallback>
+    </BehaviorTree>
+    <!--  ===================================  -->
     <BehaviorTree ID="GetUniform">
         <SequenceStar name="GetUniform">
             <Action ID="CheckUniform"/>
@@ -328,6 +343,7 @@
             <SubTree ID="AlarmTree"/>
             <SubTree ID="Combat"/>
             <SubTree ID="FallBack"/>
+            <SubTree ID="TreatWounds"/>
             <SubTree ID="Mission"/>
             <SubTree ID="CriticalNeeds"/>
             <FallbackStar name="GnomeStandard">

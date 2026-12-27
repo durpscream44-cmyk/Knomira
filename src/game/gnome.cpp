@@ -505,6 +505,10 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "HasHuntTarget", std::bind( &Gnome::conditionHasHuntTarget, this, _1 ) );
 	m_behaviors.insert( "IsFallingBack", std::bind( &Gnome::conditionIsFallingBack, this, _1 ) );
 	m_behaviors.insert( "FallBack", std::bind( &Gnome::actionFallBack, this, _1 ) );
+	m_behaviors.insert( "HasPatient", std::bind( &Gnome::conditionHasPatient, this, _1 ) );
+	m_behaviors.insert( "IsPatient", std::bind( &Gnome::conditionIsPatient, this, _1 ) );
+	m_behaviors.insert( "Treat", std::bind( &Gnome::actionTreat, this, _1 ) );
+	m_behaviors.insert( "HoldStill", std::bind( &Gnome::actionHoldStill, this, _1 ) );
 
 	m_behaviors.insert( "IsOnMission", std::bind( &Gnome::conditionIsOnMission, this, _1 ) );
 

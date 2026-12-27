@@ -220,7 +220,7 @@ struct FarmManager {
         const double left = have.food * 20.0 / (settlers * PerDay);
         const quint64 waited = GameState::tick - shortSince;
         if (waited < quint64(waitHours) * HourTicks && left > 2.2) {
-            status = QString("Food or drink is short. New fields in %1 hours if that lasts.").arg(waitHours - int(waited / HourTicks));
+            status = QString("Food or drink is short. New fields in %1 h if that lasts.").arg(waitHours - int(waited / HourTicks));
             return;
         }
         // Raiders outside make field work deadly.

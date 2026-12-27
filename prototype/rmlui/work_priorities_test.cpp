@@ -120,6 +120,8 @@ int main(int argc, char** argv) {
         for (const auto& id : original) if (WorkPriorities::skills().contains(id)) expected.append(id);
         QStringList kept;
         for (const auto& id : worker->skillPrios()) if (expected.contains(id)) kept.append(id);
+        if (kept != expected) std::printf("Kept %s\nExpected %s\n", qPrintable(kept.join(" ")), qPrintable(expected.join(" ")));
+        std::fflush(stdout);
         require(work.planFor(worker).job == "General" && kept == expected, "Equal numbers changed the default order");
         work.changeJob(game, worker, 1);
         require(work.planFor(worker).job == "Farmer" && worker->skillPrios().mid(0, 2) == QStringList({"Farming", "Horticulture"}) &&

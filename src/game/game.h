@@ -44,6 +44,7 @@ class RoomManager;
 class GnomeManager;
 class CreatureManager;
 class Combat;
+class Medicine;
 class EventManager;
 class MechanismManager;
 class FluidManager;
@@ -117,6 +118,7 @@ public:
 	GnomeManager* gm();
 	CreatureManager* cm();
 	Combat* combat();
+	Medicine* medicine();
 	EventManager* em();
 	MechanismManager* mcm();
 	FluidManager* flm();
@@ -130,6 +132,7 @@ private:
 	QScopedPointer<SpriteFactory> m_sf;
 	QScopedPointer<PathFinder> m_pf;
 	QScopedPointer<Combat> m_combat;
+	QScopedPointer<Medicine> m_medicine;
 
 	QPointer<QTimer> m_timer;
 	
