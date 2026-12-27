@@ -602,7 +602,7 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 					}
 				}
 				// Then check stockpile hauling
-				jobID = g->spm()->getJob();
+				jobID = g->spm()->getJob( gnomePos );
 				{
 					if ( jobID )
 					{

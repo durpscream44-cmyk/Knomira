@@ -243,3 +243,21 @@ Ten-year `raids` runs on T130 code, exhaustion off: seeds 120531 and 120532 both
 - **Only reachable stock counts** (`Inventory::reachableCount`), for limits, food and drink.
 - **Gathering** (`prototype/rmlui/gather_manager.h`): for an item or ingredient no workshop can supply, settlers fell grown trees or pick ripe wild plants within 30 tiles of home. Only as many as needed: a tree gives 17 to 35 logs. While food or drink is under its minimum they also pick wild fruit, berries and vegetables. Groves, farms and closed-off tiles are left alone, fruit trees are spared while food is short, and nothing is marked while raiders are about. "Gather near home" switches it off, saved as `Gather`. Wild trees do not grow back, so a colony that needs much wood needs a grove.
 - **Full workshops explain themselves.** The engine stops a shop at 20 items on its output tile. The limit now says so and asks for a stockpile. It used to say "Making Plank" forever.
+
+## T135: Hauling
+
+- **Before:** almost every item takes a whole field, so every trip moved one item. A wheelbarrow was fetched and still carried one, which made hauling slower.
+- **Loads for several fields:** one trip reserves empty fields next to each other and puts one item on each. By hand up to 3 of a kind that lie within 3 tiles (`HandLoad`, a first guess for the owner to judge). With a wheelbarrow, bag or bucket up to its capacity, from within 10 tiles.
+- **Gear only when it pays:** fetched if it costs less walking than the trips it saves.
+- **Nearest item:** of the 24 items due next for a pile, the settler takes the one closest to him. The order of piles stays the player's.
+- Limits per kind end a load early. If fields disappear while a load is on its way, the item lies free where it was put down. Loads survive a save.
+- Loading no longer creates every haul job once per field.
+
+`haul_test`, 5 settlers, mean of 3 maps, ticks until all is stored. Repeated runs differ by about 15 percent.
+
+| 60 logs | before | after | items per trip |
+| --- | --- | --- | --- |
+| scattered over the map | 2927 | 1980 to 2510 | 1.4 |
+| scattered, two piles | 3267 | 2450 to 2990 | 1.2 |
+| in one heap | 2933 | 1010 to 1400 | 3.0 |
+| in one heap, 2 wheelbarrows | 3767 | 670 to 890 | 7 |

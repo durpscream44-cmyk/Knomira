@@ -254,11 +254,17 @@ void StockpileManager::removeItem( unsigned int stockpileID, Position pos, unsig
 /// @brief Iterates stockpiles in priority order and returns the first available hauling job ID.
 ///        First tries normal haul jobs, then consolidation (clean-up) jobs.
 /// @return Job ID, or 0 if no job is available.
-unsigned int StockpileManager::getJob()
+Position StockpileManager::fieldFor( unsigned int stockpileID, unsigned int item ) const
+{
+	const auto* pile = m_stockpiles.value( stockpileID );
+	return pile ? pile->fieldFor( item ) : Position();
+}
+
+unsigned int StockpileManager::getJob( const Position& hauler )
 {
 	for ( auto stockpileID : m_stockpilesOrdered )
 	{
-		unsigned int job = m_stockpiles[stockpileID]->getJob();
+		unsigned int job = m_stockpiles[stockpileID]->getJob( hauler );
 		if ( job )
 		{
 			if ( m_stockpiles[stockpileID]->suspendChanged() )

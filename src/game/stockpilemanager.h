@@ -65,7 +65,9 @@ public:
 
 	void setInfiNotFull( Position pos );
 
-	unsigned int getJob();
+	unsigned int getJob( const Position& hauler = Position() );
+	/** @brief Where an item on its way to that pile belongs. Zero if nowhere. */
+	Position fieldFor( unsigned int stockpileID, unsigned int item ) const;
 	bool finishJob( unsigned int jobID );
 	bool giveBackJob( unsigned int jobID );
 	QSharedPointer<Job> getJob( unsigned int jobID );

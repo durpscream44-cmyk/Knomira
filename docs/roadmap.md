@@ -28,7 +28,8 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Tree felling and foraging for targets | done (T134) |
 | Shrinking fields after a long surplus | open |
 | Worker coverage warnings, urgency, emergency profile | open |
-| Hauling: nearest hauler, several items per trip, deliveries on the way | next (T135) |
+| Hauling: nearest item, loads for several fields, gear only when it pays | done (T135) |
+| Hauling on the way to other work, one trip for all ingredients, backpack and cart | open |
 | Quarry, mining reserves, large workshops, resource screen, adviser | open |
 | Squad positions, shared target, back row, rules, assignments, screen | open |
 
