@@ -253,9 +253,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 89> WorldButtonIds{
+constexpr std::array<const char*, 90> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -687,6 +687,12 @@ public:
         label("limit_gather",gather_.enabled ? "Gather near home ON" : "Gather near home OFF");
         if (jobsOpen_) RefreshJobs();
         label("fields_status",EscapeRmlText(fields_.status + (fields_.zone.isEmpty() ? QString() : QString(" Zone: %1 tiles.").arg(fields_.zone.size()))));
+        if (worldRenderer_) {
+            QMap<unsigned int,int> zones;
+            if (showZones_) for (auto id : fields_.zone) zones.insert(id,MainWindowRenderer::FARM_ZONE);
+            worldRenderer_->setZones(zones);
+        }
+        label("zones_show",showZones_ ? "Show zones ON" : "Show zones OFF");
         label("fields_auto",fields_.enabled ? "Self-running ON" : "Self-running OFF");
         label("fields_home",fields_.useHome ? "Near home ON" : "Near home OFF");
         label("fields_zone",drawingZone_ ? "Stop drawing" : "Draw farm zone");
@@ -737,6 +743,7 @@ public:
         else if (action == "fields_auto") fields_.toggle();
         else if (action == "fields_home") fields_.toggleHome();
         else if (action == "fields_clear") fields_.clearZone();
+        else if (action == "zones_show") showZones_ = !showZones_;
         else if (action == "fields_lock") {
             if (auto* farm = selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr) fields_.toggleLock(farm->id());
             else fields_.status = "Select a farm tile first.";
@@ -748,6 +755,7 @@ public:
             drawingZone_ = !stop && designationActive_;
             RefreshDesignationMode();
         }
+        historyRefresh_ = 0;   // show it even while paused
         ColonyHistory();
     }
 
@@ -3256,7 +3264,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3444,6 +3452,7 @@ private:
     FarmManager fields_;
     ColonyAlerts alerts_;
     bool drawingZone_ = false;
+    bool showZones_ = true;   // on this screen only, not saved
     WorkPriorities work_;
     JobsGrid jobs_;
     JobsGrid::Target jobsHover_;
@@ -3546,7 +3555,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleWallDesignation(true);
     } else if (id == "toggle_pasture_designation") {
         window_->TogglePastureDesignation();
-    } else if (id.rfind("fields_", 0) == 0 || id.rfind("alert_", 0) == 0) {
+    } else if (id.rfind("fields_", 0) == 0 || id.rfind("zones_", 0) == 0 || id.rfind("alert_", 0) == 0) {
         window_->ColonyFields(id);
     } else if (id == "cycle_farm_crop") {
         window_->CycleFarmCrop();

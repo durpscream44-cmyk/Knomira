@@ -44,6 +44,11 @@ class MainWindowRenderer : public QObject
 	Q_OBJECT
 
 public:
+	/// @brief Kinds of zones, shown in different colors.
+	enum ZoneKind { FARM_ZONE = 1, DEFEND_ZONE = 2, PATROL_ZONE = 3 };
+	/// @brief Zones to show on the ground, tile id to kind.
+	void setZones( const QMap<unsigned int, int>& zones );
+
 	// The host supplies the Qt window and GL context; no legacy GUI dependency.
 	MainWindowRenderer( QWindow* window, QOpenGLContext* context );
 	~MainWindowRenderer();
@@ -87,6 +92,7 @@ private:
 	void paintTiles();
 	void setCommonUniforms( GLuint shader );
 	void paintSelection();
+	void paintZones();
 	void paintThoughtBubbles();
 	void paintAxles();
 	void updateWorld();
@@ -148,6 +154,7 @@ private:
 	bool m_reloadShaders = false;               ///< Flag set by the debug hotkey to reload shaders next frame.
 
 	QMap<unsigned int, SelectionData> m_selectionData; ///< Current placement-cursor preview tiles.
+	QMap<unsigned int, int> m_zones;            ///< Tiles of zones the player drew, with their kind.
 	bool m_selectionNoDepthTest = false;        ///< True to draw the cursor without depth test (e.g. stair previews).
 
 	ThoughtBubbleInfo m_thoughBubbles;          ///< Pending thought bubble batch.

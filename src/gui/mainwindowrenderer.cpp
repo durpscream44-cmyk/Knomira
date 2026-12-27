@@ -709,6 +709,7 @@ void MainWindowRenderer::paintWorld()
 
 		paintTiles();
 
+		paintZones();
 		paintSelection();
 
 		paintThoughtBubbles();
@@ -822,6 +823,43 @@ void MainWindowRenderer::paintTiles()
 	// All done with depth writes, everything beyond is layered
 	glDepthMask( false );
 
+	glUseProgram( 0 );
+}
+
+void MainWindowRenderer::setZones( const QMap<unsigned int, int>& zones )
+{
+	if ( m_zones == zones ) return;
+	m_zones = zones;
+	emit redrawRequired();
+}
+
+/// @brief Tints the ground of zones the player drew, with the same shader as the cursor.
+void MainWindowRenderer::paintZones()
+{
+	if ( m_zones.isEmpty() || !Global::eventConnector || !Global::eventConnector->game() ) return;
+	auto* sprite = Global::eventConnector->game()->sf()->createSprite( "SolidSelectionFloor", { "None" } );
+	if ( !sprite ) return;
+	DebugScope s( "paint zones" );
+	glUseProgram( m_selectionShader );
+	setCommonUniforms( m_selectionShader );
+	for ( int i = 0; i < m_texesUsed; ++i )
+	{
+		setUniformi( m_selectionShader, ( "uTexture[" + QString::number( i ) + "]" ).toStdString().c_str(), i );
+	}
+	setUniformi( m_selectionShader, "uSpriteID", (GLint)sprite->uID );
+	setUniformi( m_selectionShader, "uRotation", 0 );
+	setUniformi( m_selectionShader, "uValid", 1 );
+	const GLint tile = glGetUniformLocation( m_selectionShader, "tile" );
+	const GLint kind = glGetUniformLocation( m_selectionShader, "uZone" );
+	for ( auto it = m_zones.constBegin(); it != m_zones.constEnd(); ++it )
+	{
+		const Position pos( it.key() );
+		if ( pos.z > m_viewLevel || pos.z < m_viewLevel - m_renderDepth ) continue;
+		glUniform3ui( tile, pos.x, pos.y, pos.z );
+		glUniform1i( kind, it.value() );
+		glDrawArraysInstancedBaseInstance( GL_TRIANGLE_STRIP, 0, 4, 1, 0 );
+	}
+	glUniform1i( kind, 0 );
 	glUseProgram( 0 );
 }
 

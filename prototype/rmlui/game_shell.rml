@@ -325,6 +325,7 @@
       <button class="sim_control" id="fields_clear">Remove zones</button>
     </div>
     <button id="fields_lock">Lock selected farm</button>
+    <button id="zones_show">Show zones ON</button>
     <p class="eyebrow">SHELTER</p>
     <p class="need_label" id="shelter_status">Mark a gate in your wall to use the shelter.</p>
     <button id="shelter_gate">Mark gate at selected tile</button>

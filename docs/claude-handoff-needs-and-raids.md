@@ -274,3 +274,7 @@ The world layout varies between runs even with one seed, so two maps were not en
 - **Paths could jump.** `moveOnPath` checked that the next tile is walkable, not that it is next to the settler. A settler pushed aside kept his old path. In one ten-year run a settler was found outside a closed wall during a raid and died. The guard caught one jump over two tiles since. Whether that was the cause of the death is not proven.
 
 Result: twelve maps through the first winter, nobody lost, hunger never below 26.
+
+## T136: Zones on the map
+
+`MainWindowRenderer::setZones` tints the ground of zones with the cursor shader (`uZone` in `selection_f.glsl`): farm zones green, with blue and violet kept for defend positions and patrol areas. "Show zones" hides them. Buttons in FIELDS now answer while the game is paused.
