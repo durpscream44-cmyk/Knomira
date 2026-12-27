@@ -212,6 +212,21 @@ int main(int argc, char** argv) {
         std::printf("Search: %.0f tiles and %.0f us per round of 30\n", nodes / 40.0, spent / 40000.0);
         std::fflush(stdout);
         require(found > 300 && climbs > 50, "The map tests too little");
+        // Someone who changes his mind while a path is on its way must not get the old one.
+        {
+            const auto home = game->gm()->gnomes().first()->getPos();
+            QList<Position> places;
+            for (int y = 4; y < 60 && places.size() < 4; y += 9) for (int x = 4; x < 60 && places.size() < 4; x += 13)
+                if (const Position at(x, y, home.z); at.distSquare(home) > 100 && game->w()->isWalkableGnome(at) && game->pf()->checkConnectedRegions(home, at)) places.append(at);
+            require(places.size() == 4, "No places for the last check");
+            std::vector<Position> path;
+            require(game->pf()->getPath(987654, places[0], places[1], false, path) == PathFinderResult::Pending, "The path was not searched");
+            game->pf()->findPaths();
+            auto result = game->pf()->getPath(987654, places[2], places[3], false, path);
+            for (int i = 0; i < 3 && result != PathFinderResult::FoundPath; ++i) { game->pf()->findPaths(); result = game->pf()->getPath(987654, places[2], places[3], false, path); }
+            require(result == PathFinderResult::FoundPath && !path.empty() && path.front() == places[3] && path.back().distSquare(places[2]) <= 3, "An outdated path was handed out");
+        }
+
         connector->onEndGame();
         Global::cfg = nullptr;
         qunsetenv("KNOMIRA_TEST_DATA_ROOT");

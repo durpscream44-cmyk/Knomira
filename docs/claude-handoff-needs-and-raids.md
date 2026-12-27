@@ -312,3 +312,7 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - Hunger, thirst and sleep come before duty. Work does not.
 - The recall and the shelter leave squads on duty alone: they are not called home, and the gates do not wait for them. A position outside the wall therefore stays outside during a raid.
 - `KNOMIRA_RAID_SQUAD=1` gives the ten-year test a squad with a raid order behind a gate.
+
+### The jumping paths, solved
+
+`PathFinder::getPath` kept one request per creature and handed the result out by id alone. A settler who changed his mind while a path was being searched got the old one: wrong start, wrong goal. His first step jumped to the old start, through walls if need be. This comes from the original engine and affected raiders and animals too. A result is now only given out for the same start and goal. The guard in `moveOnPath` stays as a second line. `path_test` covers it.

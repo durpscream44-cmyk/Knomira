@@ -79,6 +79,13 @@ PathFinderResult PathFinder::getPath( unsigned int id, Position start, Position 
 {
 	QMutexLocker lock( &m_mutex );
 	auto it = m_jobs.find( id );
+	// Whoever changed his mind or was pushed aside since must not get the path he asked for before.
+	if ( it != m_jobs.end() && it->state != PathFinderResult::Running &&
+		 ( it->start != start || it->goal != goal || it->ignoreNoPass != ignoreNoPass ) )
+	{
+		m_jobs.erase( it );
+		it = m_jobs.end();
+	}
 	if ( it != m_jobs.end() )
 	{
 		if ( it->state != PathFinderResult::Running && it->state != PathFinderResult::Pending )
