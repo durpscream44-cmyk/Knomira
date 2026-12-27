@@ -29,6 +29,7 @@
 #include "../../src/gui/strings.h"
 
 #include "combat_controls.h"
+#include "gear.h"
 
 #include <QApplication>
 #include <QDir>
@@ -959,11 +960,128 @@ static void gearAndControls(GameManager& manager, EventConnector* connector) {
 struct Outcome { double settlers = 0, wins = 0, ticks = 0, fallBacks = 0; };
 static Outcome lastOutcome;
 
+static void crossbows(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 14);
+    auto* inv = game->inv();
+    auto* combat = game->combat();
+    auto* mil = game->mil();
+    const auto crew = game->gm()->gnomes();
+    auto* archer = crew[0];
+    for (auto* gnome : crew) { gnome->forceMove(at); require(mil->moveGnomeDown(gnome->id()), "Could not form a squad"); }
+
+    // The choice under Equipment becomes a uniform, and pressing on comes back to nothing.
+    const auto press = [&](const char* id) { return Gear::act(game, archer->id(), id); };
+    press("gear_weapon"); press("gear_weapon"); press("gear_armor");
+    require(Gear::kitOf(game, archer) == Gear::Kit{"Crossbow", "Leather"} && mil->roleIsCivilian(archer->roleID()), "The chosen gear was not stored");
+    auto need = Gear::missing(game, archer);
+    require(need.value("Crossbow") == 1 && !need.contains("CrossbowBolt") && need.value("LeatherHelm") == 1 && need.size() == 7, "Missing gear is counted wrongly");
+    press("gear_squad");
+    require(crew[2]->roleID() == archer->roleID(), "The squad did not get the same gear");
+    for (int i = 0; i < 5; ++i) press("gear_armor");
+    require(Gear::kitOf(game, archer) == Gear::Kit{"Crossbow", "None"} && Gear::kitOf(game, crew[2]).armor == "Leather", "Changing one settler changed the others");
+    const auto roles = mil->roles().size();
+    for (int i = 0; i < 6; ++i) press("gear_armor");
+    require(mil->roles().size() == roles, "Gear made the same role twice");
+    for (auto* gnome : crew) if (gnome != archer) gnome->setRole(0);
+
+    // Fetches the crossbow and a full quiver on his own.
+    const auto make = [&](const Position& where) { return inv->createItem(where, "Crossbow", QList<unsigned int>{inv->createItem(where, "CrossbowBow", "Iron"), inv->createItem(where, "CrossbowStock", "Oak")}); };
+    const Position shelf(at.x + 3, at.y, at.z);
+    const auto bow = make(shelf);
+    for (int i = 0; i < 26; ++i) inv->createItem(shelf, "CrossbowBolt", "Iron");
+    require(inv->attackValue(bow) == 5, "The crossbow is no item");
+    int waited = 0;
+    for (; waited < 9000 && archer->carriedBolts() < 20; waited += 20) advance(manager, 20);
+    require(archer->equipment().rightHandHeld.itemID == bow && archer->bolts() == 20, "The archer did not arm himself");
+    require(Gear::missing(game, archer).isEmpty(), "A full kit still counts as missing");
+    std::printf("Crossbow and %d bolts fetched after %d ticks. %s\n", archer->bolts(), waited, qPrintable(Gear::status(game, archer)));
+
+    // Range, sight and the cost of a shot.
+    const auto spawn = [&](const Position& where) {
+        auto* m = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", where, Gender::MALE, true, false, 1));
+        m->setSkillLevel("Dodge", 0);
+        return m;
+    };
+    archer->forceMove(at);
+    archer->setSkillLevel("Crossbow", 5);
+    auto* goblin = spawn(Position(at.x + 9, at.y, at.z));
+    AttackRequest shot;
+    shot.attackerID = archer->id(); shot.targetID = goblin->id(); shot.slot = AttackSlot::SHOT; shot.damage = 1;
+    require(combat->request(shot).status == AttackStatus::OUT_OF_RANGE && archer->bolts() == 20, "Shot too far");
+    shot.attackerID = crew[1]->id();
+    require(combat->request(shot).status == AttackStatus::DISABLED, "Shot without a crossbow");
+    goblin->forceMove(Position(at.x + 8, at.y, at.z));
+    const int lying = inv->itemCount("CrossbowBolt", "any");
+    int shots = 0, hits = 0;
+    for (int i = 0; i < 400 && archer->bolts() && !goblin->isDead(); ++i) {
+        archer->forceMove(at);
+        goblin->forceMove(Position(at.x + 8, at.y, at.z));
+        combat->tryShoot(*archer, *goblin);
+        require(!combat->tryShoot(*archer, *goblin), "Two shots without a pause");
+        advance(manager, 15);
+    }
+    shots = int(combat->stats.shots);
+    hits = int(combat->stats.shotHits);
+    require(shots > 1 && archer->bolts() == 20 - shots && int(inv->itemCount("CrossbowBolt", "any")) == lying + shots - hits,
+            "Bolts were not spent once each, or missed ones are gone");
+    std::printf("Shot %d times, hit %d times, target %s\n", shots, hits, goblin->isDead() ? "dead" : "alive");
+    for (auto* m : game->cm()->monsters()) game->cm()->removeCreature(m->id());
+
+    // Saved with the settler.
+    QVariantMap saved;
+    archer->serialize(saved);
+    require(Gnome(saved, game).bolts() == archer->bolts(), "Bolts were lost when loading");
+
+    // In a fight he shoots first and is only met later. Without bolts he goes in.
+    GameState::squadRules = true;
+    mil->setPost(archer->id(), SquadPost::of(SquadRole::RANGED));
+    mil->onSetAttitude(mil->getSquadForGnome(archer->id())->id, "Goblin", MilAttitude::ATTACK);
+    for (auto* gnome : crew) if (gnome != archer) mil->removeGnome(gnome->id());
+    const auto before = combat->stats.shots;
+    archer->forceMove(at);
+    goblin = spawn(Position(at.x + 7, at.y, at.z));
+    const auto far = [&] { return !goblin->isDead() && !Combat::adjacent(archer->getPos(), goblin->getPos()); };
+    for (int i = 0; i < 200 && far() && combat->stats.shots == before; ++i) advance(manager, 1);
+    require(combat->stats.shots > before, "The archer did not shoot in a fight");
+    GameState::squadRules = false;
+    for (auto* m : game->cm()->monsters()) game->cm()->removeCreature(m->id());
+
+    // Another weapon: the bolts are put down.
+    Gear::give(game, archer, {"Sword", "None"});
+    advance(manager, 400);
+    require(!archer->carriedBolts(), "He kept bolts without a crossbow");
+}
+
 static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed, int raiders = 5, bool exhaustion = false, bool rules = false) {
     auto* game = fresh(manager, connector, seed);
     const auto battle = setup(game, features, raiders);
     GameState::exhaustion = exhaustion;
     GameState::squadRules = rules;
+    for (int i = 0; i < qEnvironmentVariableIntValue("KNOMIRA_SWORDS"); ++i) {
+        auto* gnome = game->gm()->gnomes()[3 - i];
+        auto* inv = game->inv();
+        const auto here = gnome->getPos();
+        gnome->setSkillLevel("Melee", 400);
+        Gear::give(game, gnome, {"Sword", "None"});
+        inv->createItem(here, "Sword", QList<unsigned int>{inv->createItem(here, "SwordBlade", "Iron"), inv->createItem(here, "Hilt", "Oak")});
+        gnome->armNow();
+        require(gnome->equipment().rightHandHeld.item == "Sword", "Could not hand out a sword");
+        if (!i) std::printf("Strength %d %d %d %d\n", game->gm()->gnomes()[0]->attribute("Str"), game->gm()->gnomes()[1]->attribute("Str"), game->gm()->gnomes()[2]->attribute("Str"), game->gm()->gnomes()[3]->attribute("Str"));
+    }
+    // KNOMIRA_CROSSBOWS arms that many of the squad with one instead of a sword.
+    for (int i = 0; i < qEnvironmentVariableIntValue("KNOMIRA_CROSSBOWS"); ++i) {
+        auto* gnome = game->gm()->gnomes()[3 - i];
+        auto* inv = game->inv();
+        const auto here = gnome->getPos();
+        Gear::give(game, gnome, {"Crossbow", "None"});
+        inv->createItem(here, "Crossbow", QList<unsigned int>{inv->createItem(here, "CrossbowBow", "Iron"), inv->createItem(here, "CrossbowStock", "Oak")});
+        for (int k = 0; k < 20; ++k) inv->createItem(here, "CrossbowBolt", "Iron");
+        gnome->armNow();
+        require(gnome->bolts() == 20, "Could not hand out a crossbow");
+        gnome->setSkillLevel("Crossbow", 400);
+        if (rules) game->mil()->setPost(gnome->id(), SquadPost::of(SquadRole::RANGED));
+    }
     if (rules && features) game->mil()->setPost(game->gm()->gnomes()[1]->id(), SquadPost::of(SquadRole::GUARD));
     const quint64 start = GameState::tick;
     const auto items = game->inv()->numItems();
@@ -977,6 +1095,10 @@ static QString encounter(GameManager& manager, EventConnector* connector, bool f
             for (auto c : e.message) fingerprint = fingerprint * 1099511628211ull + c.unicode();
         }
         require(GameState::tick - start < 40000, "The raid never finished");
+        if (GameState::tick - lastHit >= 3000) {
+            for (auto* gnome : game->gm()->gnomes()) std::printf("Stuck: %s at %s hp %d dead %d faint %d weapon %s fight %d\n", qPrintable(gnome->name()), qPrintable(gnome->getPos().toString()), health(gnome), gnome->isDead(), gnome->isUnconscious(), qPrintable(gnome->equipment().rightHandHeld.item), saved(gnome).value("CurrentAttackTarget").toInt());
+            for (auto* m : game->cm()->monsters()) std::printf("Stuck: goblin at %s hp %d dead %d\n", qPrintable(m->getPos().toString()), health(m), m->isDead());
+        }
         require(GameState::tick - lastHit < 3000, "Squad and raiders got stuck");
         QSet<unsigned int> worn;
         for (auto* gnome : game->gm()->gnomes())
@@ -987,9 +1109,9 @@ static QString encounter(GameManager& manager, EventConnector* connector, bool f
     lastOutcome = {double(game->gm()->gnomes().size()), double(!game->cm()->count("Goblin")), double(GameState::tick - start), double(s.fallBacks)};
     if (!exhaustion) require(!s.fallBacks, "Settlers fell back while exhaustion was off");
     if (!features && !exhaustion) require(!s.casts && !s.heals && !s.intercepts && !game->cm()->animal(battle.yak)->combatState(), "A switched off feature took part");
-    std::printf("Raid seed %d %s%s: %d settlers left, goblins %d, yak %s, %llu ticks, attacks %llu, casts %llu, heals %llu, guarded %llu, searches %llu, fell back %llu\n",
+    std::printf("Raid seed %d %s%s: %d settlers left, goblins %d, yak %s, %llu ticks, attacks %llu, casts %llu, heals %llu, guarded %llu, searches %llu, fell back %llu, shots %llu hits %llu\n",
                 seed, features ? "on " : "off", exhaustion ? " tiring" : "", int(game->gm()->gnomes().size()), game->cm()->count("Goblin"),
-                game->cm()->animal(battle.yak) ? "alive" : "dead", quint64(GameState::tick - start), s.status[0], s.casts, s.heals, s.intercepts, s.targetSearches, s.fallBacks);
+                game->cm()->animal(battle.yak) ? "alive" : "dead", quint64(GameState::tick - start), s.status[0], s.casts, s.heals, s.intercepts, s.targetSearches, s.fallBacks, s.shots, s.shotHits);
     (void)items;
     return QString("%1 %2 %3 %4").arg(game->gm()->gnomes().size()).arg(GameState::tick - start).arg(s.status[0]).arg(fingerprint);
 }
@@ -1072,6 +1194,7 @@ int main(int argc, char** argv) {
         squadDuties(manager, connector);
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
+        crossbows(manager, connector);
 
         // The same raid with everything off, twice, then on, twice. Equal runs must match exactly.
         const auto plain = encounter(manager, connector, false, 7);

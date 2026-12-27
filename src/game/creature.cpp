@@ -1085,8 +1085,8 @@ BT_RESULT Creature::conditionTargetAdjacent( bool halt )
 				return BT_RESULT::SUCCESS;
 			}
 		}
-		// A caster fights from where it can see the target.
-		if ( m_combat && g->combat()->inCastRange( *this, *creature ) )
+		// Casters and shooters fight from where they can see the target.
+		if ( ( m_combat && g->combat()->inCastRange( *this, *creature ) ) || ( bolts() && g->combat()->inShotRange( *this, *creature ) ) )
 		{
 			return BT_RESULT::SUCCESS;
 		}

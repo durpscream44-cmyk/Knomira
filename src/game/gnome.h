@@ -114,6 +114,13 @@ public:
 	void setAllowedCarryItems( bool bandages, bool food, bool drinks );
 
 	bool equipItem();
+	/** @brief A piece of the uniform this settler is on the way to, 0 if none. */
+	unsigned int claimedGear() const { return m_btBlackBoard.value( "ClaimedUniformItem" ).toUInt(); }
+	int bolts() const override;
+	/** @brief Takes weapon and bolts that lie right here, for tests and practice. */
+	void armNow();
+	void spendBolt( const Position& landed, bool broken );
+	int carriedBolts() const { return m_carriedBolts; }
 
 protected:
 	float m_gainFromSleep = 0.035f;
@@ -132,6 +139,10 @@ protected:
 	unsigned char m_carriedBandages = 0;
 	unsigned char m_carriedFood     = 0;
 	unsigned char m_carriedDrinks   = 0;
+	int m_carriedBolts              = 0;
+	unsigned int m_armsItem         = 0; // weapon or bolts on the way to
+	quint64 m_nextArmsCheck         = 0;
+	void dropBolts();
 
 	QList<ScheduleActivity> m_schedule;
 
@@ -167,6 +178,8 @@ protected:
 	BT_RESULT conditionHasSquadPatient( bool halt = false );
 	BT_RESULT conditionHasSquadMove( bool halt = false );
 	BT_RESULT actionSquadMove( bool halt = false );
+	BT_RESULT conditionNeedsArms( bool halt = false );
+	BT_RESULT actionArmUp( bool halt = false );
 	BT_RESULT conditionHasSquadDuty( bool halt = false );
 	BT_RESULT actionSquadDuty( bool halt = false );
 	BT_RESULT conditionHasPatient( bool halt = false );

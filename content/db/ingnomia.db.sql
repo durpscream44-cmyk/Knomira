@@ -1197,7 +1197,7 @@ INSERT INTO "Workshops_Components" ("ID","Amount","ItemID","MaterialItem","Offse
 INSERT INTO "Workshops_Components" ("ID","Amount","ItemID","MaterialItem","Offset","Required","Forbidden","SpriteID","SpriteID2","Type","WallRotation","IsFloor") VALUES ('GlassMaker',0.0,'','1','1 0 0','','','WorkshopTable','','','','');
 INSERT INTO "Workshops_Components" ("ID","Amount","ItemID","MaterialItem","Offset","Required","Forbidden","SpriteID","SpriteID2","Type","WallRotation","IsFloor") VALUES ('GlassMaker',0.0,'','1','1 1 0','','','WorkshopTable_Mosaic','','','','');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Crude','Plank|Stick|WoodChair|Workbench|Chisel',NULL,'1 1 0','1 -1 0','2 3',NULL,NULL,'Wood');
-INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Carpenter','WoodChair|Workbench|Crate|Barrel|Chest|WoodTable|Stick|Haft|Hilt|Knife|PickaxeBaseWood|PickaxeHeadWood|Pickaxe|BedFrame|FancyBedFrame|Bed|FancyBed|WoodDoor|Dresser|Cabinet|Torch|Loom|Bellows|TrainingDummy|Wheelbarrow|Bucket|FishingRod|Shed|AlarmBellBase|BeeHive|Bookshelf',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Wood');
+INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Carpenter','WoodChair|Workbench|Crate|Barrel|Chest|WoodTable|Stick|Haft|Hilt|Knife|PickaxeBaseWood|PickaxeHeadWood|Pickaxe|BedFrame|FancyBedFrame|Bed|FancyBed|WoodDoor|Dresser|Cabinet|Torch|Loom|Bellows|TrainingDummy|Wheelbarrow|Bucket|FishingRod|Shed|AlarmBellBase|BeeHive|Bookshelf|CrossbowStock',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Wood');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Sawmill','Plank',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Wood');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Stonecutter','Block',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Stone');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Stonemason','StoneChair|StoneTable|StoneSawblade|KnifeBlade|PickaxeHeadStone|Chisel',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Stone');
@@ -1211,7 +1211,7 @@ INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","No
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Metalworker','MetalStatue|MetalStatuette|Coin',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Metal');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Gemcutter','Gem|PickaxeHeadFlintStone',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Craft');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Loom','Bolt',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Craft');
-INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Stonecarver','StoneDoor|Hearth|Mold|Furnace|Trough|StoneStatue|StonePillar|StoneStatuette|PetRock',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Stone');
+INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Stonecarver','StoneDoor|Hearth|Mold|Furnace|Trough|StoneStatue|StonePillar|StoneStatuette|PetRock|StoneCrossbowBolt',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Stone');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Woodcarver','WoodStatue|WoodStatuette|PuzzleBox',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Wood');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Jeweler','Ring|GemmedRing|Necklace|GemmedNecklace',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Craft');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Tailor','Bag|Sack|Bandage|String|Padding|Mattress|AmmoPouch',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Craft');
@@ -1221,7 +1221,7 @@ INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","No
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Prospector','SliverFromStone|SliverFromDirt',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Stone');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Fishery',NULL,'Fishery','0 -1 0','0 0 0','3 3',NULL,NULL,'Food');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Leatherworker','LeatherStrap|LeatherArmorPanel|LeatherHelm|LeatherCuirass|LeatherBracer|LeatherPants|LeatherGlove|LeatherBoot|Backpack',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Craft');
-INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Weaponsmith','SwordBlade|Sword|HandAxeHead|HandAxe|HammerHead|Hammer|ClaymoreBlade|Claymore|BattleAxeHead|BattleAxe|WarhammerHead|Warhammer',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Metal');
+INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Weaponsmith','SwordBlade|Sword|HandAxeHead|HandAxe|HammerHead|Hammer|ClaymoreBlade|Claymore|BattleAxeHead|BattleAxe|WarhammerHead|Warhammer|CrossbowBow|Crossbow|MetalCrossbowBolt',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Metal');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Armorer','ArmorPlate|ChainGloves|ChainBracers|ChainBoots|ChainPants|ChainHelm|ChainShirt|PlateGloves|PlatePauldrons|PlateBoots|PlateGreaves|PlateHelm|PlateChest|HeavyPlateGloves|HeavyPlatePauldrons|HeavyPlateBoots|HeavyPlateGreaves|HeavyPlateHelm|HeavyPlateChest',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Metal');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('MeleeTraining',NULL,'Training','-2 -2 0','0 0 0','5 5',NULL,NULL,'Misc');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Engineer','Axle|MechanismBase|Gearbox|Handcrank|TrapBase|SpikeTrap|Lever|MechanicalWall|WindmillBlade|PressurePlate|Hatch|SteamEngine',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Mechanics');
@@ -4195,6 +4195,7 @@ INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('FootA
 INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('FootArmor','HeavyPlate','HeavyPlateBoot','Metal');
 INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('LeftHandHeld','Torch','Torch','Wood');
 INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('RightHandHeld','Sword','Sword','Metal');
+INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('RightHandHeld','Crossbow','Crossbow','Metal');
 INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('RightHandHeld','Pickaxe','Pickaxe','Metal');
 INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('RightHandHeld','FellingAxe','FellingAxe','Metal');
 INSERT INTO "Uniform_Slots" ("ID","Type","ItemID","MaterialType") VALUES ('Back','Backpack','Backpack','Leather');
@@ -5525,6 +5526,10 @@ INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_BattleAxeHead','battl
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_BattleAxe','battle axe');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_WarhammerHead','warhammer head');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Warhammer','warhammer');
+INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Crossbow','crossbow');
+INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_CrossbowBow','crossbow bow');
+INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_CrossbowStock','crossbow stock');
+INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_CrossbowBolt','crossbow bolt');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$GroupName_AlarmBell','alarm bells');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$JobName_SoundAlarm','sound the alarm');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_BeeHive','bee hive');
@@ -8420,6 +8425,8 @@ INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUE
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('WindmillSail4',NULL,'0 0','WindmillSailCloth4',NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('Warhammer','WarhammerHead','0 0',NULL,NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('Warhammer','WarhammerBase','0 0',NULL,NULL);
+INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('CrossbowWhole',NULL,NULL,'Crossbow',NULL);
+INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('CrossbowWhole',NULL,NULL,'CrossbowBase',NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('Claymore','ClaymoreBlade','0 0',NULL,NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('Claymore','ClaymoreBase','0 0',NULL,NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('HandAxe','HandAxeHead','0 0',NULL,NULL);
@@ -9832,6 +9839,8 @@ INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Ti
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('Honey','false','','false','0 0','false','','',0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('Hammer',0,NULL,0,'0 0',0,NULL,NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('Warhammer',0,NULL,0,'0 0',0,NULL,NULL,0);
+INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('CrossbowWhole',0,NULL,0,'0 0',0,NULL,NULL,0);
+INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('CrossbowBolt',0,'BoltRoundPile',0,'0 0',0,'Material',NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('Claymore',0,NULL,0,'0 0',0,NULL,NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('HandAxe',0,NULL,0,'0 0',0,NULL,NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('BattleAxe',0,NULL,0,'0 0',0,NULL,NULL,0);
@@ -11449,6 +11458,8 @@ INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Hammer','Ha
 INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Hammer','Haft',0);
 INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Warhammer','WarhammerHead',0);
 INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Warhammer','Haft',0);
+INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Crossbow','CrossbowBow',0);
+INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Crossbow','CrossbowStock',0);
 INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Claymore','ClaymoreBlade',0);
 INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('Claymore','Hilt',0);
 INSERT INTO "Items_Components" ("ID","ItemID","NoMaterial") VALUES ('HandAxe','HandAxeHead',0);
@@ -11645,6 +11656,10 @@ INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQual
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('WarhammerHead','WarhammerHead','Weapons','WeaponsComponents',1,1,140,0,0,0,0,0,0,'Metal|Stone',NULL,'Crate',NULL,0,NULL);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('Hammer','Hammer','Weapons','WeaponsMetal',1,1,150,0,0,0,0,0,0,NULL,NULL,'Crate',NULL,10,NULL);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('Warhammer','Warhammer','Weapons','WeaponsMetal',1,1,150,0,0,0,0,0,0,NULL,NULL,'Crate',NULL,15,NULL);
+INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('CrossbowBow','Crossbow','Weapons','WeaponsComponents',1,1,60,0,0,0,0,0,0,'Metal',NULL,'Crate','Wheelbarrow',0,0);
+INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('CrossbowStock','CrossbowBase','Weapons','WeaponsComponents',1,0,10,0,0,0,0,0,0,'Wood',NULL,'Crate','Wheelbarrow',0,0);
+INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('Crossbow','CrossbowWhole','Weapons','WeaponsMetal',1,1,142,0,0,0,0,0,1,'Metal',NULL,'Crate','Wheelbarrow',5,0);
+INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('CrossbowBolt','CrossbowBolt','Weapons','WeaponsComponents',20,0,2,0,0,0,0,0,0,'Metal|Stone',NULL,'Crate','Wheelbarrow',0,0);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('ClaymoreBlade','ClaymoreBlade','Weapons','WeaponsComponents',1,1,180,0,0,0,0,0,0,'Metal|Stone',NULL,'Crate',NULL,NULL,NULL);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('HandAxeHead','HandAxeHead','Weapons','WeaponsComponents',1,1,100,0,0,0,0,0,0,'Metal',NULL,'Crate',NULL,NULL,NULL);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('BattleAxeHead','BattleAxeHead','Weapons','WeaponsComponents',1,1,149,0,0,0,0,0,0,'Metal',NULL,'Crate',NULL,NULL,NULL);
@@ -13785,6 +13800,10 @@ INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('PistolBa
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('PistolBarrel','480 360 32 36','default.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('GnomeCrossbowBase','928 144 32 36','default.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('GnomeCrossbow','896 144 32 36','default.png');
+INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('GnomeCrossbowRight','896 144 32 36','default.png');
+INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('GnomeCrossbowRightBack','896 144 32 36','default.png');
+INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('GnomeCrossbowRightBase','928 144 32 36','default.png');
+INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('GnomeCrossbowRightBackBase','928 144 32 36','default.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('CrossbowBase','704 108 32 36','default.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('Crossbow','672 108 32 36','default.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('GnomeAmmoPouch','448 144 32 36','default.png');

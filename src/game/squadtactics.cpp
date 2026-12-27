@@ -408,8 +408,13 @@ void SquadTactics::look( const Squad& squad )
 	}
 
 	int standing = 0;
+	fight.front  = 0;
 	for ( auto* member : members )
-		standing += able( member ) && !Combat::fallenBack( *member ) && member->m_anatomy.worstPart() >= Combat::HurtBelow;
+	{
+		if ( !able( member ) || Combat::fallenBack( *member ) ) continue;
+		fight.front += !post( squad, member->id() ).back;
+		standing += member->m_anatomy.worstPart() >= Combat::HurtBelow;
+	}
 	fight.allies = standing;
 	if ( fight.retreat && GameState::tick >= fight.retreatEnd ) fight.retreat = false;
 	if ( squad.retreats && !fight.retreatEnd && 2 * standing < fight.strength )
@@ -512,14 +517,15 @@ bool SquadTactics::attack( Gnome& gnome, const SquadPost& post, unsigned int ene
 	Q_UNUSED( mind );
 	const auto* creature = enemy ? g->cm()->creature( enemy ) : nullptr;
 	// Nobody turns his back on an enemy in reach to walk to another one.
-	if ( unsigned int close = 0; creature && !Combat::adjacent( gnome.getPos(), creature->getPos() ) && !g->combat()->canCast( gnome ) && adjacentEnemy( gnome, fight, close ) )
+	if ( unsigned int close = 0; creature && !Combat::adjacent( gnome.getPos(), creature->getPos() ) && !g->combat()->fightsFromAfar( gnome ) && adjacentEnemy( gnome, fight, close ) )
 	{
 		enemy    = close;
 		creature = g->cm()->creature( close );
 	}
 	if ( !creature || creature->isDead() || !g->cm()->hasPathTo( gnome.getPos(), enemy ) ) return false;
-	// Without a spell the back row has nothing to fight with from afar, so it waits until someone comes close.
-	if ( post.back && !g->combat()->canCast( gnome ) && tiles( gnome.getPos(), creature->getPos() ) > 2 )
+	// Without a spell or a loaded crossbow the back row has nothing to fight with from afar, so it waits until someone comes close.
+	// With nobody left in front of it, it has to go itself.
+	if ( post.back && fight.front && !g->combat()->fightsFromAfar( gnome ) && tiles( gnome.getPos(), creature->getPos() ) > 2 )
 	{
 		order = { SquadRule::HOLD, 0, gnome.getPos() };
 		return true;

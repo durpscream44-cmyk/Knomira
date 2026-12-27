@@ -4,6 +4,7 @@
 #include "embark_world.h"
 #include "colony_work_orders.h"
 #include "item_limits.h"
+#include "gear.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/base/config.h"
@@ -331,6 +332,40 @@ std::fflush(stdout); }
         for (int i = 0; i < 60 && int(inv->itemCount("Wine", "Strawberry")) <= cellar; ++i) { orders.nextCheck = 0; orders.update(game); advance(manager, 120); }
         require(int(inv->itemCount("Wine", "Strawberry")) > cellar, "An impossible order blocked the distillery");
         require(!kitchen->jobList().isEmpty() && kitchen->jobList().last().id == playerOrder, "A player order was withdrawn");
+
+        // One choice under Equipment is enough: workshops make every part, the settler fetches it.
+        {
+            for (auto* shop : {kitchen, distillery}) while (!shop->jobList().isEmpty()) shop->cancelJob(shop->jobList().first().id);
+            const auto here = game->gm()->gnomes().first()->getPos();
+            for (auto part : {"Chair", "Workbench"}) inv->createItem(here, part, QString("Pine"));
+            for (auto part : {"Chisel", "Anvil"}) inv->createItem(here, part, QString("Iron"));
+            for (auto part : {"Bellows"}) inv->createItem(here, part, QString("Pine"));
+            inv->createItem(here, "Hearth", QString("Granite"));
+            build("Carpenter");
+            auto* smith = build("Weaponsmith");
+            const auto shelf = smith->outputPos();
+            Position store = shelf;
+            for (int r = 3; r < 8 && store == shelf; ++r)
+                if (const Position at(shelf.x + r, shelf.y, shelf.z); game->w()->isWalkableGnome(at) && !game->wsm()->workshopAt(at)) store = at;
+            for (int i = 0; i < 12; ++i) inv->createItem(store, "Bar", "Iron");
+            for (int i = 0; i < 4; ++i) inv->createItem(store, "String", QString("Cotton"));
+            auto* archer = game->gm()->gnomes().first();
+            Gear gear;
+            require(!count("Crossbow") && !count("CrossbowBolt"), "The caravan already brought crossbows");
+            Gear::act(game, archer->id(), "gear_make");
+            Gear::act(game, archer->id(), "gear_weapon"); Gear::act(game, archer->id(), "gear_weapon");
+            gear.update(game, {}, false);
+            require(smith->jobList().isEmpty(), "Gear was made while switched off");
+            Gear::act(game, archer->id(), "gear_make");
+            int turns = 0;
+            for (; turns < 700 && archer->bolts() < Combat::BoltsCarried; ++turns) { gear.update(game, {}, false); advance(manager, 60); }
+            std::printf("Crossbow made and fetched after %d ticks: %s\n", turns * 60, qPrintable(Gear::status(game, archer)));
+            for (auto it = gear.notes.begin(); it != gear.notes.end(); ++it) std::printf("Gear %s: %s\n", qPrintable(it.key()), qPrintable(it.value()));
+            require(archer->bolts() == Combat::BoltsCarried, "Nobody made a crossbow and bolts");
+            for (int i = 0; i < 100; ++i) { gear.update(game, {}, false); advance(manager, 60); }
+            std::printf("Then %d crossbows, %d bolts, %d within reach, %d bars left\n", count("Crossbow"), count("CrossbowBolt"), int(inv->reachableCount("CrossbowBolt", ColonyShelter::base(game))), count("Bar"));
+            require(count("Crossbow") == 0 && count("Bar") >= 6 && count("CrossbowBolt") >= Gear::BoltsSpare && count("CrossbowBolt") < Gear::BoltsSpare + 32, "Made more gear than needed");
+        }
         std::puts("Impossible order withdrawn, strawberries brewed instead");
 
         connector->onEndGame();

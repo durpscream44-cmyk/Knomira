@@ -213,6 +213,7 @@ private:
 		quint64 retreatEnd  = 0; // stands and fights again after this, once per fight
 		int strength        = 0; // members when it began
 		int allies          = 0;
+		int front           = 0; // of those the ones who fight up front
 		unsigned int target = 0;
 		unsigned int leader = 0;
 		QList<unsigned int> enemies;                        // nearest to the leader first

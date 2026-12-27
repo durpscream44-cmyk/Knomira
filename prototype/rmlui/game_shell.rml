@@ -443,6 +443,16 @@
       <button class="sim_control" id="squad_remove">Unassign</button>
     </div>
     <p id="squad_result">Select a settler to change assignments.</p>
+    <p class="eyebrow">EQUIPMENT</p>
+    <p id="gear_status">Select a settler to give him weapons and armor.</p>
+    <div>
+      <button class="sim_control" id="gear_weapon">Weapon: None</button>
+      <button class="sim_control" id="gear_armor">Armor: None</button>
+    </div>
+    <div>
+      <button class="sim_control" id="gear_squad">Same for squad</button>
+      <button class="sim_control" id="gear_make">Make gear ON</button>
+    </div>
     <p class="eyebrow">COMBAT (EXPERIMENTAL)</p>
     <p id="combat_status">Select a settler under Squads to give orders.</p>
     <button id="combat_rules">Squad rules OFF</button>

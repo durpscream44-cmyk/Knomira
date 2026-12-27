@@ -141,6 +141,10 @@ Gnome::Gnome( QVariantMap& in, Game* game ) :
 		{
 			++m_carriedBandages;
 		}
+		else if ( g->inv()->itemSID( item ) == "CrossbowBolt" )
+		{
+			++m_carriedBolts;
+		}
 		else if ( g->inv()->nutritionalValue( item ) > 0 )
 		{
 			++m_carriedFood;
@@ -449,7 +453,7 @@ QVariantList Gnome::createSpriteDef( QString type, bool isBack )
 					bs = "Gnome";
 					bs += m_equipment.rightHandHeld.item;
 					bs += "Right";
-					pm.insert( "Material", m_equipment.leftHandHeld.material );
+					pm.insert( "Material", m_equipment.rightHandHeld.material );
 					pm.insert( "HasBase", true );
 				}
 				break;
@@ -458,7 +462,7 @@ QVariantList Gnome::createSpriteDef( QString type, bool isBack )
 				{
 					bs = "Gnome";
 					bs += m_equipment.back.item;
-					pm.insert( "Material", m_equipment.leftHandHeld.material );
+					pm.insert( "Material", m_equipment.back.material );
 				}
 				break;
 		}
@@ -507,6 +511,8 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "FallBack", std::bind( &Gnome::actionFallBack, this, _1 ) );
 	m_behaviors.insert( "HasSquadPatient", std::bind( &Gnome::conditionHasSquadPatient, this, _1 ) );
 	m_behaviors.insert( "HasSquadMove", std::bind( &Gnome::conditionHasSquadMove, this, _1 ) );
+	m_behaviors.insert( "NeedsArms", std::bind( &Gnome::conditionNeedsArms, this, _1 ) );
+	m_behaviors.insert( "ArmUp", std::bind( &Gnome::actionArmUp, this, _1 ) );
 	m_behaviors.insert( "HasSquadDuty", std::bind( &Gnome::conditionHasSquadDuty, this, _1 ) );
 	m_behaviors.insert( "SquadDuty", std::bind( &Gnome::actionSquadDuty, this, _1 ) );
 	m_behaviors.insert( "SquadMove", std::bind( &Gnome::actionSquadMove, this, _1 ) );
@@ -726,84 +732,22 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 		m_behaviorTree->halt();
 	}
 
-	if ( !m_carryBandages && m_carriedBandages > 0 )
-	{
-		while ( m_carriedBandages > 0 )
+	// Goods the settler may no longer carry are put down, the rest stays with him.
+	const auto putAway = [&]( unsigned char& count, auto is ) {
+		if ( !count ) return;
+		const auto items = m_inventoryItems;
+		for ( auto item : items )
 		{
-			if ( m_inventoryItems.size() > 0 )
-			{
-				auto item = m_inventoryItems.takeFirst();
-				if ( g->inv()->itemSID( item ) == "Bandage" )
-				{
-					g->inv()->setInJob( item, 0 );
-					g->inv()->putDownItem( item, m_position );
-					--m_carriedBandages;
-				}
-				else
-				{
-					m_carriedItems.append( item );
-				}
-			}
-			else
-			{
-				m_carriedBandages = 0;
-				m_carriedFood     = 0;
-				m_carriedDrinks   = 0;
-			}
+			if ( !is( item ) ) continue;
+			m_inventoryItems.removeOne( item );
+			g->inv()->setInJob( item, 0 );
+			g->inv()->putDownItem( item, m_position );
 		}
-	}
-	if ( !m_carryFood && m_carriedFood > 0 )
-	{
-		while ( m_carriedFood > 0 )
-		{
-			if ( m_inventoryItems.size() > 0 )
-			{
-				auto item = m_inventoryItems.takeFirst();
-				if ( g->inv()->nutritionalValue( item ) > 0 )
-				{
-					g->inv()->setInJob( item, 0 );
-					g->inv()->putDownItem( item, m_position );
-					--m_carriedFood;
-				}
-				else
-				{
-					m_carriedItems.append( item );
-				}
-			}
-			else
-			{
-				m_carriedBandages = 0;
-				m_carriedFood     = 0;
-				m_carriedDrinks   = 0;
-			}
-		}
-	}
-	if ( !m_carryDrinks && m_carriedDrinks > 0 )
-	{
-		while ( m_carriedDrinks > 0 )
-		{
-			if ( m_inventoryItems.size() > 0 )
-			{
-				auto item = m_inventoryItems.takeFirst();
-				if ( g->inv()->drinkValue( item ) > 0 )
-				{
-					g->inv()->setInJob( item, 0 );
-					g->inv()->putDownItem( item, m_position );
-					--m_carriedDrinks;
-				}
-				else
-				{
-					m_carriedItems.append( item );
-				}
-			}
-			else
-			{
-				m_carriedBandages = 0;
-				m_carriedFood     = 0;
-				m_carriedDrinks   = 0;
-			}
-		}
-	}
+		count = 0;
+	};
+	if ( !m_carryBandages ) putAway( m_carriedBandages, [&]( unsigned int item ) { return g->inv()->itemSID( item ) == "Bandage"; } );
+	if ( !m_carryFood ) putAway( m_carriedFood, [&]( unsigned int item ) { return g->inv()->nutritionalValue( item ) > 0; } );
+	if ( !m_carryDrinks ) putAway( m_carriedDrinks, [&]( unsigned int item ) { return g->inv()->drinkValue( item ) > 0; } );
 
 	if ( m_combat && m_combat->healer )
 	{

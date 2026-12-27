@@ -64,6 +64,7 @@
 #include "world_probe_actions.h"
 #include "colony_work_orders.h"
 #include "item_limits.h"
+#include "gear.h"
 #include "colony_alerts.h"
 #include "colony_shelter.h"
 #include "combat_controls.h"
@@ -253,13 +254,13 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 113> WorldButtonIds{
+constexpr std::array<const char*, 117> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
     "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
-    "squad_next", "squad_remove", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "duty_set", "duty_alert", "duty_defend", "duty_patrol", "duty_turn", "duty_remove", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_exhaustion", "combat_practice", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
+    "squad_next", "squad_remove", "gear_weapon", "gear_armor", "gear_squad", "gear_make", "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "duty_set", "duty_alert", "duty_defend", "duty_patrol", "duty_turn", "duty_remove", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_exhaustion", "combat_practice", "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
 constexpr std::array<const char*, 5> EmbarkButtonIds{
     "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
 constexpr std::array<const char*, 4> EmbarkNames{
@@ -358,6 +359,7 @@ public:
         orders_ = {};
         limits_ = {};
         gather_ = {};
+        gear_ = {};
         coverage_ = {};
         coverageCheck_ = 0;
         shelter_ = {};
@@ -781,6 +783,8 @@ public:
             // Asked for only when a limit is due, because it counts the whole stock.
             if (!limits_.minimums.isEmpty() && GameState::tick >= limits_.nextCheck)
                 limits_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
+            if (Gear::makes() && GameState::tick >= gear_.nextCheck)
+                gear_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
             gather_.feed(game,orders_);
             shelter_.watch(game);
             fields_.update(game, orders_.enabled, orders_.needs, shelter_);
@@ -856,7 +860,10 @@ public:
                 RefreshCombat();
                 return;
             }
-            const auto text = CombatControls::act(Global::eventConnector ? Global::eventConnector->game() : nullptr, engineProbe_->selectedSettler(), QString::fromStdString(action));
+            auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+            const auto text = game && action.rfind("gear_", 0) == 0
+                ? Gear::act(game, engineProbe_->selectedSettler(), QString::fromStdString(action))
+                : CombatControls::act(game, engineProbe_->selectedSettler(), QString::fromStdString(action));
             if (document_)
                 if (auto* result = document_->GetElementById("combat_result")) result->SetInnerRML(EscapeRmlText(text));
             RefreshCombat();
@@ -878,6 +885,11 @@ public:
         auto* gnome = settler ? game->gm()->gnome(settler) : nullptr;
         const auto* state = gnome ? gnome->combatState() : nullptr;
         auto* beast = CombatControls::beastOf(game, settler);
+        const auto kit = gnome ? Gear::kitOf(game, gnome) : Gear::Kit();
+        label("gear_weapon", EscapeRmlText("Weapon: " + kit.weapon));
+        label("gear_armor", EscapeRmlText("Armor: " + (kit.armor == "HeavyPlate" ? QString("Heavy plate") : kit.armor)));
+        label("gear_make", onOff("Make gear", Gear::makes()));
+        if (gnome) label("gear_status", EscapeRmlText(Gear::status(game, gnome)));
         label("combat_missile", onOff("Missile", GameState::magicMissile));
         label("combat_healing", onOff("Healing", GameState::healingMagic));
         label("combat_beasts", onOff("Battle yaks", GameState::battleBeasts));
@@ -3334,6 +3346,7 @@ private:
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
+                               "gear_weapon", "gear_armor", "gear_squad", "gear_make",
                                "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "combat_rules", "combat_role", "combat_row", "combat_lead", "combat_retreat", "duty_set", "duty_alert", "duty_defend", "duty_patrol", "duty_turn", "duty_remove", "rule_next", "rule_toggle", "rule_if", "rule_then", "rule_less", "rule_more", "rule_add", "rule_remove", "rule_up", "rule_reset", "squad_raiders", "combat_exhaustion", "combat_practice",
                                "world_pause", "world_resume", "world_normal", "world_fast", "alert_goto", "alert_pause",
 #endif
@@ -3515,6 +3528,7 @@ private:
     quint64 coverageCheck_ = 0;
     QString workNote_;
     GatherManager gather_;
+    Gear gear_;
     ColonyShelter shelter_;
     FarmManager fields_;
     ColonyAlerts alerts_;
@@ -3597,7 +3611,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
     } else if (id == "squad_select" || id == "squad_add" || id == "squad_previous" ||
                id == "squad_next" || id == "squad_remove") {
         window_->QueueSquadAction(id);
-    } else if (id.rfind("combat_", 0) == 0 || id.rfind("teach_", 0) == 0 || id.rfind("beast_", 0) == 0 || id.rfind("rule_", 0) == 0 || id.rfind("duty_", 0) == 0 || id == "squad_raiders") {
+    } else if (id.rfind("combat_", 0) == 0 || id.rfind("teach_", 0) == 0 || id.rfind("beast_", 0) == 0 || id.rfind("gear_", 0) == 0 || id.rfind("rule_", 0) == 0 || id.rfind("duty_", 0) == 0 || id == "squad_raiders") {
         window_->QueueCombatAction(id);
     } else if (id == "toggle_mine_preview") {
         window_->ToggleMinePreview();

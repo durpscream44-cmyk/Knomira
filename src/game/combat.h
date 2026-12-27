@@ -36,7 +36,8 @@ enum class AttackSlot : unsigned char
 	MAIN_HAND,
 	OFF_HAND,
 	NATURAL,
-	SPELL
+	SPELL,
+	SHOT
 };
 
 enum class AttackStatus : unsigned char
@@ -92,6 +93,8 @@ struct CombatStats
 	quint64 requests       = 0;
 	quint64 intercepts     = 0;
 	quint64 casts          = 0;
+	quint64 shots          = 0;
+	quint64 shotHits       = 0;
 	quint64 heals          = 0;
 	quint64 fallBacks      = 0;
 	quint64 status[(int)AttackStatus::COUNT] = {};
@@ -141,12 +144,25 @@ public:
 	static constexpr int MissileCost        = 5;
 	static constexpr int MissileDamage      = 8;
 	static constexpr int MissilePenetration = 3;
-	// Provisional. No bow or crossbow has a range yet, so this is 8 tiles plus 2.
+	// Two tiles more than a crossbow.
 	static constexpr int MissileRange = 10;
 	bool canCast( const Creature& caster ) const;
 	bool inCastRange( const Creature& caster, const Creature& target ) const;
 	/** @brief Casts if the next affordable tick has come. */
 	bool tryCast( Creature& caster, Creature& target );
+
+	// Crossbow. Any settler who holds one and carries bolts shoots.
+	static constexpr int ShotRange       = 8;
+	static constexpr int ShotDamage      = 24;
+	static constexpr int ShotPenetration = 2;
+	static constexpr int ShotInterval    = 30; // ticks, one less per level of Crossbow
+	static constexpr int BoltsCarried    = 20;
+	bool canShoot( const Creature& shooter ) const;
+	bool inShotRange( const Creature& shooter, const Creature& target ) const;
+	bool tryShoot( Creature& shooter, Creature& target );
+	/** @brief Has a spell or a loaded crossbow. */
+	bool fightsFromAfar( const Creature& creature ) const;
+
 	bool grantMissile( unsigned int creatureID, int manaControl = 0 );
 	bool revokeMissile( unsigned int creatureID );
 

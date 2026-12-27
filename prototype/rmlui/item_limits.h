@@ -123,6 +123,14 @@ struct ItemLimits {
         }
     }
 
+    // Makes some of an item once, ingredients first. Returns whether anything is under way.
+    static bool produce(Game* game, const QString& item, int amount, const GatherManager& gathering, bool foodShort, QString& detail) {
+        QSet<QString> visited;
+        const auto outcome = make(game,item,amount,{gathering,foodShort},visited,0,detail);
+        if (outcome == Outcome::Queued) detail = "Making " + detail;
+        return outcome != Outcome::Missing;
+    }
+
 private:
     struct Gathering { const GatherManager& manager; bool foodShort; };
     enum class Outcome { Queued, Working, Missing };

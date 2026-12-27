@@ -288,6 +288,9 @@ public:
 		return m_goneOffMap;
 	}
 
+	/** @brief Bolts ready for the crossbow in hand. */
+	virtual int bolts() const { return 0; }
+
 	unsigned int roleID()
 	{
 		return m_roleID;

@@ -174,6 +174,7 @@ AttackResult Combat::request( const AttackRequest& request )
 	};
 	const quint64 now = GameState::tick;
 	const bool spell  = request.slot == AttackSlot::SPELL;
+	const bool shot   = request.slot == AttackSlot::SHOT;
 
 	Creature* attacker = find( request.attackerID );
 	if ( !alive( attacker ) || attacker->m_anatomy.status() & AS_DEAD ) return reject( AttackStatus::INVALID_ATTACKER );
@@ -184,11 +185,12 @@ AttackResult Combat::request( const AttackRequest& request )
 		return reject( AttackStatus::NOT_HOSTILE );
 
 	CombatState* state = attacker->m_combat.get();
-	if ( spell )
+	if ( spell || shot )
 	{
-		if ( !canCast( *attacker ) ) return reject( AttackStatus::DISABLED );
+		if ( spell ? !canCast( *attacker ) : !canShoot( *attacker ) ) return reject( AttackStatus::DISABLED );
 		const auto from = attacker->getPos(), to = target->getPos();
-		if ( from.z != to.z || from.distSquare( to ) > MissileRange * MissileRange ) return reject( AttackStatus::OUT_OF_RANGE );
+		const int range = spell ? MissileRange : ShotRange;
+		if ( from.z != to.z || from.distSquare( to ) > range * range ) return reject( AttackStatus::OUT_OF_RANGE );
 		if ( !g->w()->isLineOfSight( from, to ) ) return reject( AttackStatus::NO_SIGHT );
 	}
 	else if ( !adjacent( attacker->getPos(), target->getPos() ) )
@@ -199,6 +201,7 @@ AttackResult Combat::request( const AttackRequest& request )
 	int* cooldown = nullptr;
 	switch ( request.slot )
 	{
+		case AttackSlot::SHOT:
 		case AttackSlot::MAIN_HAND: cooldown = &attacker->m_rightHandCooldown; break;
 		case AttackSlot::OFF_HAND: cooldown = &attacker->m_leftHandCooldown; break;
 		case AttackSlot::NATURAL: cooldown = &attacker->m_biteCooldown; break;
@@ -251,7 +254,7 @@ AttackResult Combat::request( const AttackRequest& request )
 	result.readyTick = now + request.interval;
 	Global::logger().log( LogType::COMBAT, attacker->name() + request.verb + target->name(), attacker->id() );
 
-	if ( !spell )
+	if ( !spell && !shot )
 	{
 		if ( Animal* beast = guardFor( *target, *attacker ) )
 		{
@@ -268,7 +271,13 @@ AttackResult Combat::request( const AttackRequest& request )
 
 	result.targetID = target->id();
 	const auto height = request.lowOnly ? AH_LOW : attacker->m_anatomy.randomAttackHeight();
-	target->attack( request.type, height, skill, request.damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : 0 );
+	target->attack( request.type, height, skill, request.damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : shot ? ShotPenetration : 0 );
+	if ( shot )
+	{
+		++stats.shots;
+		stats.shotHits += result.hit;
+		static_cast<Gnome*>( attacker )->spendBolt( target->getPos(), result.hit );
+	}
 
 	if ( attacker->isBattleBeast() ) state->beastXP = qMin( 50500, state->beastXP + 3 );
 	return result;

@@ -672,7 +672,7 @@ void CanWork::equipHand( unsigned int item, QString side )
 		if ( side == "Left" )
 		{
 			m_leftHandAttackSkill = getSkillLevel( "Melee" );
-			m_leftHandAttackValue = g->inv()->attackValue( item );
+			m_leftHandAttackValue = g->inv()->attackValue( item ) + qMax( 0, attribute( "Str" ) );
 			m_leftHandArmed       = true;
 			if ( g->inv()->isWeapon( item ) )
 			{
@@ -692,7 +692,8 @@ void CanWork::equipHand( unsigned int item, QString side )
 		else
 		{
 			m_rightHandAttackSkill = getSkillLevel( "Melee" );
-			m_rightHandAttackValue = g->inv()->attackValue( item );
+			// Strength counts with a weapon too. Without it a sword was no better than two fists.
+			m_rightHandAttackValue = g->inv()->attackValue( item ) + qMax( 0, attribute( "Str" ) );
 			m_rightHandArmed       = true;
 		}
 	}

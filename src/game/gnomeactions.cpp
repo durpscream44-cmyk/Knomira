@@ -252,8 +252,8 @@ BT_RESULT Gnome::actionMove( bool halt )
 
 	Position targetPos = currentTarget();
 
-	// a caster that already has its target in range needs no path
-	if ( m_combat && m_currentAttackTarget && conditionTargetAdjacent( false ) == BT_RESULT::SUCCESS )
+	// a caster or shooter that already has its target in range needs no path
+	if ( m_currentAttackTarget && ( m_combat || bolts() ) && conditionTargetAdjacent( false ) == BT_RESULT::SUCCESS )
 	{
 		return BT_RESULT::SUCCESS;
 	}
@@ -1563,6 +1563,7 @@ BT_RESULT Gnome::actionCheckUniform( bool halt = false )
 							m_carriedDrinks   = 0;
 							m_carriedFood     = 0;
 							m_carriedBandages = 0;
+							m_carriedBolts    = 0;
 						}
 					}
 					success = true;
@@ -2367,9 +2368,10 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 	{
 		m_facing = getFacing( m_position, creature->getPos() );
 
-		if ( g->combat()->tryCast( *this, *creature ) || !Combat::adjacent( m_position, creature->getPos() ) )
+		const bool close = Combat::adjacent( m_position, creature->getPos() );
+		if ( g->combat()->tryCast( *this, *creature ) || g->combat()->tryShoot( *this, *creature ) || !close || bolts() )
 		{
-			// A caster without a target in reach holds until its next cast.
+			// A caster or shooter without a target in reach holds until the next cast or shot.
 			return BT_RESULT::RUNNING;
 		}
 
@@ -2384,7 +2386,8 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 				swing.attackerID = m_id;
 				swing.targetID   = m_currentAttackTarget;
 				swing.slot       = offHand ? AttackSlot::OFF_HAND : AttackSlot::MAIN_HAND;
-				swing.type       = armed ? DT_SLASH : DT_BLUNT;
+				// An empty crossbow only serves as a club.
+				swing.type       = armed && m_equipment.rightHandHeld.item != "Crossbow" ? DT_SLASH : DT_BLUNT;
 				swing.skill      = offHand ? m_leftHandAttackSkill : m_rightHandAttackSkill;
 				swing.damage     = offHand ? m_leftHandAttackValue : m_rightHandAttackValue;
 				swing.interval   = qMax( 5, 20 - swing.skill );
@@ -2468,9 +2471,10 @@ BT_RESULT Gnome::actionTrain( bool halt )
 						}
 					}
 				}
-				gainSkill( "Melee", skillGain );
+				const QString weapon = m_equipment.rightHandHeld.item == "Crossbow" ? "Crossbow" : "Melee";
+				gainSkill( weapon, skillGain );
 				gainSkill( "Dodge", skillGain );
-				m_log.append( "Gained " + QString::number( skillGain ) + "xp in " + S::s( "$SkillName_Melee" ) );
+				m_log.append( "Gained " + QString::number( skillGain ) + "xp in " + S::s( "$SkillName_" + weapon ) );
 				m_log.append( "Gained " + QString::number( skillGain ) + "xp in " + S::s( "$SkillName_Dodge" ) );
 			}
 		}
