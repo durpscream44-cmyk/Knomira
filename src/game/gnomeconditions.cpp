@@ -379,6 +379,12 @@ BT_RESULT Gnome::conditionHasHuntTarget( bool halt )
 		return BT_RESULT::FAILURE;
 	}
 	auto squad = g->mil()->getSquadForGnome( m_id );
+	if ( squad && GameState::squadRules )
+	{
+		// One look for the whole squad replaces everyone's own search.
+		const auto* order = g->tactics()->order( *this );
+		return order && order->action == SquadRule::ATTACK_TARGET ? BT_RESULT::SUCCESS : BT_RESULT::FAILURE;
+	}
 	if( squad )
 	{
 		for( const auto& prio : squad->priorities )

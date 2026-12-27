@@ -395,7 +395,7 @@ Position Combat::refuge( const Gnome& gnome )
 	};
 	const auto distance = [&]( const Position& to ) { return nearest ? (int)to.distSquare( nearest->getPos() ) : 1000; };
 	// To catch breath, out of reach behind the line is enough. The hurt and sleepy go farther, to the dorm if they can.
-	const bool hurt = gnome.m_anatomy.worstPart() < HurtBelow || gnome.m_combat->fallBack == CombatState::FallBack::SLEEP;
+	const bool hurt = gnome.m_anatomy.worstPart() < HurtBelow || ( gnome.m_combat && gnome.m_combat->fallBack == CombatState::FallBack::SLEEP );
 	const int step  = hurt ? 4 : 2, safe = hurt ? 64 : 9;
 	Position best;
 	int farthest = distance( at );
@@ -559,6 +559,9 @@ void Combat::tryHeal( Creature& caster )
 	const quint64 now = GameState::tick;
 	auto& state       = *caster.m_combat;
 	if ( !GameState::healingMagic || now < state.nextHealCheck || caster.m_globalCooldown > 0 ) return;
+	// In a fight the healer's own rules decide.
+	if ( GameState::squadRules )
+		if ( const auto* own = g->mil()->getSquadForGnome( caster.id() ); own && g->tactics()->fighting( own->id ) ) return;
 	state.nextHealCheck = now + 20;
 
 	QList<unsigned int> patients { caster.id() };

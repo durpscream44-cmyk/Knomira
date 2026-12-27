@@ -163,6 +163,10 @@ protected:
 	BT_RESULT conditionIsFallingBack( bool halt = false );
 	BT_RESULT actionFallBack( bool halt = false );
 	friend class Medicine;
+	friend class SquadTactics;
+	BT_RESULT conditionHasSquadPatient( bool halt = false );
+	BT_RESULT conditionHasSquadMove( bool halt = false );
+	BT_RESULT actionSquadMove( bool halt = false );
 	BT_RESULT conditionHasPatient( bool halt = false );
 	BT_RESULT conditionIsPatient( bool halt = false );
 	BT_RESULT actionHoldStill( bool halt = false );

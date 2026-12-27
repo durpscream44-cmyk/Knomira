@@ -120,11 +120,12 @@ int main(int argc, char** argv) {
         };
         const int units = env("KNOMIRA_BENCH_UNITS", 100), ticks = env("KNOMIRA_BENCH_TICKS", 1200);
         const auto mode = qEnvironmentVariable("KNOMIRA_BENCH_MODE");
-        const bool fight = mode != "peace", magic = mode == "magic" || mode == "all";
+        const bool fight = mode != "peace", magic = mode == "magic" || mode == "all" || mode == "ruled";
 #ifdef KNOMIRA_SHARED_COMBAT
         GameState::magicMissile = GameState::healingMagic = GameState::battleBeasts = GameState::beastGuard = magic;
 #ifdef KNOMIRA_EXHAUSTION
-        GameState::exhaustion = mode == "all" || mode == "tiring";
+        GameState::exhaustion = mode == "all" || mode == "tiring" || mode == "ruled";
+        GameState::squadRules = mode == "rules" || mode == "ruled";
 #endif
 #else
         require(!magic, "This version has no magic");

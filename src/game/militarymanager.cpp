@@ -158,6 +158,11 @@ QVariantMap Squad::serialize()
 	}
 	out.insert( "Priorities", vl );
 
+	QVariantMap vp;
+	for ( auto it = posts.constBegin(); it != posts.constEnd(); ++it ) vp.insert( QString::number( it.key() ), it.value().serialize() );
+	if ( !vp.isEmpty() ) out.insert( "Posts", vp );
+	if ( retreats ) out.insert( "Retreats", true );
+
 	return out;
 }
 
@@ -171,6 +176,9 @@ Squad::Squad( QList<QString> tps, const QVariantMap& in ) :
 	name       = in.value( "Name" ).toString();
 	id         = in.value( "ID" ).toUInt();
 	gnomes     = Global::util->variantList2UInt( in.value( "Gnomes" ).toList() );
+	retreats      = in.value( "Retreats" ).toBool();
+	const auto vp = in.value( "Posts" ).toMap();
+	for ( auto it = vp.constBegin(); it != vp.constEnd(); ++it ) posts.insert( it.key().toUInt(), SquadPost::load( it.value().toMap() ) );
 
 	if( in.contains( "Priorities" ) )
 	{
@@ -664,6 +672,7 @@ bool MilitaryManager::removeGnome( unsigned int gnomeID )
 	if( squad )
 	{
 		squad->gnomes.removeAll( gnomeID );
+		squad->posts.remove( gnomeID );
 		m_gnome2Squad.remove( gnomeID );
 		g->combat()->forget( gnomeID );
 		return true;
@@ -671,6 +680,30 @@ bool MilitaryManager::removeGnome( unsigned int gnomeID )
 	return false;
 }
 	
+bool MilitaryManager::setPost( unsigned int gnomeID, const SquadPost& post )
+{
+	auto* squad = getSquadForGnome( gnomeID );
+	if ( !squad ) return false;
+	squad->posts.insert( gnomeID, post );
+	g->tactics()->forget( gnomeID );
+	return true;
+}
+
+bool MilitaryManager::setRetreats( unsigned int squadID, bool value )
+{
+	auto* own = squad( squadID );
+	if ( own ) own->retreats = value;
+	return own;
+}
+
+bool MilitaryManager::makeLeader( unsigned int gnomeID )
+{
+	auto* squad = getSquadForGnome( gnomeID );
+	if ( !squad ) return false;
+	squad->gnomes.move( squad->gnomes.indexOf( gnomeID ), 0 );
+	return true;
+}
+
 /// @brief Moves @p gnomeID from their current squad to the previous squad in the ordered list.
 /// @param gnomeID UID of the gnome to move.
 /// @return true if the gnome was moved, false if they were already in the first squad or unassigned.
@@ -685,6 +718,7 @@ bool MilitaryManager::moveGnomeUp( unsigned int gnomeID )
 			{
 				m_squads[i].gnomes.removeAll( gnomeID );
 				g->combat()->forget( gnomeID );
+				if ( m_squads[i].posts.contains( gnomeID ) ) m_squads[i-1].posts.insert( gnomeID, m_squads[i].posts.take( gnomeID ) );
 				m_squads[i-1].gnomes.append( gnomeID );
 				m_gnome2Squad.insert( gnomeID, m_squads[i-1].id );
 				return true;
@@ -710,6 +744,7 @@ bool MilitaryManager::moveGnomeDown( unsigned int gnomeID )
 			{
 				m_squads[i].gnomes.removeAll( gnomeID );
 				g->combat()->forget( gnomeID );
+				if ( m_squads[i].posts.contains( gnomeID ) ) m_squads[i+1].posts.insert( gnomeID, m_squads[i].posts.take( gnomeID ) );
 				m_squads[i+1].gnomes.append( gnomeID );
 				m_gnome2Squad.insert( gnomeID, m_squads[i+1].id );
 				return true;

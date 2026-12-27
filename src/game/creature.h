@@ -150,6 +150,7 @@ class Creature : public Object
 {
 	friend class Combat;
 	friend class Medicine;
+	friend class SquadTactics;
 
 public:
 	Creature( const Position& pos, QString name, Gender gender, QString species, Game* game );

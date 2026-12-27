@@ -43,6 +43,7 @@
 #include "../../src/game/animal.h"
 #include "../../src/game/combat.h"
 #include "../../src/game/medicine.h"
+#include "../../src/game/squadtactics.h"
 #include "../../src/game/eventmanager.h"
 #include "../../src/game/monster.h"
 #include "../../src/game/neighbormanager.h"
@@ -697,6 +698,98 @@ static void exhaustion(GameManager& manager, EventConnector* connector) {
 }
 
 // A sword squad arms itself, fights and leaves every item behind exactly once. Also drives the HUD buttons.
+// Roles, rules, the shared target and a leader who can be replaced.
+static void squadRules(GameManager& manager, EventConnector* connector) {
+    using R = SquadRule;
+    // Rules and posts survive a save, and nonsense in a save does no harm.
+    for (int role = 0; role < int(SquadRole::COUNT); ++role)
+        for (const auto& rule : SquadPost::preset(SquadRole(role))) {
+            require(R::load(rule.serialize()) == rule && !rule.text().contains("  ") && rule.text().endsWith("."), "A rule changed in the save");
+        }
+    const auto odd = R::load({{"If", 99}, {"Then", -4}, {"Number", 5000}, {"Who", 7}});
+    require(odd.condition < R::CONDITIONS && odd.action == R::ATTACK_TARGET && odd.number == 100 && odd.who == R::LEADER, "A broken rule was not repaired");
+
+    auto* game = fresh(manager, connector, 31);
+    auto battle = setup(game, true, 5);
+    GameState::squadRules = true;
+    auto* mil = game->mil();
+    auto* tactics = game->tactics();
+    const auto gnomes = game->gm()->gnomes();
+    const auto squad = [&]() -> const Squad& { return mil->squads().first(); };
+    require(tactics->post(squad(), gnomes[2]->id()).role == SquadRole::MAGE_SUPPORT && tactics->post(squad(), gnomes[3]->id()).role == SquadRole::MAGE_ATTACK &&
+            tactics->post(squad(), gnomes[0]->id()).role == SquadRole::FIGHTER, "Settlers without a role do not get a fitting one");
+    require(mil->setPost(gnomes[1]->id(), SquadPost::of(SquadRole::GUARD)) && !mil->setPost(999999, {}), "Could not set a role");
+    require(tactics->leader(squad()) == gnomes[0]->id() && mil->makeLeader(gnomes[1]->id()) && tactics->leader(squad()) == gnomes[1]->id(), "The first able member must lead");
+
+    // One target for all, and a guard who goes for whoever attacks the back row.
+    int shared = 0, checked = 0;
+    for (int i = 0; i < 4000 && game->cm()->count("Goblin"); ++i) {
+        advance(manager, 1);
+        const auto target = tactics->target(squad().id);
+        if (!target || i % 10) continue;
+        for (auto* g : game->gm()->gnomes()) if (g->attackTarget()) { ++checked; shared += g->attackTarget() == target; }
+    }
+    std::printf("Squad rules: %d of %d attacks on the shared target, looks %llu, steps back %llu, rescues %llu, searches %llu\n", shared, checked,
+                tactics->looks, tactics->steps, tactics->rescues, game->combat()->stats.targetSearches);
+    advance(manager, 40);
+    require(checked && shared * 2 > checked && !game->cm()->count("Goblin") && !tactics->fighting(squad().id), "The squad did not fight together");
+
+    // A rule list of one line does what it says: hold, whatever happens elsewhere.
+    game = fresh(manager, connector, 32);
+    battle = setup(game, false, 1);
+    GameState::squadRules = true;
+    const auto crew = game->gm()->gnomes();
+    SquadPost statue;
+    statue.rules = {{R::HAS_TARGET, R::HOLD}};
+    game->mil()->setPost(crew[3]->id(), statue);
+    advance(manager, 40);
+    const auto stand = crew[3]->getPos();
+    int moved = 0;
+    for (int i = 0; i < 400 && game->cm()->count("Goblin"); ++i) { advance(manager, 1); moved += game->tactics()->fighting(game->mil()->squads().first().id) && crew[3]->getPos() != stand; }
+    require(!moved && !game->cm()->count("Goblin"), "A settler told to hold walked off");
+
+    // The next one leads when the leader is out cold, and he leads again when he is back.
+    auto* head = crew[0];
+    for (int i = 0; i < 40 && !head->isDead() && !(saved(head).value("Anatomy").toMap().value("Bleeding").toFloat() > 0.9f); ++i) head->attack(DT_SLASH, AH_HIGH, 500, 6, head->getPos(), 0);
+    for (int i = 0; i < 900 && !head->isUnconscious() && !head->isDead(); ++i) {
+        for (auto* g : game->gm()->gnomes()) { game->medicine()->drop(g->id()); for (auto need : {"Hunger", "Thirst", "Sleep"}) g->addNeed(need, 90); }
+        advance(manager, 10);
+    }
+    std::printf("Leader: unconscious %d dead %d, leader is second %d\n", head->isUnconscious(), head->isDead(), game->tactics()->leader(game->mil()->squads().first()) == crew[1]->id());
+    require(head->isUnconscious() && game->tactics()->leader(game->mil()->squads().first()) == crew[1]->id(), "Nobody took over from the leader");
+
+    // Retreat is the player's choice, happens once and ends.
+    for (const bool allowed : {false, true}) {
+        game = fresh(manager, connector, 33);
+        battle = setup(game, false, 9);
+        GameState::squadRules = true;
+        game->mil()->setRetreats(game->mil()->squads().first().id, allowed);
+        for (int i = 0; i < 6000 && game->cm()->count("Goblin") && !game->gm()->gnomes().isEmpty(); ++i) advance(manager, 1);
+        std::printf("Nine raiders, retreat %d: %d settlers left, %llu retreats\n", allowed, int(game->gm()->gnomes().size()), game->tactics()->retreats);
+        require(allowed ? game->tactics()->retreats == 1 : !game->tactics()->retreats, "The squad retreated against its orders");
+    }
+
+    // Through the save, with a role, own rules and the leader in place.
+    game = fresh(manager, connector, 34);
+    setup(game, false, 1);
+    const auto member = game->gm()->gnomes()[2]->id();
+    auto post = SquadPost::of(SquadRole::RANGED);
+    post.back = false;
+    post.rules = {{R::ALLY_BELOW, R::HEAL, 40, R::LEADER, false}, {R::ALWAYS, R::ATTACK_NEAREST}};
+    game->mil()->setPost(member, post);
+    game->mil()->makeLeader(member);
+    game->mil()->setRetreats(game->mil()->squads().first().id, true);
+    auto map = Squad(game->mil()->squads().first()).serialize();
+    const Squad again({"Goblin"}, map);
+    require(again.gnomes.first() == member && again.retreats && again.posts.value(member).rules == post.rules && again.posts.value(member).role == post.role && !again.posts.value(member).back,
+            "The squad's orders were not saved");
+    map.remove("Posts"); map.remove("Retreats");
+    require(Squad({"Goblin"}, map).posts.isEmpty(), "An older squad must load without roles");
+    game->mil()->removeGnome(member);
+    require(!game->mil()->squads().first().posts.contains(member), "A role stayed behind");
+    GameState::squadRules = false;
+}
+
 static void gearAndControls(GameManager& manager, EventConnector* connector) {
     auto* game = fresh(manager, connector, 5);
     const auto at = arena(game, 14);
@@ -751,6 +844,21 @@ static void gearAndControls(GameManager& manager, EventConnector* connector) {
     }
     std::printf("Gear after the raid: %d worn, %d on the ground\n", held, ground);
     require(held + ground == gear.size() && ground >= 2, "Fallen settlers kept or lost their gear");
+    // Roles and rules through the buttons.
+    auto* survivor = game->gm()->gnomes().first();
+    const auto order = [&](const char* id) { return CombatControls::act(game, survivor->id(), id); };
+    const auto role0 = CombatControls::postOf(game, survivor->id()).role;
+    order("combat_role");
+    require(CombatControls::postOf(game, survivor->id()).role != role0, "The role button did nothing");
+    order("rule_reset");
+    const auto rules0 = CombatControls::postOf(game, survivor->id()).list();
+    for (int i = 0; i < 9; ++i) order("rule_add");
+    require(CombatControls::postOf(game, survivor->id()).list().size() == SquadPost::MaxRules, "Rule list has no limit");
+    for (int i = 0; i < 40; ++i) for (auto id : {"rule_if", "rule_then", "rule_less", "rule_more", "rule_toggle", "rule_next", "rule_up"}) order(id);
+    for (int i = 0; i < 9; ++i) order("rule_remove");
+    require(CombatControls::postOf(game, survivor->id()).list().size() == 1 && !CombatControls::ruleText(game, survivor->id()).isEmpty(), "Rules could not be removed");
+    order("rule_reset");
+    require(CombatControls::postOf(game, survivor->id()).list() == rules0, "The role's rules did not come back");
     // Everything off again returns ordinary units to ordinary behaviour.
     for (auto id : {"combat_missile", "combat_healing", "combat_beasts", "combat_guard", "combat_exhaustion"}) press(id);
     const auto used = game->combat()->stats;
@@ -762,10 +870,12 @@ static void gearAndControls(GameManager& manager, EventConnector* connector) {
 struct Outcome { double settlers = 0, wins = 0, ticks = 0, fallBacks = 0; };
 static Outcome lastOutcome;
 
-static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed, int raiders = 5, bool exhaustion = false) {
+static QString encounter(GameManager& manager, EventConnector* connector, bool features, int seed, int raiders = 5, bool exhaustion = false, bool rules = false) {
     auto* game = fresh(manager, connector, seed);
     const auto battle = setup(game, features, raiders);
     GameState::exhaustion = exhaustion;
+    GameState::squadRules = rules;
+    if (rules && features) game->mil()->setPost(game->gm()->gnomes()[1]->id(), SquadPost::of(SquadRole::GUARD));
     const quint64 start = GameState::tick;
     const auto items = game->inv()->numItems();
     quint64 lastHit = GameState::tick, cursor = 0, fingerprint = 0;
@@ -846,14 +956,18 @@ int main(int argc, char** argv) {
         // Balance: many paired raids, KNOMIRA_COMBAT_SWEEP of each kind.
         if (const int sweep = qEnvironmentVariableIntValue("KNOMIRA_COMBAT_SWEEP")) {
             QStringList table;
-            for (int raiders : {3, 5, 7}) for (bool features : {false, true}) for (bool tiring : {false, true}) {
+            for (int raiders : {5, 7, 9, 12}) for (bool features : {false, true}) for (bool tiring : {false, true}) for (bool rules : {false, true}) {
+                // KNOMIRA_SWEEP_ONLY picks rows, for example "7000,7001": raiders, features, tiring, rules.
+                const auto only = qEnvironmentVariable("KNOMIRA_SWEEP_ONLY");
+                if (!only.isEmpty() && !only.split(',').contains(QString("%1%2%3%4").arg(raiders).arg(features).arg(tiring).arg(rules))) continue;
+                if (raiders > 7 && only.isEmpty()) continue;
                 Outcome sum;
                 for (int seed = 100; seed < 100 + sweep; ++seed) {
-                    encounter(manager, connector, features, seed, raiders, tiring);
+                    encounter(manager, connector, features, seed, raiders, tiring, rules);
                     sum.settlers += lastOutcome.settlers; sum.wins += lastOutcome.wins; sum.ticks += lastOutcome.ticks; sum.fallBacks += lastOutcome.fallBacks;
                 }
-                table << QString("Sweep raiders %1 features %2 tiring %3: settlers %4 won %5 ticks %6 fell back %7").arg(raiders).arg(features).arg(tiring)
-                    .arg(sum.settlers / sweep, 0, 'f', 2).arg(sum.wins / sweep, 0, 'f', 2).arg(sum.ticks / sweep, 0, 'f', 0).arg(sum.fallBacks / sweep, 0, 'f', 2);
+                table << QString("Sweep raiders %1 features %2 tiring %3 rules %8: settlers %4 won %5 ticks %6 fell back %7").arg(raiders).arg(features).arg(tiring)
+                    .arg(sum.settlers / sweep, 0, 'f', 2).arg(sum.wins / sweep, 0, 'f', 2).arg(sum.ticks / sweep, 0, 'f', 0).arg(sum.fallBacks / sweep, 0, 'f', 2).arg(rules);
             }
             std::puts(qPrintable(table.join('\n')));
             std::fflush(stdout);
@@ -865,6 +979,7 @@ int main(int argc, char** argv) {
         yakAndGuard(manager, connector);
         wounds(manager, connector);
         exhaustion(manager, connector);
+        squadRules(manager, connector);
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
 

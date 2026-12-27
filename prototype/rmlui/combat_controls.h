@@ -10,6 +10,7 @@
 #include "../../src/game/gnomemanager.h"
 #include "../../src/game/militarymanager.h"
 #include "../../src/game/monster.h"
+#include "../../src/game/squadtactics.h"
 #include "../../src/base/util.h"
 
 #include <QString>
@@ -30,6 +31,90 @@ struct CombatControls {
         return false;
     }
 
+    static inline int line = 0; // the rule shown for editing
+
+    static SquadPost postOf(Game* game, unsigned int settler) {
+        const auto* squad = squadOf(game, settler);
+        return squad ? game->tactics()->post(*squad, settler) : SquadPost();
+    }
+
+    // Role, row and rules of the selected settler.
+    static QString orders(Game* game, Gnome* gnome, const Squad& squad, const QString& action) {
+        auto post = postOf(game, gnome->id());
+        auto rules = post.list();
+        line = qBound(0, line, qMax(0, int(rules.size()) - 1));
+        const auto store = [&](const QString& text) {
+            game->mil()->setPost(gnome->id(), post);
+            return text;
+        };
+        if (action == "combat_role") {
+            post = SquadPost::of(SquadRole((int(post.role) + 1) % int(SquadRole::COUNT)));
+            line = 0;
+            return store(gnome->name() + " is now a " + SquadPost::roleName(post.role) + ".");
+        }
+        if (action == "combat_row") {
+            post.back = !post.back;
+            return store(gnome->name() + (post.back ? " fights from the back row." : " fights in the front row."));
+        }
+        if (action == "combat_lead") {
+            game->mil()->makeLeader(gnome->id());
+            return gnome->name() + " leads the squad.";
+        }
+        if (action == "combat_retreat") {
+            game->mil()->setRetreats(squad.id, !squad.retreats);
+            return squad.retreats ? "The squad retreats once more than half are down." : "The squad stands its ground.";
+        }
+        if (action == "rule_next") { line = rules.isEmpty() ? 0 : (line + 1) % int(rules.size()); return {}; }
+        if (action == "rule_reset") { post.rules.clear(); line = 0; return store("Back to the rules of a " + SquadPost::roleName(post.role) + "."); }
+        if (action == "rule_add") {
+            if (rules.size() >= SquadPost::MaxRules) return QString("A list holds %1 rules.").arg(SquadPost::MaxRules);
+            rules.insert(qMin(line + 1, int(rules.size())), {SquadRule::ALWAYS, SquadRule::HOLD});
+            line = qMin(line + 1, int(rules.size()) - 1);
+            post.rules = rules;
+            return store("New rule. Change its condition and action.");
+        }
+        if (rules.isEmpty()) return "Add a rule first.";
+        auto& rule = rules[line];
+        if (action == "rule_remove") {
+            if (rules.size() == 1) return "The last rule stays. Switch it off instead.";
+            rules.removeAt(line);
+            line = qMin(line, int(rules.size()) - 1);
+        } else if (action == "rule_up") {
+            if (!line) return "This rule is already first.";
+            rules.swapItemsAt(line, line - 1);
+            --line;
+        } else if (action == "rule_toggle") rule.enabled = !rule.enabled;
+        else if (action == "rule_if") {
+            // The same condition for any ally, the back row and the leader, then the next condition.
+            const bool ally = rule.condition == SquadRule::ALLY_HIT || rule.condition == SquadRule::ALLY_BLEEDING || rule.condition == SquadRule::ALLY_BELOW;
+            if (ally && rule.who != SquadRule::LEADER) rule.who = SquadRule::Who(rule.who + 1);
+            else {
+                rule.who = SquadRule::ANYONE;
+                rule.condition = SquadRule::Condition((rule.condition + 1) % SquadRule::CONDITIONS);
+                rule.number = rule.condition == SquadRule::NO_ENEMY_NEAR ? 3 : rule.condition == SquadRule::ALLY_BELOW || rule.condition == SquadRule::BELOW ? 50 : 0;
+            }
+        } else if (action == "rule_then") rule.action = SquadRule::Action((rule.action + 1) % SquadRule::ACTIONS);
+        else if (action == "rule_less" || action == "rule_more") {
+            const int step = action == "rule_more" ? 1 : -1;
+            if (rule.condition == SquadRule::NO_ENEMY_NEAR) rule.number = qBound(1, rule.number + step, 8);
+            else if (rule.condition == SquadRule::ALLY_BELOW || rule.condition == SquadRule::BELOW) rule.number = qBound(10, rule.number + 10 * step, 100);
+            else return "This rule has no number.";
+        } else return {};
+        post.rules = rules;
+        return store(QString("Rule %1: %2").arg(line + 1).arg(rules[line].text()));
+    }
+
+    static QString ruleText(Game* game, unsigned int settler) {
+        const auto* squad = squadOf(game, settler);
+        if (!squad) return "Put a settler in a squad to give him a role.";
+        const auto post = postOf(game, settler);
+        const auto rules = post.list();
+        QStringList out;
+        for (int i = 0; i < rules.size(); ++i)
+            out << QString("%1%2. %3%4").arg(i == qBound(0, line, int(rules.size()) - 1) ? "> " : "").arg(i + 1).arg(rules[i].text(), rules[i].enabled ? "" : " (off)");
+        return out.join("\n");
+    }
+
     // Performs one button. Returns what to tell the player.
     static QString act(Game* game, unsigned int settler, const QString& action) {
         if (!game) return "No colony.";
@@ -42,6 +127,7 @@ struct CombatControls {
         if (action == "combat_beasts") return flip(GameState::battleBeasts, "Battle yaks");
         if (action == "combat_guard") return flip(GameState::beastGuard, "Guarding");
         if (action == "combat_exhaustion") return flip(GameState::exhaustion, "Exhaustion");
+        if (action == "combat_rules") return flip(GameState::squadRules, "Squad rules");
         if (action == "combat_practice") return practice(game);
 
         auto* gnome = settler ? game->gm()->gnome(settler) : nullptr;
@@ -59,6 +145,8 @@ struct CombatControls {
         const auto* squad = squadOf(game, settler);
         if (!squad) return "Put this settler in a squad first.";
         const auto squadID = squad->id;
+        if (action == "combat_role" || action == "combat_row" || action == "combat_lead" || action == "combat_retreat" || action.startsWith("rule_"))
+            return orders(game, gnome, *squad, action);
         if (action == "squad_raiders") {
             const auto attitude = attacksRaiders(squad) ? MilAttitude::DEFEND : MilAttitude::ATTACK;
             game->mil()->onSetAttitude(squadID, "Goblin", attitude);

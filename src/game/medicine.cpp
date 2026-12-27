@@ -117,9 +117,25 @@ void Medicine::assign( Gnome& patient, bool urgent )
 		best     = medic;
 		bestCost = cost;
 	}
-	if ( !best ) return;
+	if ( best ) start( *best, patient, urgent, false );
+}
 
+bool Medicine::order( Gnome& medic, Gnome& patient )
+{
+	if ( const auto* now = treatment( medic.id() ) ) return now->patient == patient.id();
+	for ( const auto& t : m_byMedic )
+		if ( t.patient == patient.id() ) return false;
+	if ( g->combat()->enemyWithin( medic.getPos(), EnemyDistance ) || g->combat()->enemyWithin( patient.getPos(), EnemyDistance ) ) return false;
+	if ( &medic != &patient && !g->pf()->checkConnectedRegions( medic.getPos(), patient.getPos() ) ) return false;
+	return start( medic, patient, true, true );
+}
+
+/** @brief Finds a bandage and notes who treats whom. False if there is nothing to be done. */
+bool Medicine::start( Gnome& medic, Gnome& patient, bool urgent, bool ordered )
+{
+	auto* best = &medic;
 	Treatment t;
+	t.ordered = ordered;
 	t.patient = patient.id();
 	t.until   = GameState::tick + GiveUp;
 	bool packed = false;
@@ -138,8 +154,9 @@ void Medicine::assign( Gnome& patient, bool urgent )
 	}
 	// Too far away: every step costs the patient blood.
 	if ( t.bandage && urgent && best->getPos().distSquare( g->inv()->getItemPos( t.bandage ) ) > 900 ) t.bandage = 0;
-	if ( !treatable( patient, packed || t.bandage, !urgent ) ) return;
+	if ( !treatable( patient, packed || t.bandage, !urgent ) ) return false;
 	m_byMedic.insert( best->id(), t );
+	return true;
 }
 
 /// @brief Returns SUCCESS while this settler has a patient.

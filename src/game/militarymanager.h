@@ -29,6 +29,8 @@
 #include <QSet>
 #include <QVariantMap>
 
+#include "squadtactics.h"
+
 class Game;
 
 /** @brief Quality filter for uniform item selection. */
@@ -113,6 +115,9 @@ struct Squad
 	Squad( QList<QString> tps, const QVariantMap& in );
 
 	QList<TargetPriority> priorities;
+
+	bool retreats = false; // to the dorm once more than half are down
+	QMap<unsigned int, SquadPost> posts; // only members the player gave a role
 
 	Squad( QList<QString> tps ) : types( tps ) {};
 	Squad() {};
@@ -207,6 +212,11 @@ public slots:
 	void moveSquadDown( unsigned int id );
 
 	bool removeGnome( unsigned int gnomeID );
+	/** @brief Gives a squad member a role with its row and rules. */
+	bool setPost( unsigned int gnomeID, const SquadPost& post );
+	bool setRetreats( unsigned int squadID, bool value );
+	/** @brief Moves a member to the first position, so it leads. */
+	bool makeLeader( unsigned int gnomeID );
 	bool moveGnomeUp( unsigned int gnomeID );
 	bool moveGnomeDown( unsigned int gnomeID );
 

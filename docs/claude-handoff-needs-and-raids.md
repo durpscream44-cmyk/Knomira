@@ -278,3 +278,25 @@ Result: twelve maps through the first winter, nobody lost, hunger never below 26
 ## T136: Zones on the map
 
 `MainWindowRenderer::setZones` tints the ground of zones with the cursor shader (`uZone` in `selection_f.glsl`): farm zones green, with blue and violet kept for defend positions and patrol areas. "Show zones" hides them. Buttons in FIELDS now answer while the game is paused.
+
+## T137: Squad roles and rules
+
+`src/game/squadtactics.h/.cpp`. Off by default: `GameState::squadRules`, "Squad rules" in the HUD, saved in `combatRules`. With the switch off a raid is identical to before, event for event.
+
+- **One look per squad** every 20 ticks finds the enemies around it, who hits whom, and one target for all. It replaces each member's own search.
+- **Roles:** Fighter, Guard, Ranged, two kinds of Mage, Medic. A settler without a role gets one that fits his spells. The order of `Squad::gnomes` gives the positions. The first able member leads. Members after the fifth fight as plain fighters.
+- **Rules:** up to six lines of "if, then" per member. The first that fits is done. One that cannot happen counts as no match. Posts are saved in the squad as `Posts`.
+- **Back row** without a spell waits until an enemy comes within 2 tiles. Crossbows still have no range.
+- Nobody leaves an enemy in reach to walk to the shared target. Falling back uses the T130 conditions, so nobody abandons the line.
+- `content/ai/gnome_standard.xml` has a new `SquadOrders` tree before `Combat`.
+
+Paired raids with 4 settlers (guard, support mage, attack mage) and a yak, 24 of each, `KNOMIRA_COMBAT_SWEEP` with `KNOMIRA_SWEEP_ONLY`:
+
+| Raiders | Survivors without rules | with rules | Won without | with |
+| --- | --- | --- | --- | --- |
+| 9 | 3.38 | 3.96 | 100 % | 100 % |
+| 12 | 0.88 | 1.79 | 79 % | 88 % |
+
+Four plain fighters against 7 raiders: 2.67 without and 2.83 with, no real difference.
+
+`combat_bench`, 1,000 ticks, mean ms per tick, one squad of half the units, which is far beyond the design: 200 units 0.37 to 0.43, 400 units 0.74 to 0.93, with all combat rules 0.86 to 1.11. The squads also made 40 to 100 percent more attacks in that time.

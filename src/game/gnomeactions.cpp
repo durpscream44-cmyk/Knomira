@@ -2552,6 +2552,21 @@ BT_RESULT Gnome::actionGetTarget( bool halt )
 
 	//!TODO Decide when else to invalidate current target, e.g. because there might a target of higher priority closer to us
 
+	if ( GameState::squadRules )
+	{
+		if ( const auto* order = g->tactics()->order( *this ); order && order->action == SquadRule::ATTACK_TARGET )
+		{
+			const auto* enemy = g->cm()->creature( order->target );
+			if ( enemy && enemy->isAlive() )
+			{
+				m_currentAttackTarget = order->target;
+				setCurrentTarget( enemy->getPos() );
+				m_thoughtBubble = "Combat";
+				return BT_RESULT::SUCCESS;
+			}
+		}
+	}
+
 	// Unset current attack target if invalidated
 	if ( m_currentAttackTarget )
 	{

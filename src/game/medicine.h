@@ -34,6 +34,7 @@ struct Treatment
 	bool holding         = false; // that bandage is in hand
 	quint64 until        = 0; // gives up after this tick
 	quint64 done         = 0; // tick the work ends, 0 while still on the way
+	bool ordered         = false; // by a squad rule, in the middle of a fight
 };
 
 /** @brief Hands patients to medics.
@@ -59,6 +60,8 @@ public:
 
 	Treatment* treatment( unsigned int medic );
 	void drop( unsigned int medic ) { m_byMedic.remove( medic ); }
+	/** @brief Sends one settler to one patient because a squad rule says so. False if that is not possible now. */
+	bool order( Gnome& medic, Gnome& patient );
 	/** @brief True while this settler should stand still because its medic is near. */
 	bool waits( Gnome& patient ) const;
 	/** @brief Ticks a treatment takes. */
@@ -73,4 +76,5 @@ private:
 
 	bool treatable( Gnome& patient, bool bandage, bool dress ) const;
 	void assign( Gnome& patient, bool urgent );
+	bool start( Gnome& medic, Gnome& patient, bool urgent, bool ordered );
 };

@@ -47,6 +47,21 @@
         </SequenceStar>
     </BehaviorTree>
     <!--  ===================================  -->
+    <BehaviorTree ID="SquadOrders">
+        <Fallback>
+            <SequenceStar>
+                <Condition ID="HasSquadPatient"/>
+                <Action ID="AbortJob"/>
+                <Action ID="Treat"/>
+            </SequenceStar>
+            <SequenceStar>
+                <Condition ID="HasSquadMove"/>
+                <Action ID="AbortJob"/>
+                <Action ID="SquadMove"/>
+            </SequenceStar>
+        </Fallback>
+    </BehaviorTree>
+    <!--  ===================================  -->
     <BehaviorTree ID="TreatWounds">
         <Fallback>
             <SequenceStar>
@@ -341,6 +356,7 @@
     <BehaviorTree ID="MainTree">
         <Fallback>
             <SubTree ID="AlarmTree"/>
+            <SubTree ID="SquadOrders"/>
             <SubTree ID="Combat"/>
             <SubTree ID="FallBack"/>
             <SubTree ID="TreatWounds"/>

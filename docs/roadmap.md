@@ -31,9 +31,13 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Hauling: nearest item, loads for several fields, gear only when it pays | done (T135) |
 | Hauling on the way to other work, one trip for all ingredients, backpack and cart | open |
 | Quarry, mining reserves, large workshops, resource screen, adviser | open |
-| Squad positions, shared target, back row, rules, assignments, screen | open |
+| Farm zones shown on the map | done (T136) |
+| Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |
+| Squad assignments: defend position, patrol, training, orders for raid alerts | next (T138) |
+| Pack beast, crossbow range, own squad screen | open |
 
 ## Differences from the documents
 
 - "Stop the tick from waiting on searches" was left out on purpose. A search that runs into the next tick would read the world while it changes. The new estimate and the combined lookups already removed most of the wait.
+- "Retreat when more than half are down" is a choice per squad and off by default. In the open it cost lives: raiders are as fast as settlers. Against nine raiders the test squad lost nobody standing and everybody retreating.
 - Only the owner can answer the open question whether workshops should return 60 percent of their material.

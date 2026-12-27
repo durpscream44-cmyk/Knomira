@@ -45,6 +45,7 @@ class GnomeManager;
 class CreatureManager;
 class Combat;
 class Medicine;
+class SquadTactics;
 class EventManager;
 class MechanismManager;
 class FluidManager;
@@ -119,6 +120,7 @@ public:
 	CreatureManager* cm();
 	Combat* combat();
 	Medicine* medicine();
+	SquadTactics* tactics();
 	EventManager* em();
 	MechanismManager* mcm();
 	FluidManager* flm();
@@ -133,6 +135,7 @@ private:
 	QScopedPointer<PathFinder> m_pf;
 	QScopedPointer<Combat> m_combat;
 	QScopedPointer<Medicine> m_medicine;
+	QScopedPointer<SquadTactics> m_tactics;
 
 	QPointer<QTimer> m_timer;
 	

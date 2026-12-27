@@ -180,6 +180,7 @@ public:
 	CombatStats stats;
 
 private:
+	friend class SquadTactics;
 	Game* g;
 	bool m_indexed = false;
 	QHash<unsigned int, unsigned int> m_guards; // ally to beast
