@@ -428,6 +428,7 @@ void Creature::setSkillLevel( QString id, int level )
  */
 void Creature::forceMove( const Position& to )
 {
+	m_currentPath.clear(); // it starts where the creature stood before
 	//qDebug() << name() << " force move from " << m_position.toString() << " to " << to.toString();
 	g->w()->removeCreatureFromPosition( m_position, m_id );
 	m_position = to;
@@ -625,6 +626,14 @@ bool Creature::moveOnPath()
 		{
 			Position p = m_currentPath.back();
 			m_currentPath.pop_back();
+
+			// A path that starts somewhere else would carry its owner through walls.
+			if ( abs( p.x - m_position.x ) > 1 || abs( p.y - m_position.y ) > 1 || abs( p.z - m_position.z ) > 1 )
+			{
+				qWarning() << "moveOnPath" << m_name << "dropped a path from" << p.toString() << "while at" << m_position.toString();
+				m_currentPath.clear();
+				return false;
+			}
 
 			// check if we can move onto the next position
 			if ( !g->w()->isWalkableGnome( p ) )

@@ -3,6 +3,12 @@
 #include "../../src/base/db.h"
 #include "../../src/base/global.h"
 #include "../../src/base/util.h"
+#include "../../src/base/gamestate.h"
+#include "../../src/base/logger.h"
+#include "../../src/game/game.h"
+#include "../../src/game/workshopmanager.h"
+#include "../../src/game/jobmanager.h"
+#include "../../src/game/job.h"
 #include "../../src/game/inventory.h"
 #include "../../src/game/workshop.h"
 #include <algorithm>
@@ -118,5 +124,50 @@ struct WorkshopOrder {
                 return true;
             }
         return false;
+    }
+};
+
+// Orders the colony placed by itself. An order is bound to one material. When that is used up before
+// the order starts, it would block the workshop forever, so it is withdrawn. Player orders are never touched.
+struct ManagedOrders {
+    static constexpr int Patience = 600; // ticks an order may wait for its material
+
+    static WorkshopOrder::Result queue(Workshop* shop, Inventory* inv, const QString& recipe) {
+        QSet<unsigned int> before;
+        for (const auto& job : shop->jobList()) before.insert(job.id);
+        const auto result = WorkshopOrder::queue(shop,inv,recipe,{},false);
+        if (result != WorkshopOrder::Result::Queued) return result;
+        auto own = GameState::colonyPlan.value("OwnOrders").toMap();
+        for (const auto& job : shop->jobList()) if (!before.contains(job.id)) own.insert(QString::number(job.id),0);
+        GameState::colonyPlan.insert("OwnOrders",own);
+        return result;
+    }
+
+    static void sweep(Game* game) {
+        const auto own = GameState::colonyPlan.value("OwnOrders").toMap();
+        if (own.isEmpty()) return;
+        QVariantMap left;
+        for (auto* shop : game->wsm()->workshops()) {
+            const auto jobs = shop->jobList();
+            for (const auto& job : jobs) {
+                const auto key = QString::number(job.id);
+                if (!own.contains(key)) continue;
+                QString missing;
+                for (const auto& need : job.requiredItems)
+                    if (int(game->inv()->reachableCount(need.itemSID,shop->outputPos(),need.materialSID)) < need.amount) missing = need.materialSID + " " + need.itemSID;
+                // Someone at work has already claimed the material.
+                for (const auto& work : game->jm()->allJobs()) if (work->isWorked() && work->craftJobID() == job.id) missing.clear();
+                quint64 since = own.value(key).value<quint64>();
+                if (missing.isEmpty()) since = 0;
+                else if (!since) since = GameState::tick;
+                else if (GameState::tick - since >= Patience) {
+                    Global::logger().log(LogType::COLONY,QString("Withdrew the order for %1: no %2 left.").arg(job.craftID,missing),0);
+                    shop->cancelJob(job.id);
+                    continue;
+                }
+                left.insert(key,since);
+            }
+        }
+        GameState::colonyPlan.insert("OwnOrders",left);
     }
 };

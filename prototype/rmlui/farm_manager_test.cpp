@@ -194,8 +194,16 @@ int main(int argc, char** argv) {
         for (const auto id : fm->allFarms().keys()) fm->removeFarm(id);
         const int before = plots();
         for (int i = 0; i < 40; ++i) game->inv()->createItem(home, "Seed", "Strawberry");
+        // A handful of seeds of a better crop must not hold up the rest.
+        for (int i = 0; i < 4; ++i) game->inv()->createItem(home, "Seed", "Onion");
+        const auto* onion = FarmManager::crop("Onion");
+        std::printf("Onion feeds %.1f a day, fit %d, seeds %d, strawberry seeds %d\n", onion->foodPerTile(), int(FarmManager::fit(game, *onion)), FarmManager::seeds(game, *onion), FarmManager::seeds(game, *strawberry));
         fields.toggleHome();
-        run(26);
+        run(2);
+        const auto of = [&](const char* id) { int n = 0; for (auto* farm : fm->allFarms()) if (farm->plantType() == id) n += farm->countTiles(); return n; };
+        std::printf("After two hours: %d onion plots, %d strawberry plots\n", of("Onion"), of("Strawberry"));
+        require(of("Onion") == 4 && of("Strawberry") >= 8, "A few onion seeds held up the strawberries");
+        run(24);
         std::printf("Around home: %d more plots\n", plots() - before);
         require(plots() > before, "Home ground was not used");
         for (int y = 0; y < Global::dimY; ++y) for (int x = 0; x < Global::dimX; ++x)

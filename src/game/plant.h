@@ -63,6 +63,7 @@ public:
 	OnTickReturn liveOneTick( bool dayChanged = false, bool seasonChanged = false );
 
 	QString getDesignation();
+	const QString& plantID() const { return m_plantID; }
 
 	bool isTree()
 	{

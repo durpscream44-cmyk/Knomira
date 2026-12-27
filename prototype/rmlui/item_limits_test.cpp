@@ -4,6 +4,8 @@
 #include "embark_world.h"
 #include "colony_work_orders.h"
 #include "item_limits.h"
+#include "stockpile_defaults.h"
+#include "../../src/game/stockpilemanager.h"
 #include "../../src/base/config.h"
 #include "../../src/base/selection.h"
 #include "../../src/game/stockpilemanager.h"
@@ -146,12 +148,14 @@ int main(int argc, char** argv) {
         limits.update(game);
         require(kitchen->jobList().isEmpty() && sawmill->jobList().isEmpty(), "Orders without a limit");
         const auto choices = limits.choices(game);
-        require(choices.contains("Plank") && choices.contains("Bread") && !choices.contains("RawWood"),
+        require(choices.contains("Plank") && choices.contains("Bread") && choices.contains("RawWood") && !choices.contains("Seed"),
                 "Wrong list of limited items");
         for (int i = 0; i <= choices.size() && limits.selected != "Plank"; ++i) limits.browse(game, 1);
         require(limits.selected == "Plank", "Could not browse to planks");
         const auto until = [&](auto done, const char* message) {
             for (int i = 0; i < 400 && !done(); ++i) { limits.update(game); advance(manager, 60); }
+            if (!done()) { for (auto it = limits.notes.begin(); it != limits.notes.end(); ++it) std::printf("Item %s: %s, have %d\n", qPrintable(it.key()), qPrintable(it.value()), int(inv->itemCount(it.key(), "any")));
+std::fflush(stdout); }
             require(done(), message);
         };
         const auto count = [&](const char* item) { return int(inv->itemCount(item, "any")); };
@@ -160,11 +164,71 @@ int main(int argc, char** argv) {
         while (limits.minimums.value("Plank") <= planks) limits.adjust(1);
         const int wanted = limits.minimums.value("Plank");
         until([&] { return count("Plank") >= wanted; }, "Planks never reached the limit");
+        const int stop = limits.stopLevel("Plank");
+        require(stop > wanted, "Bulk goods need a stop level above the limit");
+        // Without a stockpile the output tile fills up. The player must be told why nothing happens.
+        until([&] { return limits.notes.value("Plank").contains("stockpile"); }, "A full workshop was not reported");
+        std::printf("Planks: %s\n", qPrintable(limits.notes.value("Plank")));
+        {
+            Position corner;
+            const auto near = sawmill->outputPos();
+            for (int y = 4; y < 58; ++y) for (int x = 4; x < 58; ++x) {
+                if (!corner.isZero() && corner.distSquare(near) <= Position(x, y, near.z).distSquare(near)) continue;
+                bool ok = true;
+                for (int dy = 0; dy < 4 && ok; ++dy) for (int dx = 0; dx < 4 && ok; ++dx) {
+                    const Position at(x + dx, y + dy, near.z);
+                    ok = game->w()->isWalkableGnome(at) && !game->wsm()->workshopAt(at) && !game->w()->plants().contains(at.toInt()) && game->jm()->getJobAtPos(at).isNull();
+                }
+                if (ok) corner = Position(x, y, near.z);
+            }
+            Global::sel->setAction("CreateStockpile");
+            Global::sel->updateSelection(corner, false, false);
+            Global::sel->leftClick(corner, false, false);
+            Position last(corner.x + 3, corner.y + 3, corner.z);
+            Global::sel->updateSelection(last, false, false);
+            require(Global::sel->leftClick(last, false, false), "Stockpile was not placed");
+            Global::sel->clear();
+            auto* pile = game->spm()->getStockpileAtPos(corner);
+            require(pile, "No stockpile");
+            configureNewShellStockpile(*pile, *inv);
+        }
+        until([&] { return count("Plank") >= stop; }, "Planks stopped before the stop level");
         std::printf("Planks %d -> %d for limit %d\n", planks, count("Plank"), wanted);
         advance(manager, 2000); // Let outstanding batches finish, then confirm it stops.
         const int settled = count("Plank");
         for (int i = 0; i < 10; ++i) { limits.update(game); advance(manager, 120); }
         require(count("Plank") == settled && sawmill->jobList().isEmpty(), "Kept producing above the limit");
+        // Between the two levels nothing starts again.
+        QList<unsigned int> spare;
+        for (auto& item : inv->allItems()) if (item.itemSID() == "Plank" && item.isFree()) spare.append(item.id());
+        while (int(spare.size()) > wanted) inv->destroyObject(spare.takeLast());
+        limits.nextCheck = 0; limits.update(game);
+        require(count("Plank") == wanted && sawmill->jobList().isEmpty(), "Started again above the restart level");
+        inv->destroyObject(spare.takeLast());
+        limits.nextCheck = 0; limits.update(game);
+        require(sawmill->jobList().size() == 1, "Did not start again below the restart level");
+        for (int i = 0; i < 200 && !sawmill->jobList().isEmpty(); ++i) advance(manager, 60);
+
+        // Wood: no workshop makes it, so trees near home are felled, only as many as needed.
+        limits.minimums = {}; limits.restocking.clear();
+        const int logs = count("RawWood"), trees = int(std::count_if(game->w()->plants().begin(), game->w()->plants().end(), [](auto& p) { return p.isTree(); }));
+        limits.minimums["RawWood"] = logs + 30;
+        limits.stops["RawWood"] = logs + 30;
+        GatherManager off; off.enabled = false;
+        limits.nextCheck = 0; limits.update(game, off);
+        const auto felling = [&] { int n = 0; for (auto& job : game->jm()->allJobs()) n += job->type() == "FellTree"; return n; };
+        require(felling() == 0, "Felled trees while gathering is off");
+        until([&] { return count("RawWood") >= logs + 30; }, "Nobody fetched wood");
+        advance(manager, 2000);
+        const int left = int(std::count_if(game->w()->plants().begin(), game->w()->plants().end(), [](auto& p) { return p.isTree(); }));
+        std::printf("Wood %d -> %d from %d trees, %d jobs open\n", logs, count("RawWood"), trees - left, felling());
+        require(trees - left > 0 && trees - left <= 3 && felling() == 0, "Felled the wrong number of trees");
+        limits.save();
+        ItemLimits copy; copy.restore();
+        require(copy.minimums == limits.minimums && copy.stops == limits.stops, "Stop levels were not saved");
+
+        // Counting what can be reached never finds more than there is.
+        require(int(inv->reachableCount("Plank", ColonyShelter::base(game))) <= count("Plank"), "Counted more than there is");
 
         // Bread needs flour, and the caravan only carries grain.
         limits.minimums = {};
@@ -182,7 +246,7 @@ int main(int argc, char** argv) {
         std::printf("Bread %d -> %d through milled flour\n", bread, count("Bread"));
 
         // An impossible limit explains itself and queues nothing.
-        limits.minimums = {{"Sausage", 1}};
+        limits.minimums = {{"Sausage", 1}}; limits.stops.clear();
         limits.nextCheck = 0;
         limits.update(game);
         std::printf("Sausage: %s\n", qPrintable(limits.notes.value("Sausage")));
@@ -248,12 +312,32 @@ int main(int argc, char** argv) {
         require(distillery->jobList().isEmpty(), "Drink order never completed");
         std::printf("Drink minimum %d with %d in stock ordered %s\n", target, drinks, qPrintable(brewed));
 
+        // An order bound to a kind of fruit that is gone must not block the distillery.
+        for (auto& item : inv->allItems()) if (item.itemSID() == "Fruit" || item.itemSID() == "Grain") inv->destroyObject(item.id());
+        orders.needs.drinkSetting = ColonyNeeds::Max;
+        orders.needs.foodSetting = 0;
+        const auto where = game->gm()->gnomes().first()->getPos();
+        QList<unsigned int> apples;
+        for (int i = 0; i < 70; ++i) apples.append(inv->createItem(where, "Fruit", "Apple"));
+        orders.nextCheck = 0; orders.update(game);
+        require(distillery->jobList().size() == 1 && distillery->jobList().first().requiredItems.first().materialSID == "Apple", "Apples were not ordered");
+        for (auto id : apples) inv->destroyObject(id);
+        for (int i = 0; i < 70; ++i) inv->createItem(where, "Fruit", "Strawberry");
+        kitchen->addJob("Bread", int(CraftMode::CraftNumber), 1, {"Barley"});
+        const auto playerOrder = kitchen->jobList().last().id;
+        const int cellar = int(inv->itemCount("Wine", "Strawberry"));
+        for (int i = 0; i < 60 && int(inv->itemCount("Wine", "Strawberry")) <= cellar; ++i) { orders.nextCheck = 0; orders.update(game); advance(manager, 120); }
+        require(int(inv->itemCount("Wine", "Strawberry")) > cellar, "An impossible order blocked the distillery");
+        require(!kitchen->jobList().isEmpty() && kitchen->jobList().last().id == playerOrder, "A player order was withdrawn");
+        std::puts("Impossible order withdrawn, strawberries brewed instead");
+
         connector->onEndGame();
         Global::cfg = nullptr;
         qunsetenv("KNOMIRA_TEST_DATA_ROOT");
         std::puts("PASS: item limits and food/drink minimums queued and completed work.");
         return 0;
     } catch (const std::exception& error) {
+        std::fflush(stdout);
         std::fprintf(stderr, "Item limits: %s\n", error.what());
         std::fflush(stderr);
         std::_Exit(1);

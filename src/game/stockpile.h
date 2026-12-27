@@ -106,6 +106,15 @@ public:
 		return &m_filter;
 	}
 
+	/** @brief Field reserved for an item on its way here. Zero if there is none. */
+	Position fieldFor( unsigned int item ) const;
+
+	// Without gear a settler takes this many of one kind, if they lie close together.
+	static constexpr int HandLoad   = 3;
+	static constexpr int HandReach  = 3; // tiles from the first item
+	static constexpr int GearReach  = 10;
+	static constexpr int DueItems   = 24; // items that count as due at the same time
+
 	bool insertItem( Position pos, unsigned int item );
 	bool removeItem( Position pos, unsigned int item );
 
@@ -114,7 +123,8 @@ public:
 
 	void setCheckState( bool state, QString category, QString group = "", QString item = "", QString material = "" );
 
-	unsigned int getJob();
+	/** @brief Next haul for this pile. With the hauler's place, the nearest of the items that are due. */
+	unsigned int getJob( const Position& hauler = Position() );
 	unsigned int getCleanUpJob();
 	bool finishJob( unsigned int jobID );
 	bool giveBackJob( unsigned int jobID );
@@ -190,6 +200,10 @@ private:
 	bool m_limitWithmaterial = false;
 
 	unsigned int createJob( unsigned int itemID, InventoryField* infi );
+	void takeNearest();
+	bool gearPays( const QString& gear, unsigned int itemID, const Position& field, int items ) const;
+	bool limitReached( const QString& itemSID, const QString& materialSID );
+	Position m_hauler; // who asks right now
 
 	bool allowedInStockpile( unsigned int itemID );
 

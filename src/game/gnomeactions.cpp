@@ -1774,24 +1774,49 @@ BT_RESULT Gnome::actionDropAllItems( bool halt )
 {
 	if ( Global::debugMode )
 		log( "actionDropItem" );
-	Q_UNUSED( halt ); // action takes only one tick, halt has no effect
+	if ( halt )
+	{
+		m_currentPath.clear();
+		return BT_RESULT::IDLE;
+	}
 
 	if ( !m_job )
 	{
 		return BT_RESULT::FAILURE;
 	}
 
+	// A load for a stockpile can belong to several fields. Put down what belongs here and walk on.
+	Position next;
+	QList<unsigned int> rest;
 	for ( auto item : m_carriedItems )
 	{
-		if ( item )
+		if ( !item ) continue;
+		const auto field = m_job->stockpile() ? g->spm()->fieldFor( m_job->stockpile(), item ) : Position();
+		if ( !field.isZero() && field != m_position )
 		{
-			g->inv()->putDownItem( item, m_position );
-			if ( m_job->stockpile() != 0 )
-			{
-				log( "Put " + g->inv()->materialSID( item ) + " " + g->inv()->itemSID( item ) + " into stockpile at " + m_position.toString() );
-				g->spm()->insertItem( m_job->stockpile(), m_position, item );
-			}
+			rest.append( item );
+			if ( next.isZero() || m_position.distSquare( field ) < m_position.distSquare( next ) ) next = field;
+			continue;
 		}
+		g->inv()->putDownItem( item, m_position );
+		if ( field.isZero() )
+		{
+			// The player removed that field. The item stays here until someone hauls it again.
+			g->inv()->setInJob( item, 0 );
+			continue;
+		}
+		log( "Put " + g->inv()->materialSID( item ) + " " + g->inv()->itemSID( item ) + " into stockpile at " + m_position.toString() );
+		g->spm()->insertItem( m_job->stockpile(), m_position, item );
+	}
+	if ( !rest.isEmpty() )
+	{
+		m_carriedItems = rest;
+		if ( currentTarget() != next )
+		{
+			m_currentPath.clear();
+			setCurrentTarget( next );
+		}
+		return actionMove( false ) == BT_RESULT::FAILURE ? BT_RESULT::FAILURE : BT_RESULT::RUNNING;
 	}
 	m_carriedItems.clear();
 

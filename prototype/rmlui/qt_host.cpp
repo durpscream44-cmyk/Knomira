@@ -253,9 +253,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 86> WorldButtonIds{
+constexpr std::array<const char*, 89> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -357,6 +357,7 @@ public:
     void ReleaseWorldRenderer() {
         orders_ = {};
         limits_ = {};
+        gather_ = {};
         shelter_ = {};
         if (document_)
             if (auto* alert = document_->GetElementById("raid_alert")) alert->SetProperty("display", "none");
@@ -459,6 +460,7 @@ public:
         planGame_ = game;
         orders_.restore();
         limits_.restore();
+        gather_.restore();
         shelter_.restore();
         work_.restore();
         fields_.restore();
@@ -637,6 +639,8 @@ public:
                            action.find("_more") != std::string::npos ? 1 : -1);
         if (action == "limit_prev" || action == "limit_next") limits_.browse(game,action == "limit_next" ? 1 : -1);
         if (action == "limit_less" || action == "limit_more") limits_.adjust(action == "limit_more" ? 1 : -1);
+        if (action == "limit_stop_less" || action == "limit_stop_more") limits_.adjustStop(action == "limit_stop_more" ? 1 : -1);
+        if (action == "limit_gather") gather_.toggle();
         if (action == "history_colony" || action == "history_battle") {
             const int mode = action == "history_colony" ? 1 : 2;
             historyMode_ = historyMode_ == mode ? 0 : mode;
@@ -654,7 +658,7 @@ public:
         label("auto_orders", orders_.enabled ? "Auto food and drink ON" : "Auto food and drink OFF");
         if (game) {
             const int settlers = int(game->gm()->gnomes().size());
-            const auto have = ColonyWorkOrders::stock(game->inv());
+            const auto have = ColonyWorkOrders::stock(game->inv(),ColonyShelter::base(game));
             const auto need = [&](const std::string& id, const std::string& name, int stock, int minimum) {
                 const int percent = ColonyNeeds::percent(stock,minimum);
                 label((id+"_label").c_str(), name+": "+std::to_string(stock)+
@@ -674,11 +678,13 @@ public:
             } else {
                 const int minimum = limits_.minimums.value(limits_.selected);
                 need("need_limit",EscapeRmlText(RecipeLabel(limits_.selected)),
-                     int(game->inv()->itemCount(limits_.selected,"any")),minimum);
+                     int(game->inv()->reachableCount(limits_.selected,ColonyShelter::base(game))),minimum);
                 const auto note = limits_.notes.value(limits_.selected);
-                label("limit_status",EscapeRmlText(QString("%1 limits set. %2").arg(limits_.minimums.size()).arg(note)));
+                label("limit_status",EscapeRmlText(QString("%1%2 limits set. %3")
+                    .arg(minimum ? QString("Stops at %1. ").arg(limits_.stopLevel(limits_.selected)) : QString()).arg(limits_.minimums.size()).arg(note)));
             }
         }
+        label("limit_gather",gather_.enabled ? "Gather near home ON" : "Gather near home OFF");
         if (jobsOpen_) RefreshJobs();
         label("fields_status",EscapeRmlText(fields_.status + (fields_.zone.isEmpty() ? QString() : QString(" Zone: %1 tiles.").arg(fields_.zone.size()))));
         label("fields_auto",fields_.enabled ? "Self-running ON" : "Self-running OFF");
@@ -752,7 +758,11 @@ public:
             auto* game = Global::eventConnector->game();
             RestorePlans(game);
             orders_.update(game);
-            limits_.update(game);
+            gather_.danger = shelter_.danger();
+            // Asked for only when a limit is due, because it counts the whole stock.
+            if (!limits_.minimums.isEmpty() && GameState::tick >= limits_.nextCheck)
+                limits_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
+            gather_.feed(game,orders_);
             shelter_.watch(game);
             fields_.update(game, orders_.enabled, orders_.needs, shelter_);
             if (const auto alert = alerts_.update(game, fields_); alert && alerts_.pause) {
@@ -3246,7 +3256,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3429,6 +3439,7 @@ private:
     std::string worldCameraStatus_;
     ColonyWorkOrders orders_;
     ItemLimits limits_;
+    GatherManager gather_;
     ColonyShelter shelter_;
     FarmManager fields_;
     ColonyAlerts alerts_;

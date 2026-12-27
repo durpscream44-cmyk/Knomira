@@ -1145,6 +1145,32 @@ unsigned int Inventory::itemCount( QString itemID, QString materialID )
 	return result;
 }
 
+/** @brief Free items of a kind that a settler standing at that place can walk to. */
+unsigned int Inventory::reachableCount( const QString& itemID, const Position& from, const QString& materialID )
+{
+	if ( !from.valid() || from.isZero() ) return itemCount( itemID, materialID );
+	unsigned int result = 0;
+	const auto materials = m_hash.constFind( itemID );
+	if ( materials == m_hash.constEnd() ) return 0;
+	// Piles share a tile, so most answers are already known.
+	QHash<unsigned int, bool> known;
+	for ( auto kind = materials->constBegin(); kind != materials->constEnd(); ++kind )
+	{
+		if ( materialID != "any" && kind.key() != materialID ) continue;
+		const auto& ids = kind.value();
+		for ( auto id : ids )
+		{
+			auto item = getItem( id );
+			if ( !item || !item->isFree() ) continue;
+			const auto tile = item->getPos().toInt();
+			auto it         = known.find( tile );
+			if ( it == known.end() ) it = known.insert( tile, g->m_world->regionMap().checkConnectedRegions( from, item->getPos() ) );
+			result += *it;
+		}
+	}
+	return result;
+}
+
 unsigned int Inventory::itemCountWithInJob( QString itemID, QString materialID )
 {
 	unsigned int result = 0;
