@@ -63,6 +63,13 @@ struct ColonyWorkOrders {
         return s;
     }
 
+    // Winter days ahead, from the middle of summer on: time for one more round of every crop.
+    static double winterDays() {
+        const double gone = GameState::day - 1 + GameState::hour / 24.0;
+        if (GameState::seasonString == "Winter") return qMax(0.0,12 - gone);
+        return GameState::seasonString == "Autumn" || (GameState::seasonString == "Summer" && gone >= 6) ? 12 : 0;
+    }
+
     void adjust(Game* game, bool food, int direction) {
         const int n = game ? int(game->gm()->gnomes().size()) : 0;
         if (food) needs.adjustFood(n,direction); else needs.adjustDrink(n,direction);
@@ -77,6 +84,7 @@ struct ColonyWorkOrders {
         if (!n) return;
         auto* inv = game->inv();
         const auto have = stock(inv,ColonyShelter::base(game));
+        needs.winterDays = winterDays();
         const int foodMinimum = needs.foodMinimum(n), drinkMinimum = needs.drinkMinimum(n);
         const auto report = [](QString& previous, const QString& state, const QString& detail) {
             if (state == previous) return;

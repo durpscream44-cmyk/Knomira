@@ -295,7 +295,8 @@ private:
             int size, tilled, planted, ripe;
             farm->getInfo(size,tilled,planted,ripe);
             const auto* now = crop(farm->plantType());
-            if (planted || (now && seeds(game,*now) > 0) || (!farm->plantType().isEmpty() && !now)) continue;
+            // Seeds on their way to the plot are not free, but they are not gone either.
+            if (planted || (now && game->inv()->itemCountWithInJob("Seed",now->id) > 0) || (!farm->plantType().isEmpty() && !now)) continue;
             const auto* next = best(game);
             if (!next || next == now) continue;
             const auto old = farm->plantType();
@@ -318,19 +319,28 @@ private:
             else ask("Food is short and there are no seeds that would still ripen.");
             return;
         }
-        int missing = missingTiles(game,*c);
-        if (!missing) {
+        if (!missingTiles(game,*c)) {
             // Enough fields on paper. Give them time to carry, then plan for more.
             if (!grownTick) grownTick = now;
             if (now - grownTick < 4 * DayTicks || extra >= 200) { status = "Food or drink is short. The planted fields have to ripen."; return; }
             extra += 25;
             grownTick = now;
-            missing = missingTiles(game,*c);
         }
-        // Whole rows, so that a few seeds at a time do not scatter single plots.
-        const int budget = std::min({missing,TilesPerDay - today,seedsLeft(game,*c)}) / Block * Block;
-        if (budget <= 0) { status = "Food or drink is short. More fields follow when there are seeds and hands for them."; return; }
+        // Best crop first, then the next with seeds, so that a handful of one kind does not hold up the rest.
+        bool planted = false, room = true;
+        for (const auto& next : crops()) {
+            if (fit(game,next) != Fit::Good) continue;
+            // Whole rows, so that a few seeds at a time do not scatter single plots.
+            const int budget = std::min({missingTiles(game,next),TilesPerDay - today,seedsLeft(game,next)}) / Block * Block;
+            if (budget <= 0) continue;
+            if (!plant(game,next,budget,shelter)) { room = false; break; }
+            planted = true;
+        }
+        if (!planted && room) status = "Food or drink is short. More fields follow when there are seeds and hands for them.";
+    }
 
+    // Lays out plots for one crop. False when there is no ground for them.
+    bool plant(Game* game, const Crop& c, int budget, const ColonyShelter& shelter) {
         const auto center = middle(game);
         QList<Position> candidates;
         for (auto id : zone) if (const Position at(id); usable(game,at)) candidates.append(at);
@@ -340,7 +350,7 @@ private:
         if (tiles.isEmpty()) {
             ask(useHome ? "Food is short and there is no free soil near home. Draw a farm zone."
                         : "Food is short and there is no room in a farm zone. Draw one, or allow fields around home.");
-            return;
+            return false;
         }
         needsPlayer = false;
         lastReason.clear();
@@ -350,20 +360,21 @@ private:
             // Continue a block begun earlier with the same crop.
             Position first = block.first().first;
             for (auto id : own)
-                if (auto* farm = game->fm()->getFarm(id); farm && farm->plantType() == c->id)
+                if (auto* farm = game->fm()->getFarm(id); farm && farm->plantType() == c.id)
                     for (int y = 0; y < Block; ++y) for (int x = 0; x < Block; ++x)
                         if (const Position at(first.x / Block * Block + x,first.y / Block * Block + y,first.z); game->fm()->getFarmAtPos(at) == farm) first = at;
             const bool begun = game->fm()->isFarm(first);
             game->fm()->addFarm(first,block);
             if (auto* farm = game->fm()->getFarmAtPos(first); farm && !begun) {
-                farm->setPlantType(c->id);
+                farm->setPlantType(c.id);
                 own.insert(farm->id());
             }
         }
         today += int(tiles.size());
-        grownTick = now;
-        note(QString("Planting %1 on %2 new plots %3. Food or drink was short for %4 hours.").arg(c->id).arg(tiles.size())
-             .arg(home ? "around home" : "in the farm zone").arg((now - shortSince) / HourTicks));
+        grownTick = GameState::tick;
+        note(QString("Planting %1 on %2 new plots %3. Food or drink was short for %4 hours.").arg(c.id).arg(tiles.size())
+             .arg(home ? "around home" : "in the farm zone").arg((GameState::tick - shortSince) / HourTicks));
+        return true;
     }
 
     // Seeds that no plot is waiting for.

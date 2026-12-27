@@ -234,6 +234,9 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     QMap<unsigned int,QPair<int,int>> previous;
     quint64 report = GameState::tick;
     int lastFruit = -1, lastWine = -1;
+    QMap<unsigned int,QStringList> trails;
+    QSet<unsigned int> indoors;
+    bool leaking = false;
     while (GameState::tick < deadline) {
         const auto now = quint64(GameState::tick);
         recordEvents();
@@ -304,6 +307,24 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 for (auto gate : shelter.gates) if (game->w()->isWalkableGnome(gate))
                     std::printf("Blocked gate %llu %s neighbours %d\n",now,qPrintable(gate.toString()),
                         int(game->w()->connectedNeighbors(gate).size()));
+            // Nobody may leave while the gates are closed. Remember the last steps to explain it if someone does.
+            if (shelter.phase == ColonyShelter::Phase::Closed) {
+                bool leak = false;
+                const auto safe = shelter.sheltered(game,leak);
+                if (leak && !leaking) std::printf("Breach %llu closed shelter leaks at %s\n",now,qPrintable(shelter.opening(game).toString()));
+                leaking = leak;
+                for (auto* g : game->gm()->gnomes()) {
+                    auto& trail = trails[g->id()];
+                    QSharedPointer<Job> job;
+                    for (const auto& j : game->jm()->allJobs()) if (j->isWorked() && j->workedBy() == g->id()) job = j;
+                    const auto line = QString("%1 %2 %3 %4").arg(now).arg(g->getPos().toString(),job ? job->type() + " at " + job->pos().toString() : QString("no job"),g->thoughtBubble());
+                    trail.append(line);
+                    if (trail.size() > 12) trail.removeFirst();
+                    const bool out = !safe.contains(g->getPos().toInt());
+                    if (out && indoors.contains(g->id())) std::printf("Escaped %s\n  %s\n",qPrintable(g->name()),qPrintable(trail.join("\n  ")));
+                    if (out) indoors.remove(g->id()); else indoors.insert(g->id());
+                }
+            } else { trails.clear(); indoors.clear(); leaking = false; }
             if (shelter.status != shelterStatus) {
                 shelterStatus = shelter.status;
                 std::printf("Shelter %llu %s\n",now,qPrintable(shelterStatus));

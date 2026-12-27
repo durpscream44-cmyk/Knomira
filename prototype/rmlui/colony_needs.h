@@ -14,8 +14,11 @@ struct ColonyNeeds {
     // Automatic follows the population until the player sets a number.
     int foodSetting = Automatic, drinkSetting = Automatic;
     bool brewing = false;
+    // Winter days the stock still has to last, once winter is near. Nothing grows then, and a settler
+    // eats about two pieces of raw food a day.
+    double winterDays = 0;
 
-    int foodMinimum(int settlers) const { return foodSetting == Automatic ? std::min(Max, 12 * settlers) : foodSetting; }
+    int foodMinimum(int settlers) const { return foodSetting == Automatic ? std::min(Max, std::max(12, int(2 * winterDays + 0.99)) * settlers) : foodSetting; }
     int drinkMinimum(int settlers) const { return drinkSetting == Automatic ? std::min(Max, 21 * settlers) : drinkSetting; }
 
     void adjustFood(int settlers, int direction) { foodSetting = moved(foodMinimum(settlers), direction); }
@@ -36,6 +39,9 @@ struct ColonyNeeds {
         if (minimum == 0 || s.drink >= minimum + 3 * settlers) brewing = false;
         else if (s.drink < minimum) brewing = true;
         if (!brewing) return Drink::Enough;
+        // One wine quenches twice what one fruit feeds. While food is short, brew only if drinks run out first.
+        if (s.food < foodMinimum(settlers) && 2 * s.drink > s.food && s.drink >= std::min(minimum, 4 * settlers))
+            return s.drink < minimum ? Drink::NoIngredients : Drink::Enough;
         const int reserve = (s.drink < std::min(minimum, 4 * settlers) ? 1 : 6) * settlers;
         if (s.fruit > reserve) return Drink::Wine;
         // Grain is bread first. Brew it only while the food minimum is met.

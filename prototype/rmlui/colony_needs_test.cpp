@@ -49,6 +49,17 @@ int main() {
     n.drinkSetting = 0;
     CHECK(n.nextDrink(10, {200, 0, 0, 9, 200}) == D::Enough);
 
+    // Food comes before a full cellar, unless drinks would run out first.
+    n = {};
+    CHECK(n.nextDrink(10, {100, 150, 0, 0, 100}) == D::NoIngredients);
+    CHECK(n.nextDrink(10, {100, 45, 0, 0, 100}) == D::Wine);
+    CHECK(n.nextDrink(10, {10, 30, 0, 0, 20}) == D::Wine);
+    // Winter: the automatic minimum covers the days without a harvest. A number the player chose stays.
+    n = {}; n.winterDays = 12;
+    CHECK(n.foodMinimum(10) == 240 && n.drinkMinimum(10) == 210);
+    n.winterDays = 3; CHECK(n.foodMinimum(10) == 120);
+    n.winterDays = 12; n.foodSetting = 50; CHECK(n.foodMinimum(10) == 50);
+
     CHECK(ColonyNeeds::percent(5, 10) == 50 && ColonyNeeds::percent(20, 10) == 100);
     CHECK(ColonyNeeds::percent(0, 0) == 100 && ColonyNeeds::percent(0, 10) == 0);
     if (!failures) std::puts("PASS: adjustable food and drink minimums.");

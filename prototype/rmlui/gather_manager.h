@@ -10,6 +10,7 @@
 struct GatherManager {
     struct Source { bool fell = false; double yield = 0; };   // items from one plant
     static constexpr int Radius = 30;      // tiles from home
+    static constexpr int Brewable = 8;     // fruit per settler that is enough for the distillery
     static constexpr int MaxOpen = 6;      // unfinished jobs per item
     bool enabled = true;
     bool danger = false;                   // set by the host while raiders are about
@@ -94,7 +95,9 @@ struct GatherManager {
         const auto have = ColonyWorkOrders::stock(game->inv(),ColonyShelter::base(game));
         const int food = orders.needs.foodMinimum(settlers) - have.food, drink = orders.needs.drinkMinimum(settlers) - have.drink;
         QString detail;
-        if (food > 0 || drink > 0) gather(game,"Fruit",qMax(food,drink),true,detail);
+        // Fruit for wine only until there is enough to brew from. The rest is up to the distillery.
+        const int brew = drink > 0 ? qMin(drink,Brewable*settlers - have.fruit) : 0;
+        if (food > 0 || brew > 0) gather(game,"Fruit",qMax(food,brew),true,detail);
         if (food > 0) for (const auto item : {"Berries","Vegetable"}) gather(game,item,food,true,detail);
     }
 
