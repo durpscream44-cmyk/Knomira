@@ -1,6 +1,7 @@
 #pragma once
 #include "colony_work_orders.h"
 #include "colony_shelter.h"
+#include "gear.h"
 #include "farm_manager.h"
 #include "gather_manager.h"
 #include "../../src/game/militarymanager.h"
@@ -239,7 +240,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     bool leaking = false;
     const bool guards = qEnvironmentVariableIntValue("KNOMIRA_RAID_SQUAD") == 1;
     unsigned int guardPlace = 0;
-    int alertChecks = 0, guardsPosted = 0;
+    int alertChecks = 0, guardsPosted = 0, guardsArmed = 0;
     while (GameState::tick < deadline) {
         const auto now = quint64(GameState::tick);
         recordEvents();
@@ -324,13 +325,24 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     const auto squad = game->mil()->squads().first().id;
                     for (int i = 0; i < 5; ++i) game->mil()->moveGnomeDown(game->gm()->gnomes()[i]->id());
                     game->mil()->setDuty(squad,{SquadDuty::DEFEND,guardPlace},true);
+                    // KNOMIRA_RAID_ARMED: two crossbows and three swords to fetch, with bolts for years.
+                    if (qEnvironmentVariableIntValue("KNOMIRA_RAID_ARMED")) {
+                        auto* inv = game->inv();
+                        const auto shelf = tiles.first();
+                        for (int i = 0; i < 5; ++i) {
+                            const bool bow = i < 2;
+                            Gear::give(game,game->gm()->gnomes()[i],{bow ? "Crossbow" : "Sword","None"});
+                            inv->createItem(shelf,bow ? "Crossbow" : "Sword",QList<unsigned int>{inv->createItem(shelf,bow ? "CrossbowBow" : "SwordBlade","Iron"),inv->createItem(shelf,bow ? "CrossbowStock" : "Hilt","Oak")});
+                        }
+                        for (int i = 0; i < 200; ++i) inv->createItem(shelf,"CrossbowBolt","Iron");
+                    }
                     std::printf("Guards %llu %d tiles behind the gate at %s\n",now,int(tiles.size()),qPrintable(gate.toString()));
                 }
             }
             if (guardPlace && game->tactics()->raidAlert()) {
                 ++alertChecks;
                 for (auto id : game->mil()->squads().first().gnomes)
-                    if (auto* g = game->gm()->gnome(id); g && game->mil()->place(guardPlace)->tiles.contains(g->getPos())) ++guardsPosted;
+                    if (auto* g = game->gm()->gnome(id); g && game->mil()->place(guardPlace)->tiles.contains(g->getPos())) { ++guardsPosted; const auto item = g->equipment().rightHandHeld.item; guardsArmed += item == "Sword" || item == "Crossbow"; }
             }
             // Nobody may leave while the gates are closed. Remember the last steps to explain it if someone does.
             if (shelter.phase == ColonyShelter::Phase::Closed) {
@@ -439,6 +451,11 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     if (useShelter) std::printf("Shelter closings %d admissions %d openDays %llu shutDays %llu\n",
         raidClosings,shelter.admissions,openTicks/day,shutTicks/day);
     if (seal) std::printf("Lanes closings %d reopenings %d\n",closings,reopenings);
+    if (guards) {
+        QStringList held;
+        for (auto* gnome : game->gm()->gnomes()) if (gnome->roleID()) held << QString("%1 %2 bolts").arg(gnome->equipment().rightHandHeld.item).arg(gnome->carriedBolts());
+        std::printf("Guards hold: %s. Shots %llu, hits %llu, armed when checked %d of %d\n",qPrintable(held.join(", ")),game->combat()->stats.shots,game->combat()->stats.shotHits,guardsArmed,guardsPosted);
+    }
     if (guards) std::printf("Guards posted %.1f of 5 during %d checks in raid alerts\n",alertChecks ? double(guardsPosted)/alertChecks : 0.0,alertChecks);
     std::printf("UnmatchedHauls %d\n",unmatched);
     require(!unmatched,"Unmatched stockpile dispatch or return");
