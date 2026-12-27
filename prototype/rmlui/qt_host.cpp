@@ -64,6 +64,7 @@
 #include "world_probe_actions.h"
 #include "colony_work_orders.h"
 #include "item_limits.h"
+#include "colony_alerts.h"
 #include "colony_shelter.h"
 #include "combat_controls.h"
 #include "work_priorities.h"
@@ -252,9 +253,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 79> WorldButtonIds{
-    "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+constexpr std::array<const char*, 86> WorldButtonIds{
+    "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", "squad_select", "squad_add", "squad_previous",
@@ -460,6 +461,8 @@ public:
         limits_.restore();
         shelter_.restore();
         work_.restore();
+        fields_.restore();
+        alerts_.restore();
     }
 
     void OpenJobs() {
@@ -676,6 +679,14 @@ public:
             }
         }
         if (jobsOpen_) RefreshJobs();
+        label("fields_status",EscapeRmlText(fields_.status + (fields_.zone.isEmpty() ? QString() : QString(" Zone: %1 tiles.").arg(fields_.zone.size()))));
+        label("fields_auto",fields_.enabled ? "Self-running ON" : "Self-running OFF");
+        label("fields_home",fields_.useHome ? "Near home ON" : "Near home OFF");
+        label("fields_zone",drawingZone_ ? "Stop drawing" : "Draw farm zone");
+        auto* chosen = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
+        label("fields_lock",chosen && fields_.locked.contains(chosen->id()) ? "Unlock selected farm" : "Lock selected farm");
+        label("alert_status",alerts_.list.isEmpty() ? "No alerts." : EscapeRmlText("Last alert: " + alerts_.list.first().text));
+        label("alert_pause",alerts_.pause ? "Alert pause ON" : "Alert pause OFF");
         label("shelter_status",EscapeRmlText(shelter_.status));
         label("shelter_toggle",shelter_.active() ? "Open gates" : "Call home and close gates");
         label("shelter_auto",shelter_.automatic ? "Close for raids ON" : "Close for raids OFF");
@@ -700,6 +711,39 @@ public:
         label("history_entries",text);
     }
 
+    void GoTo(const Position& at) {
+        if (!worldViewActive_ || !worldRenderer_ || at.isZero()) return;
+        worldRenderer_->onCenterCameraPosition(at);
+        GameState::viewLevel = at.z;
+        worldRenderer_->onRenderParamsChanged();
+        UpdateProbeRenderParams();
+        RefreshWorldCameraStatus();
+        requestUpdate();
+    }
+
+    void ColonyFields(const std::string& action) {
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!worldViewActive_ || !document_ || !game) return;
+        RestorePlans(game);
+        if (action == "alert_goto") { if (!alerts_.list.isEmpty()) GoTo(alerts_.list.first().at); }
+        else if (action == "alert_pause") alerts_.togglePause();
+        else if (action == "fields_auto") fields_.toggle();
+        else if (action == "fields_home") fields_.toggleHome();
+        else if (action == "fields_clear") fields_.clearZone();
+        else if (action == "fields_lock") {
+            if (auto* farm = selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr) fields_.toggleLock(farm->id());
+            else fields_.status = "Select a farm tile first.";
+        } else if (action == "fields_zone" && Global::sel) {
+            const bool stop = drawingZone_;
+            if (Global::sel->action() == "CreateFarm") Global::sel->clear();
+            designationActive_ = false;
+            if (!stop) ToggleFarmDesignation();
+            drawingZone_ = !stop && designationActive_;
+            RefreshDesignationMode();
+        }
+        ColonyHistory();
+    }
+
     void RefreshSimulationStatus() {
         if (!document_ || !engineProbe_ || !engineProbe_->hasGame()) return;
         if (worldViewActive_ && !worldIoPending_ && !engineProbe_->paused() && Global::eventConnector)
@@ -709,6 +753,11 @@ public:
             orders_.update(game);
             limits_.update(game);
             shelter_.watch(game);
+            fields_.update(game, orders_.enabled, orders_.needs, shelter_);
+            if (const auto alert = alerts_.update(game, fields_); alert && alerts_.pause) {
+                SetSimulationPaused(true);
+                GoTo(alert->at);
+            }
             // The shelter borrows the selection tool. Wait while the player is using it.
             if (Global::sel && Global::sel->action().isEmpty()) shelter_.update(game);
         }
@@ -888,9 +937,17 @@ public:
         auto* status = document_->GetElementById("farm_crop_status");
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
-        if (status) status->SetInnerRML(farm ? "Farm crop: " + (farm->plantType().isEmpty()
-            ? std::string("none") : farm->plantType().toHtmlEscaped().toStdString()) +
-            (farm->harvest() ? " | Harvest on" : " | Harvest off") : "Inspect a farm tile to change its crop.");
+        if (!status) return;
+        if (!farm) { status->SetInnerRML("Inspect a farm tile to change its crop."); return; }
+        std::string text = "Farm crop: " + (farm->plantType().isEmpty() ? std::string("none") : farm->plantType().toHtmlEscaped().toStdString()) +
+            (farm->harvest() ? " | Harvest on" : " | Harvest off");
+        if (const auto* crop = FarmManager::crop(farm->plantType())) {
+            const auto fit = FarmManager::fit(game, *crop);
+            text += "<br/>" + QString("%1 days to harvest, %2 food per 4x4, %3 seeds.").arg(crop->first).arg(16 * crop->amount * crop->value)
+                .arg(FarmManager::seeds(game, *crop)).toStdString();
+            if (fit != FarmManager::Fit::Good) text += "<br/><span style='color: #e07a5f;'>Will not work now: " + FarmManager::why(fit).toStdString() + ".</span>";
+        }
+        status->SetInnerRML(text);
     }
 
     void CycleFarmCrop() {
@@ -898,12 +955,10 @@ public:
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         auto* farm = game && selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr;
         if (farm) {
-            constexpr std::array<const char*, 5> crops{"Wheat", "Strawberry", "Carrot", "Potato", "Barley"};
-            const auto current = std::find_if(crops.begin(), crops.end(), [farm](const char* crop) {
-                return farm->plantType() == QLatin1String(crop);
-            });
-            const auto next = current == crops.end() || current + 1 == crops.end() ? crops.begin() : current + 1;
-            farm->setPlantType(QLatin1String(*next));
+            const auto& crops = FarmManager::crops();
+            int at = -1;
+            for (int i = 0; i < crops.size(); ++i) if (crops[i].id == farm->plantType()) at = i;
+            if (!crops.isEmpty()) farm->setPlantType(crops[(at + 1) % crops.size()].id);
         }
         RefreshFarmCropStatus();
     }
@@ -1154,6 +1209,7 @@ public:
     }
 
     void RefreshDesignationMode() {
+        if (!Global::sel || Global::sel->action() != "CreateFarm" || !designationActive_) drawingZone_ = false;
         const bool mining = Global::sel && Global::sel->action() == "Mine";
         const bool trees = Global::sel && Global::sel->action() == "FellTree";
         const bool stockpile = Global::sel && Global::sel->action() == "CreateStockpile";
@@ -1418,8 +1474,10 @@ public:
                                  &AggregatorSelection::signalCursorPos, this,
                                  [this](const QString& position) {
                     if (!document_) return;
-                    if (auto* cursor = document_->GetElementById("cursor_status"))
-                        cursor->SetInnerRML("Hover: " + position.toStdString());
+                    if (auto* cursor = document_->GetElementById("cursor_status")) {
+                        const bool zoned = position.split(' ',Qt::SkipEmptyParts).size() == 3 && fields_.zone.contains(Position(position).toInt());
+                        cursor->SetInnerRML("Hover: " + position.toStdString() + (zoned ? " | farm zone" : ""));
+                    }
                 }, Qt::QueuedConnection);
                 QObject::connect(Global::eventConnector->aggregatorSelection(),
                                  &AggregatorSelection::signalSelectTile, this,
@@ -2389,6 +2447,17 @@ protected:
                                 : "Cannot create a stockpile here. Select walkable floor.");
                             return;
                         }
+                        if (drawingZone_ && Global::sel->hasFirstClick()) {
+                            QList<Position> tiles;
+                            for (const auto& tile : selection) if (tile.second) tiles.append(tile.first);
+                            fields_.addZone(tiles);
+                            Global::sel->clear();
+                            designationActive_ = false;
+                            RefreshDesignationMode();
+                            if (status) status->SetInnerRML("Farm zone drawn. The colony plants it when food runs short.");
+                            ColonyHistory();
+                            return;
+                        }
                         const int before = engineProbe_->jobCount();
                         Position farmCandidate;
                         bool haveFarmCandidate = false;
@@ -3174,14 +3243,14 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "shelter_gate", "shelter_toggle", "shelter_auto", "work_open", "limit_prev", "limit_next", "limit_less", "limit_more", "history_colony", "history_battle", "history_newer", "history_older", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
                                "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
                                "squad_select", "squad_add", "squad_previous", "squad_next", "squad_remove",
                                "combat_missile", "teach_missile", "combat_healing", "teach_healing", "combat_beasts", "beast_enlist", "combat_guard", "beast_guard", "squad_raiders", "combat_exhaustion", "combat_practice",
-                               "world_pause", "world_resume", "world_normal", "world_fast",
+                               "world_pause", "world_resume", "world_normal", "world_fast", "alert_goto", "alert_pause",
 #endif
                                "controls_reset", "controls_back",
                                "controls_tab_menu", "controls_tab_world",
@@ -3358,6 +3427,9 @@ private:
     ColonyWorkOrders orders_;
     ItemLimits limits_;
     ColonyShelter shelter_;
+    FarmManager fields_;
+    ColonyAlerts alerts_;
+    bool drawingZone_ = false;
     WorkPriorities work_;
     JobsGrid jobs_;
     JobsGrid::Target jobsHover_;
@@ -3460,6 +3532,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleWallDesignation(true);
     } else if (id == "toggle_pasture_designation") {
         window_->TogglePastureDesignation();
+    } else if (id.rfind("fields_", 0) == 0 || id.rfind("alert_", 0) == 0) {
+        window_->ColonyFields(id);
     } else if (id == "cycle_farm_crop") {
         window_->CycleFarmCrop();
     } else if (id == "toggle_farm_harvest") {

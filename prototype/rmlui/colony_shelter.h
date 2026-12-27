@@ -176,6 +176,20 @@ struct ColonyShelter {
         return {};
     }
 
+    static Position homeTile(Game* game) { return home(game); }
+
+    // Ground inside a wall whose only openings are gates, without the lanes next to them. Empty without such a wall.
+    QSet<unsigned int> homeGround(Game* game) const {
+        const auto start = home(game);
+        if (gates.isEmpty() || start.isZero()) return {};
+        bool leak = false;
+        auto ground = inside(game, start, leak);
+        if (leak) return {};
+        for (const auto& gate : gates) for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x)
+            if (const Position at(gate.x + x, gate.y + y, gate.z); at.valid()) ground.remove(at.toInt());
+        return ground;
+    }
+
     // The one tile that still lets walkers out besides the gates. Zero when there is none or more than one.
     Position opening(Game* game) const {
         const auto start = home(game);

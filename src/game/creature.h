@@ -251,6 +251,8 @@ public:
 	/** @brief False from the moment of the fatal blow, before the unit has had its own turn to die. */
 	bool isAlive() const { return !m_isDead && !m_toDestroy && !( m_anatomy.status() & AS_DEAD ); }
 	bool isBattleBeast() const { return m_combat && m_combat->squadID; }
+	/** @brief Out cold from blood loss, whether or not the exhaustion rule makes it lie down. */
+	bool isUnconscious() const { return m_anatomy.status() & AS_UNCONSCIOUS; }
 
 	QString thoughtBubble() const;
 	void setThoughtBubble( QString thought );

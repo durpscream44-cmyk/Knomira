@@ -1,6 +1,7 @@
 #pragma once
 #include "colony_work_orders.h"
 #include "colony_shelter.h"
+#include "farm_manager.h"
 #include "../../src/game/militarymanager.h"
 #include "../../src/game/creaturemanager.h"
 
@@ -55,7 +56,11 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         if (plots>prior) std::printf("Order %llu plant %d strawberry plots total %d | free seeds %d\n",
                                     quint64(GameState::tick),plots-prior,plots,available);
     };
-    expand(32);
+    // Nobody plants or switches harvests, the colony does it around home.
+    const bool selfRunning = qEnvironmentVariableIntValue("KNOMIRA_SELF_RUNNING") == 1;
+    FarmManager fields;
+    fields.useHome = true;
+    if (!selfRunning) expand(32);
     // Keep the farms in the central square. Reserve the outer band for walls.
     const QRect zones[] = {{13,13,38,9},{22,42,8,9},{13,22,9,29},{42,22,9,16},
                            {42,38,9,4},{42,42,3,9},{30,42,12,9},
@@ -230,7 +235,8 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     while (GameState::tick < deadline) {
         const auto now = quint64(GameState::tick);
         recordEvents();
-        if (plots<144) {
+        if (selfRunning) fields.update(game,orders.enabled,orders.needs,shelter);
+        else if (plots<144) {
             int planted = 0;
             for (auto* farm : game->fm()->allFarms()) {
                 int total,tilled,count,ripe;
@@ -343,7 +349,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         const int fruit = inv->itemCount("Fruit","Strawberry");
         const int wine = inv->itemCount("Wine","Apple")+inv->itemCount("Wine","Strawberry");
         orders.update(game);
-        if ((harvesting && fruit > 530) || (!harvesting && fruit < 430)) {
+        if (!selfRunning && ((harvesting && fruit > 530) || (!harvesting && fruit < 430))) {
             harvesting = !harvesting;
             for (auto* f : game->fm()->allFarms()) f->setHarvest(harvesting);
             std::printf("Order %llu harvest %d fruit %d wine %d | avoid excess hauling and maintain winter food\n",

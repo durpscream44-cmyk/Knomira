@@ -1,0 +1,82 @@
+// Critical events that should not pass unnoticed: raids, attacks, settlers close to death and problems the
+// colony cannot solve alone. The screen pauses and jumps to them unless the player switched that off.
+#pragma once
+#include "farm_manager.h"
+#include "../../src/game/anatomy.h"
+#include "../../src/game/combat.h"
+#include "../../src/game/monster.h"
+#include <optional>
+
+struct ColonyAlerts {
+    struct Alert { QString text; Position at; quint64 tick = 0; };
+    static constexpr int Quiet = 600;       // ticks without fighting before the next attack counts as new
+    static constexpr int Kept = 10;
+
+    bool pause = true;
+    QList<Alert> list;                       // newest first
+
+    void save() const { GameState::colonyPlan.insert("Alerts",QVariantMap{{"Pause",pause}}); }
+    void restore() { *this = {}; pause = GameState::colonyPlan.value("Alerts").toMap().value("Pause",true).toBool(); }
+    void togglePause() { pause = !pause; save(); }
+
+    // The most urgent thing that is new since the last call.
+    std::optional<Alert> update(Game* game, const FarmManager& fields) {
+        if (!game || GameState::tick < nextCheck) return {};
+        nextCheck = GameState::tick + 10;
+        QList<Alert> fresh;
+        const auto add = [&](const QString& text, const Position& at) { fresh.append({text,at,GameState::tick}); };
+
+        QSet<unsigned int> living;
+        QMap<unsigned int,QPair<QString,Position>> now;
+        Gnome* struck = nullptr;
+        for (auto* gnome : game->gm()->gnomes()) {
+            if (gnome->isDead() || gnome->isOnMission()) { if (!gnome->isDead()) living.insert(gnome->id()); continue; }
+            living.insert(gnome->id());
+            now.insert(gnome->id(),{gnome->name(),gnome->getPos()});
+            const bool out = gnome->isUnconscious();
+            const int hunger = gnome->need("Hunger"), thirst = gnome->need("Thirst");
+            const auto once = [&](QSet<unsigned int>& told, bool bad, bool well, const QString& text) {
+                if (bad && !told.contains(gnome->id())) { told.insert(gnome->id()); add(gnome->name() + text,gnome->getPos()); }
+                else if (well) told.remove(gnome->id());
+            };
+            once(fainted,out,!out," is unconscious from blood loss.");
+            once(starving,hunger < -50,hunger > 0," is starving.");
+            once(parched,thirst < -50,thirst > 0," is dying of thirst.");
+            for (const auto& entry : gnome->aggroList())
+                if (const auto* enemy = game->cm()->creature(entry.id); enemy && !enemy->isDead() && Combat::adjacent(enemy->getPos(),gnome->getPos())) { struck = gnome; break; }
+        }
+        if (started) for (auto it = seen.begin(); it != seen.end(); ++it)
+            if (!living.contains(it.key())) add(it->first + " has died.",it->second);
+        seen = now;
+
+        int raiders = 0;
+        Position gate;
+        for (auto* monster : game->cm()->monsters())
+            if (monster->isRaider() && !monster->isDead() && !monster->isLeaving() && !raiders++) gate = monster->getPos();
+        const bool raid = raiders;
+        if (raid && !raided) add(raiders == 1 ? QString("Raid! A raider has arrived.") : QString("Raid! %1 raiders have arrived.").arg(raiders),gate);
+        raided = raid;
+        if (raid) lastFight = GameState::tick;     // the raid itself was already told
+        if (struck) {
+            if (!lastFight || GameState::tick - lastFight > Quiet) add(struck->name() + " is under attack.",struck->getPos());
+            lastFight = GameState::tick;
+        }
+        if (fields.needsPlayer && !asked) add(fields.status,ColonyShelter::homeTile(game));
+        asked = fields.needsPlayer;
+        started = true;
+
+        if (fresh.isEmpty()) return {};
+        for (const auto& alert : fresh) {
+            Global::logger().log(LogType::COLONY,"Alert: " + alert.text,0);
+            list.prepend(alert);
+        }
+        while (list.size() > Kept) list.removeLast();
+        return fresh.last();
+    }
+
+private:
+    quint64 nextCheck = 0, lastFight = 0;
+    bool raided = false, asked = false, started = false;
+    QMap<unsigned int,QPair<QString,Position>> seen;
+    QSet<unsigned int> fainted, starving, parched;
+};
