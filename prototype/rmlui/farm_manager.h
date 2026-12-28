@@ -134,16 +134,41 @@ struct FarmManager {
         return settlers * PerDay * (1 + c.value / (c.grain ? 50 : drinkValue)) * WinterFactor * Margin;
     }
 
+    // Food and drink are counted apart: wine needs fruit and beer needs grain, vegetables only feed.
+    struct Yield {
+        double drinks = 0, drinkFood = 0, food = 0;   // a day: pieces that can be brewed, what they would feed instead, and the rest
+        void add(const Crop& c, double tiles, double share = 1) {
+            const double items = tiles * c.itemsPerTile() * share;
+            if (c.item == "Fruit" || c.grain) { drinks += items; drinkFood += items * c.value; }
+            else food += items * c.value;
+        }
+        static double thirst(int settlers) { return settlers * PerDay / 40 * WinterFactor * Margin; }
+        static double hunger(int settlers) { return settlers * PerDay * WinterFactor * Margin; }
+        double missingDrinks(int settlers, double target) const { return qMax(0.0,target * thirst(settlers) - drinks); }
+        // What is brewed cannot be eaten.
+        double missingFood(int settlers, double target) const {
+            const double brewed = drinks > 0 ? qMin(1.0,target * thirst(settlers) / drinks) : 0;
+            return qMax(0.0,target * hunger(settlers) - food - (1 - brewed) * drinkFood);
+        }
+        bool enough(int settlers, double target) const { return missingDrinks(settlers,target) <= 0 && missingFood(settlers,target) <= 0; }
+    };
+
+    // What the fields give, without those on their way out.
+    static Yield fields(Game* game, const Farm* without = nullptr) {
+        Yield out;
+        for (auto* farm : game->fm()->allFarms())
+            if (const auto* grown = crop(farm->plantType()); grown && farm != without && !farm->runningOut()) out.add(*grown,farm->countTiles());
+        return out;
+    }
+
     // Tiles of this crop that would cover what the present fields do not. Whole rows of a block.
     int missingTiles(Game* game, const Crop& c) const {
-        double covered = 0; // share of the colony's needs that existing fields already meet
         const int settlers = int(game->gm()->gnomes().size());
-        for (auto* farm : game->fm()->allFarms())
-            if (const auto* grown = crop(farm->plantType()); grown && !farm->runningOut())
-                covered += farm->countTiles() * grown->foodPerTile() / needPerDay(settlers,*grown);
-        const double open = target() - covered;
-        if (open <= 0) return 0;
-        const int tiles = int(std::ceil(open * needPerDay(settlers,c) / c.foodPerTile()));
+        const auto have = fields(game);
+        const bool brewed = c.item == "Fruit" || c.grain;
+        double open = have.missingFood(settlers,target()) / c.foodPerTile();
+        if (brewed) open += have.missingDrinks(settlers,target()) / c.itemsPerTile();
+        const int tiles = int(std::ceil(open - 1e-6));
         return (tiles + Block - 1) / Block * Block;
     }
 
@@ -234,7 +259,7 @@ struct FarmManager {
             status = describe(game);
             shrink(game,settlers,shelter);
             // More than needed is only grown when the player asks for it.
-            if (surplus && surplus > extra && !shelter.danger() && !replanted && Workshop::growingSeason()) if (const auto* c = best(game); c && missingTiles(game,*c)) {
+            if (surplus && surplus > extra && !shelter.danger() && !replanted && Workshop::growingSeason() && !fields(game).enough(settlers,target())) {
                 extraWanted = true;
                 expand(game,settlers,shelter);
                 extraWanted = false;
@@ -293,12 +318,6 @@ private:
 
     double target() const { return 1 + qMax(extra,surplus) / 100.0; }
 
-    // Share of the colony's needs one field meets.
-    static double share(Farm* farm, int settlers) {
-        const auto* grown = crop(farm->plantType());
-        return grown ? farm->countTiles() * grown->foodPerTile() / needPerDay(settlers,*grown) : 0;
-    }
-
     static int spareSeeds(Game* game) {
         int spare = 0;
         for (const auto& c : crops()) spare += qMax(0,seedsLeft(game,c) - GrowManager::SeedsKept);
@@ -306,19 +325,18 @@ private:
     }
 
     // What farmsteads can add for two seasons from the seeds that are left over, at sixty percent of the open field.
-    static double farmsteads(Game* game, int settlers) {
-        int shops = 0;
-        for (auto* shop : game->wsm()->workshops()) shops += shop->type() == "Farmstead";
-        if (!shops) return 0;
-        double open = 3.0 * shops, share = 0;   // batches of five seeds in a day
+    static void farmsteads(Game* game, Yield& out) {
+        double open = 0;   // batches of five seeds in a day
+        for (auto* shop : game->wsm()->workshops()) open += shop->type() == "Farmstead" ? 3 : 0;
         auto list = crops();
         std::stable_sort(list.begin(),list.end(),[](const Crop& a, const Crop& b) { return a.amount * a.value > b.amount * b.value; });
         for (const auto& c : list) {
+            if (open <= 0) return;
             const double batches = std::min(open,qMax(0,seedsLeft(game,c) - GrowManager::SeedsKept) / 5.0 / (2 * SeasonDays));
             open -= batches;
-            share += batches * 5 * .6 * c.amount * c.value / needPerDay(settlers,c);
+            // As many tiles as would give the same harvest.
+            out.add(c,batches * 5 * .6 * c.amount / c.itemsPerTile());
         }
-        return share;
     }
 
     // After a season without a shortage, own fields beyond the need are given up one at a time, after their harvest.
@@ -341,18 +359,21 @@ private:
         if (extra > 0) { extra -= 25; enoughSince = now; save(); return; }
         if (swap && farmstead(game,shelter)) return;
 
-        double covered = farmsteads(game,settlers);
+        // The weakest crop first, and only a field without which there is still enough to eat and to drink.
+        QList<Farm*> mine;
+        for (auto* farm : game->fm()->allFarms())
+            if (own.contains(farm->id()) && !locked.contains(farm->id()) && !farm->runningOut() && crop(farm->plantType())) mine.append(farm);
+        std::sort(mine.begin(),mine.end(),[](Farm* a, Farm* b) {
+            const double x = crop(a->plantType())->foodPerTile(), y = crop(b->plantType())->foodPerTile();
+            return x != y ? x < y : a->id() > b->id();
+        });
         Farm* weakest = nullptr;
-        double least = 0;
-        for (auto* farm : game->fm()->allFarms()) {
-            if (farm->runningOut()) continue;
-            covered += share(farm,settlers);
-            const auto* grown = crop(farm->plantType());
-            if (!own.contains(farm->id()) || locked.contains(farm->id()) || !grown) continue;
-            const double worth = grown->foodPerTile();
-            if (!weakest || worth < least || (worth == least && farm->id() > weakest->id())) { weakest = farm; least = worth; }
+        for (auto* farm : mine) {
+            auto rest = fields(game,farm);
+            farmsteads(game,rest);
+            if (rest.enough(settlers,target())) { weakest = farm; break; }
         }
-        if (!weakest || covered - share(weakest,settlers) < target()) return;
+        if (!weakest) return;
         weakest->setRunningOut(true);
         note(QString("There was enough for %1 days, so %2 plots of %3 are given up after the harvest.").arg((now - enoughSince) / DayTicks).arg(weakest->countTiles()).arg(weakest->plantType()));
     }
@@ -459,7 +480,9 @@ private:
             else ask("Food is short and there are no seeds that would still ripen.");
             return;
         }
-        if (!missingTiles(game,*c)) {
+        // The best crop may be a vegetable while it is drinks that are missing.
+        const bool open = std::any_of(crops().begin(),crops().end(),[&](const Crop& next) { return fit(game,next) == Fit::Good && missingTiles(game,next) > 0; });
+        if (!open) {
             // Enough fields on paper. Give them time to carry, then plan for more.
             if (!grownTick) grownTick = now;
             if (now - grownTick < 4 * DayTicks || extra >= 200 || enoughSince) { status = "Food or drink is short. The planted fields have to ripen."; return; }

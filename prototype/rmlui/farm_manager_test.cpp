@@ -259,17 +259,27 @@ int main(int argc, char** argv) {
             };
             for (int i = 0; i < 5; ++i) { made << field(i % 3, i / 3); calm.own.insert(made.last()); }
             const auto players = field(2, 1);
+            fm->getFarm(players)->setPlantType("Strawberry");   // the only thing to brew from
+            for (int i = 0; i < 14; ++i) { Position spot = home; game->inv()->createItem(spot, "Seed", "Strawberry"); }
             for (int i = 0; i < 90; ++i) { Position spot = home; game->inv()->createItem(spot, "Seed", "Potato"); }
             GameState::seasonString = "Spring"; GameState::season = 0; GameState::day = 1;
             const auto pass = [&](int hours) { for (int t = 0; t < hours * 5; ++t) { feed(); feed(); advance(manager, 120); calm.update(game, true, none, shelter); GameState::day = 2; } };
             const auto leaving = [&] { int n = 0; for (auto* farm : fm->allFarms()) n += farm->runningOut(); return n; };
-            const auto sum = [&] { double covered = 0; for (auto* farm : fm->allFarms()) if (!farm->runningOut()) covered += farm->countTiles() * potato->foodPerTile() / FarmManager::needPerDay(int(game->gm()->gnomes().size()), *potato); return covered; };
+            const auto sum = [&] { const auto y = FarmManager::fields(game); const int n = int(game->gm()->gnomes().size()); return qMin(y.drinks / FarmManager::Yield::thirst(n), 1 - y.missingFood(n, 1) / FarmManager::Yield::hunger(n) + (y.enough(n, 1) ? 1 : 0)); };
+            const auto enough = [&](double target = 1) { return FarmManager::fields(game).enough(int(game->gm()->gnomes().size()), target); };
             pass(30);
             require(fm->countFarms() == 6 && !leaving(), "Gave a field up too early");
             std::printf("Fields cover %.2f of the need\n", sum());
             GameState::tick += FarmManager::EnoughDays * FarmManager::DayTicks;
             pass(1);
             require(leaving() == 1 && !fm->getFarm(players)->runningOut() && calm.status.contains("given up"), "Nothing was given up, or the wrong field");
+            // The only fruit is never given up, not even if it is the weakest or belongs to the manager.
+            {
+                FarmManager all = calm;
+                all.own.insert(players);
+                auto without = FarmManager::fields(game, fm->getFarm(players));
+                require(without.food > 0 && !without.enough(settlers, .1), "Vegetables count as drinks");
+            }
             // Short again: it is planted once more.
             calm.update(game, true, needs, shelter);
             GameState::tick += 120;
@@ -288,7 +298,7 @@ int main(int argc, char** argv) {
             require(fm->countFarms() <= 5 && fm->countFarms() >= 4, "The field was never cleared");
             for (int i = 0; i < 12; ++i) { GameState::tick += 2 * FarmManager::DayTicks; pass(12); }
             std::printf("In the end: %d farms, %.2f of the need, %d leaving\n", fm->countFarms(), sum(), leaving());
-            require(sum() >= 1 && sum() < 1 + 2 * 12 * potato->foodPerTile() / FarmManager::needPerDay(settlers, *potato) && fm->getFarm(players), "Gave up too much, too little or the player's field");
+            require(enough() && !enough(1.6) && fm->countFarms() == 3 && fm->getFarm(players), "Gave up too much, too little or the player's field");
 
             // The player wants more than needed: planted again without a shortage.
             const int less = plots();
@@ -317,7 +327,7 @@ int main(int argc, char** argv) {
             require(shop(), "No farmstead was built");
             for (int i = 0; i < 14; ++i) { GameState::tick += 2 * FarmManager::DayTicks; pass(12); }
             std::printf("Farmstead stands: %d plots before, %d after, fields cover %.2f\n", then, plots(), sum());
-            require(plots() < then && sum() < 1 && fm->getFarm(players), "The farmstead replaces nothing");
+            require(plots() < then && !enough() && fm->getFarm(players), "The farmstead replaces nothing");
         }
 
         // Alerts: a raid, a fight, starvation and a death are each told once.
