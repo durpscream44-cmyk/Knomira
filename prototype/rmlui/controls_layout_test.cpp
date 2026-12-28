@@ -9,6 +9,7 @@
 #include "controls_hit_test.h"
 #include "jobs_grid.h"
 #include "squad_grid.h"
+#include "line_chart.h"
 
 #include <cmath>
 
@@ -50,6 +51,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Could not initialize RmlUi core\n");
         return 2;
     }
+    LineChart::Register();
 
 #ifdef _WIN32
     if (!Rml::LoadFontFace("C:/Windows/Fonts/segoeui.ttf") &&
@@ -226,6 +228,45 @@ int main(int argc, char** argv) {
                             if (!e) { std::fprintf(stderr, "Squad backdrop leaves the map exposed\n"); status = 21; }
                         }
                     }
+                    // With the chart of the resource screen and two tips everything still fits.
+                    {
+                        const auto kept = grid.rows;
+                        grid.rows.clear();
+                        grid.rows.push_back(line("top", G::Top, "head", {100, 120, 120, 30, 90, 80, 100, 30, 270}));
+                        for (int i = 0; i < 2; ++i) grid.rows.push_back(line("tip:" + std::to_string(i), G::Top, "rule", {750, 100, 100}));
+                        grid.rows.push_back(line("heading", G::Top, "head", {250, 90, 100, 100, 150, 140}));
+                        for (int i = 0; i < 40; ++i) { grid.rows.push_back(line("good:" + std::to_string(i), G::Body, "member", {250, 90, 100, 100, 150, 140})); grid.rows.back().cells[0].style = G::Style(G::Line0 + i % 8); }
+                        grid.rows.push_back(line("foot", G::Foot, "foot", {190, 160}));
+                        element("squads_chart")->SetProperty("display", "block");
+                        element("squads_chart")->SetInnerRML("<div class='chart_legend'>Any food</div><div class='chart_side'><div class='chart_top'>200</div></div><linechart id='resource_chart'/><div class='chart_seasons'><div class='chart_season' style='left:25%;'>Summer</div></div>");
+                        for (auto size : {Rml::Vector2i(1024, 600), Rml::Vector2i(1280, 720), Rml::Vector2i(1920, 1080)}) {
+                            context->SetDimensions(size);
+                            const int high = G::ChartHeight(size.y);
+                            element("squads_chart")->SetProperty("height", std::to_string(high) + "px");
+                            for (int region = 0; region < G::Regions; ++region) element(G::Container(region))->SetInnerRML(grid.Html(region, size.x));
+                            element("squads_body")->SetProperty("max-height", std::to_string(G::BodyHeight(size.y - high - 4 - 2 * G::RowHeight)) + "px");
+                            element("squads_body")->SetScrollTop(0.f);
+                            grid.Paint(doc);
+                            context->Update();
+                            for (int r : {0, 1, 3, 4, 6, int(grid.rows.size()) - 1}) for (int c = 0; c < int(grid.rows[size_t(r)].cells.size()); ++c) {
+                                auto* e = doc->GetElementById(G::Id(r, c));
+                                const auto at = e->GetAbsoluteOffset(Rml::BoxArea::Border) + Rml::Vector2f(e->GetOffsetWidth() / 2.f, e->GetOffsetHeight() / 2.f);
+                                int fr = -1, fc = -1;
+                                if (!G::Resolve(context->GetElementAtPoint(at), fr, fc) || fr != r || fc != c || right(e) > size.x || at.y + e->GetOffsetHeight() / 2.f > size.y) {
+                                    std::fprintf(stderr, "Resource cell %d %d unreachable at %.0f %.0f in %d x %d\n", r, c, at.x, at.y, size.x, size.y);
+                                    status = 23;
+                                }
+                            }
+                            auto* chart = LineChart::From(doc->GetElementById("resource_chart"));
+                            if (!chart || chart->GetBox().GetSize().x < size.x * .8f || chart->GetBox().GetSize().y < 60) { std::fprintf(stderr, "No room for the chart\n"); status = 23; }
+                        }
+                        // Lines stay inside, highest value on top.
+                        const auto mesh = LineChart::Build({{{0, {{0, 0}, {1, 1}}}}, {}, {}, {}}, {200, 100});
+                        for (const auto& v : mesh.vertices) if (v.position.x < -3 || v.position.x > 203 || v.position.y < -3 || v.position.y > 103) status = 24;
+                        if (mesh.vertices.empty() || status == 24) { std::fprintf(stderr, "Chart lines leave the chart\n"); status = 24; }
+                        element("squads_chart")->SetProperty("display", "none");
+                        grid.rows = kept;
+                    }
                     // The cursor skips labels, moves by position and stays with its row.
                     grid.row = 0; grid.col = 0;
                     grid.Move(1, 0);
@@ -350,7 +391,7 @@ int main(int argc, char** argv) {
                                          alert->GetAbsoluteLeft(), right(alert), right(hud));
                             status = 16;
                         }
-                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "alert_goto", "alert_pause", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
+                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "alert_goto", "alert_pause", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
                                         "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }

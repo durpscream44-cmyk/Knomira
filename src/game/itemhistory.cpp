@@ -87,6 +87,7 @@ void ItemHistory::serialize( QVariantMap& out )
 			dayData.append( itemData );
 		}
 		vmDay.insert( "Data", dayData );
+		if ( day.folded ) vmDay.insert( "Span", day.span );
 		days.append( vmDay );
 	}
 
@@ -127,6 +128,9 @@ void ItemHistory::serialize( QVariantMap& out )
  */
 void ItemHistory::deserialize( const QVariantMap& in )
 {
+	// Without a history the counts of the items just loaded are kept.
+	m_startUp = false;
+	if ( in.value( "Days" ).toList().isEmpty() ) return;
 	reset();
 
 	auto vlItems = in.value( "Items" ).toList();
@@ -157,6 +161,8 @@ void ItemHistory::deserialize( const QVariantMap& in )
 		ihd.day    = vmDay.value( "Day" ).toInt();
 		ihd.season = vmDay.value( "Season" ).toInt();
 		ihd.year   = vmDay.value( "Year" ).toInt();
+		ihd.folded = vmDay.contains( "Span" );
+		ihd.span   = qMax( 1, vmDay.value( "Span", 1 ).toInt() );
 
 		auto vlItemData = vmDay.value( "Data" ).toList();
 
@@ -211,6 +217,74 @@ void ItemHistory::deserialize( const QVariantMap& in )
 		ihd.dayData  = dd;
 		m_currentDay = ihd;
 	}
+	fold();
+	// From here on items are made and used, not set up.
+	m_startUp = false;
+}
+
+/** @brief The colony starts: from now on items count as made and used. */
+void ItemHistory::finishStart()
+{
+	m_startUp           = false;
+	m_currentDay.day    = GameState::day;
+	m_currentDay.season = GameState::season;
+	m_currentDay.year   = GameState::year;
+}
+
+/** @brief Adds up the days older than a year by season, so a long game does not grow without end. */
+void ItemHistory::fold()
+{
+	int first = 0; // oldest single day
+	while ( first < m_data.size() && m_data[first].folded ) ++first;
+	while ( m_data.size() - first > DaysKept )
+	{
+		auto& day = m_data[first];
+		if ( first == 0 || m_data[first - 1].season != day.season || m_data[first - 1].year != day.year )
+		{
+			day.folded = true;
+			++first;
+			continue;
+		}
+		auto& sum = m_data[first - 1];
+		sum.day   = day.day;
+		sum.span += day.span;
+		for ( auto item = day.dayData.data.cbegin(); item != day.dayData.data.cend(); ++item )
+		{
+			auto& mats = sum.dayData.data[item.key()];
+			for ( auto mat = item.value().cbegin(); mat != item.value().cend(); ++mat )
+			{
+				auto& values = mats[mat.key()];
+				values.total = mat->total;
+				values.plus += mat->plus;
+				values.minus += mat->minus;
+			}
+		}
+		m_data.removeAt( first );
+	}
+}
+
+QVector<IH_point> ItemHistory::points( const QStringList& items ) const
+{
+	QVector<IH_point> out;
+	out.reserve( m_data.size() + 1 );
+	const auto add = [&]( const IH_day& day ) {
+		IH_point point { day.day, day.season, day.year, day.span };
+		for ( const auto& item : items )
+		{
+			const auto found = day.dayData.data.constFind( item );
+			if ( found == day.dayData.data.cend() ) continue;
+			for ( const auto& values : *found )
+			{
+				point.total += values.total;
+				point.plus += values.plus;
+				point.minus += values.minus;
+			}
+		}
+		out.append( point );
+	};
+	for ( const auto& day : m_data ) add( day );
+	add( m_currentDay );
+	return out;
 }
 
 /** @brief Clear all history data and re-enter startup mode. */
@@ -242,6 +316,7 @@ void ItemHistory::onTick( bool dayChanged )
 void ItemHistory::newDay()
 {
 	m_data.push_back( m_currentDay );
+	fold();
 	m_currentDay.day    = GameState::day;
 	m_currentDay.season = GameState::season;
 	m_currentDay.year   = GameState::year;

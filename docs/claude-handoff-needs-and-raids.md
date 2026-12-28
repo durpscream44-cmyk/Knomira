@@ -395,3 +395,12 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Hammers** delay the next blow by 15 ticks, 25 percent of the hits (warhammer 35).
 - Archers with a second weapon stand their ground instead of stepping back, unless somebody else holds the enemy or it is pinned.
 - `squad_raid_test`, one settler with skill 5 against a wolf, 96 fights each, won: crossbow 12, with limb shots 33, with dagger 27, with both 29, with sword and limb shots 31, sword only 2. The fight is stopped when a body part falls to 35 percent. Whole squads with two archers against 7 or 9 raiders: no measurable difference in 30 paired raids each.
+
+## T148: Resource screen and adviser
+
+- **Screen** (N, left stick click, or RESOURCES in the panel): stock, made and used per day of every item, all food and all drink. A click on a name draws it, eight lines at most, each keeps its color. Season, year or all years. Dashed lines are targets, with a single line the days below its target are red. The target can be set right in the list.
+- It uses the frame, cursor and controls of the squad screen (`SquadGrid`), rows come from `resource_board.h`, lines from the element `<linechart>` (`line_chart.h`, data in `chart_data.h`).
+- **ItemHistory**: one year day by day, older days added up by season (`fold`), so a long game no longer grows with every day. Old saves are folded while loading.
+- **Fixed**: after loading a save, nothing counted as made or used any more, because the history stayed in its set-up state.
+- **Adviser** (`adviser.h`), once a day: targets that stay short and why, workshops whose output is full, goods that run out within four days (offers a target), goods that pile up and the most valuable piece built workshops can make of them, things never made first (offers the order), work nobody does. "Not now" hides a tip for a season. "Adviser may order" is off by default and then places one piece a day in an idle workshop.
+- `resource_test` covers all of it, including saving in the middle. Everything lost, burnt or eaten counts as used, the history does not know why.

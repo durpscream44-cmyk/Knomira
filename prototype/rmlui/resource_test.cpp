@@ -1,0 +1,246 @@
+// Resource screen and adviser: what the history records, how it is folded and saved, and which advice comes of it.
+#include <QPointer>
+#include "embark_world.h"
+#include "resource_board.h"
+#include "../../src/base/config.h"
+#include "../../src/base/io.h"
+#include "../../src/base/io_data_root.h"
+#include "../../src/base/util.h"
+#include "../../src/game/gamemanager.h"
+#include "../../src/game/gnome.h"
+#include "../../src/game/gnomemanager.h"
+#include "../../src/game/itemhistory.h"
+#include "../../src/game/newgamesettings.h"
+#include "../../src/gui/eventconnector.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+
+#ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
+#error Resource test requires the isolated data root
+#endif
+
+static void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+static void advance(GameManager& manager, int ticks) {
+    auto* game = manager.game();
+    require(game, "No active game");
+    manager.setPaused(false);
+    for (auto* timer : game->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly)) timer->stop();
+    for (int i = 0; i < ticks; ++i) game->loop();
+    manager.setPaused(true);
+}
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("ALSOFT_DRIVERS", "null");
+    QApplication app(argc, argv);
+    const QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
+    if (qEnvironmentVariableIntValue("KNOMIRA_RUN_RESOURCES") != 1 || content.isEmpty()) {
+        qInfo("SKIP: set KNOMIRA_RUN_RESOURCES=1 and authorized KNOMIRA_TEST_CONTENT_DIR");
+        return 77;
+    }
+    try {
+        require(QDir::isAbsolutePath(content) && QFileInfo::exists(content + "/tilesheet/default.png"), "Invalid authorized content directory");
+        QTemporaryDir root;
+        require(root.isValid(), "Could not allocate temporary root");
+        QFile marker(root.filePath(".knomira-isolated-test-root"));
+        require(marker.open(QIODevice::WriteOnly) && marker.write("resources\n") > 0, "Could not mark temporary root");
+        marker.close();
+        const QString canonical = QDir(root.path()).canonicalPath();
+        qputenv("KNOMIRA_TEST_DATA_ROOT", canonical.toLocal8Bit());
+        require(Knomira::DataPaths::validateIsolatedTestRoot(canonical) == canonical && IO::getDataFolder() == canonical, "Unsafe data root");
+        Config config;
+        require(config.valid(), "Config initialization failed");
+        Global::cfg = &config;
+        require(DB::init(), "Database initialization failed");
+        DB::initStructs();
+        require(Strings::gi().init(), "Strings initialization failed");
+        config.set("dataPath", content);
+        config.set("CurrentVersion", "0.9.0.0");
+        GameManager manager;
+        auto* connector = manager.eventConnector();
+        QObject::connect(connector, &EventConnector::signalHeartbeat, connector, &EventConnector::onHeartbeatResponse);
+        configureEmbarkWorld(Global::newGameSettings, 4);
+        Global::newGameSettings->setSeed("120531");
+        Global::newGameSettings->setPeaceful(true);
+        std::srand(120531);
+        connector->onStartNewGame();
+        auto* game = manager.game();
+        require(game && game->gm()->gnomes().size() == 4, "Could not start test colony");
+        const Position home = game->gm()->gnomes().first()->getPos();
+        const auto last = [&](const char* item) { return game->ih()->points({item}).last(); };
+
+        // Counting what is made and used, and not what the colony starts with.
+        require(!last("Plank").plus && last("Plank").year == GameState::year && last("Plank").day == GameState::day, "The starting goods count as made");
+        const auto make = [&](const char* item, const char* material, int amount) { for (int i = 0; i < amount; ++i) game->inv()->createItem(home, item, material); };
+        const auto use = [&](const char* item, int amount) { for (auto id : game->inv()->getClosestItems(home, true, QString(item), QString("any"), amount).mid(0, amount)) game->inv()->destroyObject(id); };
+        const int before = last("Plank").total;
+        make("Plank", "Pine", 5); make("Plank", "Oak", 3); use("Plank", 2);
+        std::printf("Before: planks %d made %d used %d, had %d\n", last("Plank").total, last("Plank").plus, last("Plank").minus, before);
+        require(last("Plank").plus == 8 && last("Plank").minus == 2 && last("Plank").total == before + 6, "Wrong counts");
+
+        // Ninety days. Only the last year is kept day by day, the sums stay.
+        const auto day = [&] {
+            if (++GameState::day > 12) { GameState::day = 1; if (++GameState::season == 4) { GameState::season = 0; ++GameState::year; } }
+            game->ih()->onTick(true);
+        };
+        QElapsedTimer clock;
+        clock.start();
+        for (int i = 0; i < 90; ++i) { day(); make("Plank", "Pine", 6); use("Plank", 3); make("Rod", "Iron", 1); }
+        std::printf("Ninety days took %lld ms, %d records\n", (long long)clock.elapsed(), game->ih()->records());
+        const auto check = [&](const char* when) {
+            const auto points = game->ih()->points({"Plank"});
+            int days = 0, made = 0, used = 0;
+            for (const auto& p : points) { days += p.span; made += p.plus; used += p.minus; }
+            std::printf("%s: %d records for %d days, %d made, %d used, %d in stock\n", when, int(points.size()), days, made, used, points.last().total);
+            require(days == 91 && made == 8 + 90 * 6 && used == 2 + 90 * 3 && points.last().total == before + 6 + 270, "The history lost something");
+            require(points.size() <= ItemHistory::DaysKept + 1 + 5 && points.first().span > 1 && points.last().span == 1, "The history was not added up");
+            require(int(game->inv()->itemCountWithInJob("Plank", "Pine") + game->inv()->itemCountWithInJob("Plank", "Oak")) == points.last().total, "The stock is not what lies there");
+        };
+        check("Before saving");
+
+        // The board: rows, chart and choices.
+        ItemLimits limits;
+        ResourceBoard board;
+        clock.restart();
+        auto rows = board.rows(game, limits, 100, 80);
+        std::printf("Board with %d rows in %lld ms\n", int(rows.size()), (long long)clock.elapsed());
+        const auto find = [&](const std::string& key) -> const SquadRows::Row* { for (const auto& row : rows) if (row.key == key) return &row; return nullptr; };
+        require(find("good:food") && find("good:Plank") && find("good:Plank")->cells[2].text == "6.0" && find("good:Plank")->cells[3].text == "3.0" && find("good:Plank")->cells[4].text == "Piling up", "Wrong numbers on the board");
+        for (const auto& row : rows) { int width = 0; for (const auto& cell : row.cells) width += cell.width; require(width <= SquadRows::Units, "A row is too wide"); }
+        board.act(game, limits, "foot", "clear", 1);
+        board.act(game, limits, "good:Plank", "show", 1);
+        for (int view = 0; view < ResourceBoard::Views; ++view) for (int range = 0; range < ResourceBoard::Ranges; ++range) {
+            board.view = view; board.range = range;
+            const auto picture = board.picture(game, limits, 100, 80);
+            require(picture.data.lines.size() == 1 && picture.data.lines[0].points.size() > 2 && !picture.seasons.isEmpty(), "No line on the chart");
+            float x = -1;
+            for (const auto& p : picture.data.lines[0].points) { require(p.x > x && p.x <= 1 && p.y >= 0 && p.y <= 1, "A point outside of the chart"); x = p.x; }
+        }
+        board.view = ResourceBoard::Made;
+        require(board.picture(game, limits, 100, 80).top == 8, "Wrong scale");
+        board.view = ResourceBoard::Stock;
+        limits.minimums["Plank"] = 200;
+        require(!board.picture(game, limits, 100, 80).data.bands.empty() && board.picture(game, limits, 100, 80).data.levels.size() == 1, "Days below the target are not marked");
+        limits.minimums.clear();
+        const QStringList many{"RawWood", "Rod", "food", "drink", "RawStone", "Block", "Bar", "Bread"};
+        for (const auto& id : many) board.act(game, limits, "good:" + id.toStdString(), "show", 1);
+        require(board.shown.size() == 8 && !board.shown.contains("Bread"), "Too many lines");
+        board.act(game, limits, "good:Rod", "show", 1);
+        board.act(game, limits, "good:Bread", "show", 1);
+        require(board.shown.indexOf("Bread") == 2 && board.shown.indexOf("drink") == 4, "Lines change their color");
+        ResourceBoard again;
+        again.restore();
+        require(again.shown == board.shown && again.view == board.view, "The choices are not saved");
+
+        // Advice: planks pile up and a woodcarver could use them.
+        auto* world = game->w();
+        const auto shop = [&](const QString& type) -> Workshop* {
+            for (int y = 8; y < Global::dimY - 12; y += 4) for (int x = 8; x < Global::dimX - 12; x += 4) {
+                Position at(x, y, home.z);
+                bool flat = true;
+                for (int dy = -1; dy < 5 && flat; ++dy) for (int dx = -1; dx < 5 && flat; ++dx) flat = world->isWalkableGnome(Position(x + dx, y + dy, home.z)) && !game->wsm()->workshopAt(Position(x + dx, y + dy, home.z));
+                if (!flat) continue;
+                return game->wsm()->addWorkshop(type, at, 0);
+            }
+            return nullptr;
+        };
+        const WorkerCoverage::Report workers;
+        Adviser adviser;
+        adviser.update(game, limits, workers);
+        const auto tip = [&](const QString& key) { for (int i = 0; i < adviser.tips.size(); ++i) if (adviser.tips.at(i).key == key) return i; return -1; };
+        require(tip("much:Plank") < 0, "Advice for a workshop nobody has");
+        auto* carver = shop("Woodcarver");
+        require(carver, "No room for a workshop");
+        adviser.update(game, limits, workers);
+        require(tip("much:Plank") < 0, "Looked twice in one day");
+        adviser.update(game, limits, workers, true);
+        require(tip("much:Plank") >= 0, "No advice for a surplus");
+        std::printf("Tip: %s [%s]\n", qPrintable(adviser.tips.at(tip("much:Plank")).text), qPrintable(adviser.tips.at(tip("much:Plank")).button));
+        require(adviser.tips.at(tip("much:Plank")).item == "WoodStatue" && carver->jobList().isEmpty(), "Not the most valuable piece, or ordered without asking");
+        std::printf("Answer: %s\n", qPrintable(adviser.press(game, limits, tip("much:Plank"))));
+        require(carver->jobList().size() == 1 && carver->jobList().first().craftID == "WoodStatue", "The order was not placed");
+        adviser.update(game, limits, workers, true);
+        require(tip("much:Plank") < 0, "The advice comes back at once");
+        Adviser later;
+        later.restore();
+        require(later.hidden.contains("much:Plank"), "Hidden advice is not saved");
+
+        // Allowed to order by itself: once a day, only while the workshop is idle.
+        carver->cancelJob(carver->jobList().first().id);
+        adviser.hidden.clear();
+        adviser.orders = true;
+        adviser.update(game, limits, workers, true);
+        require(carver->jobList().isEmpty(), "Ordered again on the same day");
+        day();
+        adviser.update(game, limits, workers);
+        require(carver->jobList().size() == 1, "The adviser did not order");
+        day();
+        adviser.update(game, limits, workers);
+        require(carver->jobList().size() == 1, "The adviser fills the queue");
+
+        // Something runs out: a target is offered.
+        const int left = last("Plank").total;
+        for (int i = 0; i < 12; ++i) { day(); use("Plank", (left - 30) / 12); }
+        adviser.update(game, limits, workers, true);
+        require(tip("much:Plank") < 0 && (tip("empty:Plank") >= 0) == limits.choices(game).contains("Plank"), "Wrong advice for planks that run out");
+        require(shop("Sawmill"), "No room for a sawmill");
+        adviser.update(game, limits, workers, true);
+        require(tip("empty:Plank") >= 0, "No advice for planks that run out");
+        std::printf("Tip: %s [%s]\n", qPrintable(adviser.tips.at(tip("empty:Plank")).text), qPrintable(adviser.tips.at(tip("empty:Plank")).button));
+        adviser.press(game, limits, tip("empty:Plank"));
+        require(limits.minimums.value("Plank") >= 50, "The target was not set");
+
+        // A target that stays short, with its reason.
+        limits.restocking.insert("Plank");
+        limits.notes["Plank"] = "Waiting for an idle workshop.";
+        for (int i = 0; i < 3; ++i) { day(); use("Plank", 2); }
+        adviser.update(game, limits, workers);
+        require(tip("below:Plank") >= 0 && adviser.tips.at(tip("below:Plank")).text.contains("second"), "No advice for a target that stays short");
+        std::printf("Tip: %s\n", qPrintable(adviser.tips.at(tip("below:Plank")).text));
+        for (int i = 0; i < 20; ++i) { auto at = carver->outputPos(); game->inv()->createItem(at, "Statuette", "Pine"); }
+        adviser.update(game, limits, workers, true);
+        require(tip("full:" + QString::number(carver->id())) >= 0, "No advice for a full workshop");
+
+        // Saved and loaded, the counting goes on. It used to stop.
+        const auto kept = game->ih()->points({"Plank", "Rod"});
+        connector->onSaveGame();
+        QString folder = canonical + "/save";
+        for (int level = 0; level < 2; ++level) {
+            const auto entries = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+            require(!entries.isEmpty(), "No save was written");
+            folder += "/" + entries.first();
+        }
+        connector->onEndGame();
+        connector->onLoadGame(folder);
+        game = manager.game();
+        require(game, "Could not load the save");
+        const auto loaded = game->ih()->points({"Plank", "Rod"});
+        require(loaded.size() == kept.size(), "Records were lost");
+        for (int i = 0; i < kept.size(); ++i) require(loaded[i].span == kept[i].span && loaded[i].plus == kept[i].plus && loaded[i].minus == kept[i].minus && loaded[i].total == kept[i].total && loaded[i].season == kept[i].season, "A record changed while saving");
+        const auto now = last("Plank");
+        game->inv()->createItem(home, "Plank", "Pine");
+        require(last("Plank").plus == now.plus + 1 && last("Plank").total == now.total + 1, "Nothing is counted after loading");
+        advance(manager, 100);
+        Global::cfg = nullptr;
+        qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+        std::puts("PASS: resource history, screen and adviser.");
+        return 0;
+    } catch (const std::exception& error) {
+        std::fflush(stdout);
+        std::fprintf(stderr, "Resources: %s\n", error.what());
+        std::fflush(stderr);
+        std::_Exit(1);
+    }
+}

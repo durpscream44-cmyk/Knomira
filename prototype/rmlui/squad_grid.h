@@ -15,6 +15,8 @@ struct SquadGrid : SquadRows {
 
     static const char* Container(int region) { return region == Top ? "squads_top" : region == Body ? "squads_body" : "squads_foot"; }
     static int BodyHeight(int height) { return std::max(96, height - 316); }
+    // The chart of the resource screen takes a fifth of the window.
+    static int ChartHeight(int height) { return std::clamp(height / 5, 110, 320); }
     static float Scale(int width) { return std::clamp(float(width - Frame) / Units, .9f, 1.6f); }
     static std::string Id(int r, int c) { return "squads_cell_" + std::to_string(r) + "_" + std::to_string(c); }
 
@@ -52,7 +54,7 @@ struct SquadGrid : SquadRows {
                 if (!e) continue;
                 const auto& cell = *At(r, c);
                 static const char* const looks[] = {"squads_label", "squads_button", "squads_on", "squads_off", "squads_warn"};
-                std::string names = std::string("squads_cell ") + looks[cell.style];
+                std::string names = "squads_cell " + (cell.style < Line0 ? std::string(looks[cell.style]) : "squads_line squads_line" + std::to_string(cell.style - Line0));
                 if (r == row && c == col) names += " squads_cursor";
                 if (e->GetInnerRML() != cell.text) e->SetInnerRML(cell.text);
                 if (e->GetClassNames() != names) e->SetClassNames(names);

@@ -75,6 +75,8 @@
 #include "combat_controls.h"
 #include "work_priorities.h"
 #include "jobs_grid.h"
+#include "line_chart.h"
+#include "resource_board.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -259,9 +261,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 92> WorldButtonIds{
+constexpr std::array<const char*, 93> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", 
@@ -481,6 +483,7 @@ public:
         work_.restore();
         fields_.restore();
         alerts_.restore();
+        stores_.restore();
     }
 
     void OpenJobs() {
@@ -842,6 +845,7 @@ public:
                 coverageCheck_ = GameState::tick + 600;
                 coverage_ = WorkerCoverage::check(game, work_);
             }
+            stores_.adviser.update(game, limits_, coverage_);
             if (const auto alert = alerts_.update(game, fields_, coverage_); alert && alerts_.pause) {
                 SetSimulationPaused(true);
                 GoTo(alert->at);
@@ -870,6 +874,9 @@ public:
         const auto status = EscapeRmlText(SquadBoard::summary(game));
         if (auto* element = document_->GetElementById("squad_status"))
             if (element->GetInnerRML() != status) element->SetInnerRML(status);
+        const auto advice = EscapeRmlText(stores_.summary());
+        if (auto* element = document_->GetElementById("resource_status"))
+            if (element->GetInnerRML() != advice) element->SetInnerRML(advice);
     }
 
     // Draws a defend position (1) or patrol area (2) on the map, for the squad chosen on the squad screen.
@@ -884,12 +891,24 @@ public:
             status->SetInnerRML(kind == 2 ? "Patrol area: click two corners. Right-click cancels." : "Defend position: click two corners. Right-click cancels.");
     }
 
-    void OpenSquads() {
+    // Squads and resources share the frame, the buttons and the cursor.
+    void OpenResources() { OpenSquads(true); }
+
+    void OpenSquads(bool resources = false) {
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         if (!worldViewActive_ || !document_ || worldIoPending_ || !game || game->gm()->gnomes().isEmpty()) return;
         if (jobsOpen_) CloseJobs();
         RestorePlans(game);
         squadsOpen_ = true;
+        showsResources_ = resources;
+        chartDrawn_ = 0;
+        const auto put = [&](const char* id, const char* text) { if (auto* e = document_->GetElementById(id)) e->SetInnerRML(text); };
+        put("squads_title",resources ? "Resources" : "Squads");
+        put("squads_help",resources
+            ? "Click a name to draw it on the chart. Click a target for more, right-click for less. Or use the arrow keys, Enter and Backspace. Controller: A next, X previous, B closes."
+            : "Click for the next choice, right-click for the previous one. Green is on or worn, red is hurt or still missing. Or use the arrow keys, Enter and Backspace. Controller: A next, X previous, B closes.");
+        if (resources) stores_.adviser.update(game,limits_,coverage_,true);
+        if (auto* chart = document_->GetElementById("squads_chart")) chart->SetProperty("display",resources ? "block" : "none");
         squadsHover_ = false;
         squadsMessage_.clear();
         squadsWidth_ = 0;
@@ -915,10 +934,26 @@ public:
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         if (!squadsOpen_ || !document_ || !context_) return;
         if (!game || game->gm()->gnomes().isEmpty()) { CloseSquads(); return; }
-        auto rows = board_.rows(game);
+        const int settlers = int(game->gm()->gnomes().size());
+        const int food = orders_.needs.foodMinimum(settlers), drink = orders_.needs.drinkMinimum(settlers);
+        auto rows = showsResources_ ? stores_.rows(game,limits_,food,drink) : board_.rows(game);
         const auto size = context_->GetDimensions();
+        int above = 0;
+        if (showsResources_) {
+            const int high = SquadGrid::ChartHeight(size.y);
+            for (const auto& row : rows) above += row.region == SquadGrid::Top ? SquadGrid::RowHeight : 0;
+            above += high + 4 - 2 * SquadGrid::RowHeight;
+            const quint64 hour = GameState::tick / 600 + 1;
+            if (auto* chart = document_->GetElementById("squads_chart"); chart && (chartDrawn_ != hour || squadsWidth_ != size.x)) {
+                chartDrawn_ = hour;
+                chart->SetProperty("height",std::to_string(high) + "px");
+                auto picture = stores_.picture(game,limits_,food,drink);
+                chart->SetInnerRML(ResourceBoard::frame(picture));
+                if (auto* lines = LineChart::From(document_->GetElementById("resource_chart"))) lines->Set(std::move(picture.data));
+            }
+        }
         auto* body = document_->GetElementById("squads_body");
-        if (body) body->SetProperty("max-height",std::to_string(SquadGrid::BodyHeight(size.y)) + "px");
+        if (body) body->SetProperty("max-height",std::to_string(SquadGrid::BodyHeight(size.y - above)) + "px");
         const bool rebuild = squadsWidth_ != size.x || !grid_.SameBoxes(rows);
         const auto* at = grid_.At(grid_.row,grid_.col);
         const std::string key = at ? grid_.rows[size_t(grid_.row)].key : std::string(), act = at ? at->act : std::string();
@@ -937,7 +972,7 @@ public:
             const int r = squadsHover_ ? squadsHoverRow_ : grid_.row, c = squadsHover_ ? squadsHoverCol_ : grid_.col;
             const auto* cell = grid_.At(r,c);
             const auto text = !squadsMessage_.isEmpty() ? EscapeRmlText(squadsMessage_)
-                : cell && !cell->act.empty() ? EscapeRmlText(board_.hint(game,grid_.rows[size_t(r)].key,cell->act)) : std::string();
+                : cell && !cell->act.empty() ? EscapeRmlText(showsResources_ ? stores_.hint(game,grid_.rows[size_t(r)].key,cell->act) : board_.hint(game,grid_.rows[size_t(r)].key,cell->act)) : std::string();
             if (detail->GetInnerRML() != text) detail->SetInnerRML(text);
         }
     }
@@ -948,6 +983,15 @@ public:
         if (!squadsOpen_ || worldIoPending_ || !game || !SquadGrid::Usable(cell)) return;
         const auto act = cell->act, key = grid_.rows[size_t(grid_.row)].key;
         if (act == "close") { CloseSquads(); return; }
+        if (showsResources_) {
+            chartDrawn_ = 0;
+            squadsMessage_ = stores_.act(game,limits_,key,act,step);
+            if (squadsMessage_ == "jobs") { CloseSquads(); OpenJobs(); return; }
+            RefreshSquads();
+            pendingSquadsScroll_ = !squadsHover_;
+            requestUpdate();
+            return;
+        }
         if (act == "draw_defend" || act == "draw_patrol") {
             CloseSquads();
             DrawPlace(act == "draw_patrol" ? 2 : 1);
@@ -990,7 +1034,7 @@ public:
         else if (key == Qt::Key_Left) MoveSquads(0,-1);
         else if (key == Qt::Key_Right) MoveSquads(0,1);
         else if (event->isAutoRepeat()) return;
-        else if (key == Qt::Key_Escape || controls_.keyMatches("squads",KnomiraInput::Profile::normalizeKey(key,int(event->modifiers() & ~Qt::KeypadModifier)))) CloseSquads();
+        else if (key == Qt::Key_Escape || controls_.keyMatches(showsResources_ ? "resources" : "squads",KnomiraInput::Profile::normalizeKey(key,int(event->modifiers() & ~Qt::KeypadModifier)))) CloseSquads();
         else if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space || key == Qt::Key_Plus || key == Qt::Key_Equal) { squadsHover_ = false; ApplySquads(1); }
         else if (key == Qt::Key_Backspace || key == Qt::Key_Minus) { squadsHover_ = false; ApplySquads(-1); }
     }
@@ -2923,6 +2967,7 @@ protected:
                 else if (on("speed_up") || on("speed_down")) SetSimulationFast(on("speed_up"));
                 else if (on("jobs")) OpenJobs();
                 else if (on("squads")) OpenSquads();
+                else if (on("resources")) OpenResources();
             }
             UpdateProbeRenderParams();
             RefreshWorldCameraStatus();
@@ -3317,8 +3362,8 @@ private:
                 if (action.id == id) return KnomiraInput::Profile::padLabel(action.pads[0].isEmpty() ? action.pads[1] : action.pads[0]).remove("Xbox ");
             return QString();
         };
-        help->SetInnerRML(EscapeRmlText(QString("Controller: %1 / %2 pick a button, right stick points, %3 selects, %4 cancels, left stick moves the map, %5 / %6 zoom, %7 / %8 floor, %9 pauses, %10 opens jobs, %11 squads.")
-            .arg(name("hud_prev"),name("hud_next"),name("select_tile"),name("cancel_tool"),name("zoom_out"),name("zoom_in"),name("level_down"),name("level_up"),name("pause")).arg(name("jobs"),name("squads"))));
+        help->SetInnerRML(EscapeRmlText(QString("Controller: %1 / %2 pick a button, right stick points, %3 selects, %4 cancels, left stick moves the map, %5 / %6 zoom, %7 / %8 floor, %9 pauses, %10 opens jobs, %11 squads, %12 resources.")
+            .arg(name("hud_prev"),name("hud_next"),name("select_tile"),name("cancel_tool"),name("zoom_out"),name("zoom_in"),name("level_down"),name("level_up"),name("pause")).arg(name("jobs"),name("squads"),name("resources"))));
     }
 
     // The pad moves the real pointer and clicks with it, so tools, panels and
@@ -3397,6 +3442,7 @@ private:
             NavigateWorldHud(direction);
         if (on("jobs")) OpenJobs();
         else if (on("squads")) OpenSquads();
+        else if (on("resources")) OpenResources();
         else if (on("select_tile")) {
             if (worldHudIndex_ < 0) PadClick(Qt::LeftButton);
             else QMetaObject::invokeMethod(this, [this] {
@@ -3466,6 +3512,7 @@ private:
             return false;
         }
         rmlInitialised_ = true;
+        LineChart::Register();
         context_ = Rml::CreateContext("knomira-qt-host", Rml::Vector2i(1280, 800));
         if (!context_ || !LoadFont()) {
             qCritical() << "RmlUi context/font setup failed.";
@@ -3518,7 +3565,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3733,6 +3780,9 @@ private:
     bool jobsOpen_ = false;
     SquadGrid grid_;
     SquadBoard board_;
+    ResourceBoard stores_;
+    bool showsResources_ = false;
+    quint64 chartDrawn_ = 0;   // hour of the chart on screen
     QString squadsMessage_;
     bool squadsOpen_ = false, squadsHover_ = false, pendingSquadsScroll_ = false;
     int squadsHoverRow_ = 0, squadsHoverCol_ = 0, squadsWidth_ = 0;
@@ -3806,6 +3856,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->QueueImportSession(true);
     } else if (id == "squads_open") {
         window_->OpenSquads();
+    } else if (id == "resources_open") {
+        window_->OpenResources();
     } else if (id.rfind("build_", 0) == 0) {
         window_->QueueBuildAction(id);
     } else if (id == "toggle_mine_preview") {

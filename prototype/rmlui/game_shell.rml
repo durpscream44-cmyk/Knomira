@@ -198,6 +198,18 @@
     #squads_help, #squads_detail { display: block; margin: 0px 0px 6px 0px; font-size: 14px; color: #d1d9d5; }
     #squads_detail { height: 42px; overflow: hidden; margin-top: 8px; font-size: 16px; color: #f4d395; }
     #squads_top, #squads_foot { display: block; width: 100%; }
+    /* Resource screen: the squad screen's frame with a chart in it. */
+    #squads_chart { display: none; position: relative; width: 100%; height: 140px; background-color: #14202699; margin-top: 4px; font-size: 13px; color: #a9b6b1; }
+    .chart_legend { display: block; position: absolute; left: 54px; right: 0px; top: 0px; height: 20px; line-height: 20px; white-space: nowrap; overflow: hidden; }
+    .chart_name { margin-right: 18px; }
+    .chart_side { display: block; position: absolute; left: 0px; top: 20px; bottom: 20px; width: 48px; }
+    .chart_top, .chart_middle, .chart_zero { display: block; position: absolute; right: 4px; line-height: 14px; height: 14px; }
+    .chart_top { top: -5px; }
+    .chart_middle { top: 50%; margin-top: -7px; }
+    .chart_zero { bottom: -5px; }
+    linechart { display: block; position: absolute; left: 54px; right: 8px; top: 20px; bottom: 20px; }
+    .chart_seasons { display: block; position: absolute; left: 54px; right: 8px; bottom: 0px; height: 18px; overflow: hidden; }
+    .chart_season { display: block; position: absolute; top: 0px; white-space: nowrap; line-height: 18px; }
     #squads_body { display: block; width: 100%; max-height: 200px; overflow-y: auto; margin-top: 6px; }
     #squads_body scrollbarvertical { width: 10px; }
     #squads_body scrollbarvertical slidertrack { width: 10px; background-color: #101b20; }
@@ -214,6 +226,16 @@
     .squads_off { background-color: #1b262c; color: #93a29d; }
     .squads_warn { background-color: #8a4a35; }
     .squads_button:hover, .squads_on:hover, .squads_off:hover, .squads_warn:hover { border-color: #e4bd78; }
+    .squads_line { cursor: pointer; text-align: center; color: #10181c; }
+    .squads_line:hover { border-color: #fff1b0; }
+    .squads_line0 { background-color: #e69f00; } .chart_color0 { color: #e69f00; }
+    .squads_line1 { background-color: #56b4e9; } .chart_color1 { color: #56b4e9; }
+    .squads_line2 { background-color: #46be82; } .chart_color2 { color: #46be82; }
+    .squads_line3 { background-color: #f0e442; } .chart_color3 { color: #f0e442; }
+    .squads_line4 { background-color: #d56e46; } .chart_color4 { color: #d56e46; }
+    .squads_line5 { background-color: #cc79a7; } .chart_color5 { color: #cc79a7; }
+    .squads_line6 { background-color: #968ceb; } .chart_color6 { color: #968ceb; }
+    .squads_line7 { background-color: #dcdcdc; } .chart_color7 { color: #dcdcdc; }
     .squads_cell.squads_cursor { border-color: #fff1b0; }
     #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
@@ -497,6 +519,9 @@
     <p class="eyebrow">SQUADS</p>
     <p id="squad_status">No squads yet.</p>
     <button id="squads_open">Open squad screen (U)</button>
+    <p class="eyebrow">RESOURCES</p>
+    <p id="resource_status">Nothing to report.</p>
+    <button id="resources_open">Open resource screen (N)</button>
     <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
   </div>
   <div id="jobs_screen">
@@ -515,9 +540,10 @@
   </div>
   <div id="squads_screen">
     <div id="squads_panel">
-      <h2>Squads</h2>
+      <h2 id="squads_title">Squads</h2>
       <p id="squads_help">Click for the next choice, right-click for the previous one. Green is on or worn, red is hurt or still missing. Or use the arrow keys, Enter and Backspace. Controller: A next, X previous, B closes.</p>
       <div id="squads_top"></div>
+      <div id="squads_chart"></div>
       <div id="squads_body"></div>
       <p id="squads_detail"></p>
       <div id="squads_foot"></div>

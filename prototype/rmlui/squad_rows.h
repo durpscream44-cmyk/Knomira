@@ -4,7 +4,7 @@
 #include <vector>
 
 struct SquadRows {
-    enum Style { Label, Button, On, Off, Warn };
+    enum Style { Label, Button, On, Off, Warn, Line0 };   // Line0 to Line0 + 7: drawn on the chart in that color
     enum Region { Top, Body, Foot, Regions };
     static constexpr int Units = 950, Frame = 80, RowHeight = 32;   // cell widths add up to Units
 

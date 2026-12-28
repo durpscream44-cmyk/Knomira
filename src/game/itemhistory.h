@@ -44,8 +44,22 @@ struct IH_day
 	int day    = 1;
 	int season = 1;
 	int year   = 1;
+	int span   = 1; // days in this record. Days older than a year are added up by season.
+	bool folded = false;
 
 	IH_dayData dayData;
+};
+
+/** @brief One record of a group of items, all materials together. */
+struct IH_point
+{
+	int day    = 1; // the last day of the record
+	int season = 1;
+	int year   = 1;
+	int span   = 1;
+	int total  = 0;
+	int plus   = 0;
+	int minus  = 0;
 };
 
 /** @brief Tracks item creation and destruction counts per day for the statistics UI.
@@ -70,15 +84,18 @@ public:
 	void plusItem( QString itemSID, QString materialSID );
 	void minusItem( QString itemSID, QString materialSID );
 
-	void finishStart()
-	{
-		m_startUp = false;
-	}
+	void finishStart();
 
 	QMap<QString, QSet<QString>> allItems()
 	{
 		return m_itemsPresent;
 	}
+
+	static constexpr int DaysKept = 48; // one year day by day
+
+	/** @brief Records of these items together, oldest first. The last one is today. */
+	QVector<IH_point> points( const QStringList& items ) const;
+	int records() const { return int( m_data.size() ) + 1; }
 
 	QMap<QString, QVector<IH_values>> getHistory( QString itemSID );
 
@@ -86,6 +103,7 @@ public:
 
 private:
 	void newDay();
+	void fold();
 
 	QList<IH_day> m_data;
 	IH_day m_currentDay;
