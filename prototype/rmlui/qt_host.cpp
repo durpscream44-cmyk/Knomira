@@ -259,9 +259,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 88> WorldButtonIds{
+constexpr std::array<const char*, 92> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", 
@@ -473,6 +473,8 @@ public:
         orders_.restore();
         limits_.restore();
         gather_.restore();
+        mines_.restore();
+        gather_.mines = &mines_;
         build_.restore();
         RefreshBuildMenu();
         shelter_.restore();
@@ -716,12 +718,19 @@ public:
         if (worldRenderer_) {
             QMap<unsigned int,int> zones;
             if (showZones_) for (auto id : fields_.zone) zones.insert(id,MainWindowRenderer::FARM_ZONE);
+            if (showZones_ && game) for (auto id : mines_.zone) zones.insert(id,game->w()->getTile(Position(id)).wallType ? MainWindowRenderer::MINE_ZONE : MainWindowRenderer::MINED_ZONE);
             if (showZones_ && game) for (const auto& place : game->mil()->places())
                 for (const auto& tile : place.tiles) zones.insert(tile.toInt(),place.patrol ? MainWindowRenderer::PATROL_ZONE : MainWindowRenderer::DEFEND_ZONE);
             if (showZones_) for (const auto& tile : game->bell()->ground()) zones.insert(tile.toInt(),MainWindowRenderer::GATHER_ZONE);
             worldRenderer_->setZones(zones);
         }
         label("zones_show",showZones_ ? "Show zones ON" : "Show zones OFF");
+        label("mines_status",EscapeRmlText(mines_.status + (mines_.zone.isEmpty() ? QString() : QString(" Reserve: %1 tiles.").arg(mines_.zone.size()))));
+        label("mines_zone",drawingMine_ ? "Stop drawing" : "Draw reserve");
+        if (game) {
+            const auto quarries = MineManager::quarries(game);
+            label("mines_keep",quarries.isEmpty() ? "No quarry yet." : EscapeRmlText(QString("The quarry keeps %1 %2 in stock.").arg(quarries.first()->keep()).arg(S::s("$MaterialName_" + quarries.first()->bed()).toLower())));
+        }
         label("fields_auto",fields_.enabled ? "Self-running ON" : "Self-running OFF");
         label("fields_home",fields_.useHome ? "Near home ON" : "Near home OFF");
         label("fields_zone",drawingZone_ ? "Stop drawing" : "Draw farm zone");
@@ -779,6 +788,15 @@ public:
         else if (action == "fields_home") fields_.toggleHome();
         else if (action == "fields_clear") fields_.clearZone();
         else if (action == "zones_show") showZones_ = !showZones_;
+        else if (action == "mines_clear") mines_.clearZone();
+        else if (action == "mines_less" || action == "mines_more") MineManager::adjustKeep(game,action == "mines_more" ? 1 : -1);
+        else if (action == "mines_zone" && Global::sel) {
+            const bool stop = drawingMine_;
+            Global::sel->clear();
+            designationActive_ = drawingMine_ = !stop;
+            if (!stop) Global::sel->setAction("Mine");
+            RefreshDesignationMode();
+        }
         else if (action == "fields_lock") {
             if (auto* farm = selectedFarmTile_ ? game->fm()->getFarmAtPos(Position(selectedFarmTile_)) : nullptr) fields_.toggleLock(farm->id());
             else fields_.status = "Select a farm tile first.";
@@ -801,7 +819,12 @@ public:
             auto* game = Global::eventConnector->game();
             RestorePlans(game);
             orders_.update(game);
-            gather_.danger = shelter_.danger();
+            gather_.danger = mines_.danger = shelter_.danger();
+            if (GameState::tick >= minesLook_ || GameState::tick + 1200 < minesLook_) {
+                minesLook_ = GameState::tick + 600;
+                mines_.home = mines_.zone.isEmpty() ? QSet<unsigned int>() : shelter_.homeGround(game);
+                mines_.gates = shelter_.gates;
+            }
             // Asked for only when a limit is due, because it counts the whole stock.
             if (!limits_.minimums.isEmpty() && GameState::tick >= limits_.nextCheck)
                 limits_.update(game,gather_,GatherManager::shortOfFood(game,orders_));
@@ -1400,6 +1423,7 @@ public:
     void RefreshDesignationMode() {
         if (!Global::sel || Global::sel->action() != "CreateFarm" || !designationActive_) drawingZone_ = false;
         if (!Global::sel || Global::sel->action() != "CreateStockpile" || !designationActive_) drawingPlace_ = 0;
+        if (!Global::sel || Global::sel->action() != "Mine" || !designationActive_) drawingMine_ = false;
         const bool mining = Global::sel && Global::sel->action() == "Mine";
         const bool trees = Global::sel && Global::sel->action() == "FellTree";
         const bool stockpile = Global::sel && Global::sel->action() == "CreateStockpile";
@@ -2676,6 +2700,18 @@ protected:
                             ColonyHistory();
                             return;
                         }
+                        if (drawingMine_ && Global::sel->hasFirstClick()) {
+                            QList<Position> tiles;
+                            for (const auto& tile : selection) if (tile.second) tiles.append(tile.first);
+                            mines_.addZone(tiles);
+                            Global::sel->clear();
+                            designationActive_ = false;
+                            RefreshDesignationMode();
+                            if (status) status->SetInnerRML(tiles.isEmpty() ? "There is no rock to mine there." : "Mining reserve drawn. It is mined when something needs stone or ore.");
+                            historyRefresh_ = 0;
+                            ColonyHistory();
+                            return;
+                        }
                         if (drawingZone_ && Global::sel->hasFirstClick()) {
                             QList<Position> tiles;
                             for (const auto& tile : selection) if (tile.second) tiles.append(tile.first);
@@ -3482,7 +3518,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3685,6 +3721,9 @@ private:
     FarmManager fields_;
     ColonyAlerts alerts_;
     bool drawingZone_ = false;
+    bool drawingMine_ = false;
+    MineManager mines_;
+    quint64 minesLook_ = 0;
     int drawingPlace_ = 0;    // 1 a defend position, 2 a patrol area
     bool showZones_ = true;   // on this screen only, not saved
     WorkPriorities work_;
@@ -3793,7 +3832,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleWallDesignation(true);
     } else if (id == "toggle_pasture_designation") {
         window_->TogglePastureDesignation();
-    } else if (id.rfind("fields_", 0) == 0 || id.rfind("zones_", 0) == 0 || id.rfind("alert_", 0) == 0) {
+    } else if (id.rfind("fields_", 0) == 0 || id.rfind("mines_", 0) == 0 || id.rfind("zones_", 0) == 0 || id.rfind("alert_", 0) == 0) {
         window_->ColonyFields(id);
     } else if (id == "cycle_farm_crop") {
         window_->CycleFarmCrop();

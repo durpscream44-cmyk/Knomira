@@ -118,6 +118,7 @@ protected:
 	bool craft();
 	bool deconstruct();
 	bool fish();
+	bool quarry();
 	bool butcherFish();
 	bool butcherCorpse();
 	bool prepareSpell();

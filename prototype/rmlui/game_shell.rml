@@ -351,6 +351,17 @@
       <button class="sim_control" id="fields_clear">Remove zones</button>
     </div>
     <button id="fields_lock">Lock selected farm</button>
+    <p class="eyebrow">MINING</p>
+    <p class="need_label" id="mines_status">Stone and ore are left to you.</p>
+    <div>
+      <button class="sim_control" id="mines_zone">Draw reserve</button>
+      <button class="sim_control" id="mines_clear">Remove all</button>
+    </div>
+    <p class="need_label" id="mines_keep">No quarry yet.</p>
+    <div>
+      <button class="recipe_control" id="mines_less">Less stone</button>
+      <button class="recipe_control" id="mines_more">More stone</button>
+    </div>
     <button id="zones_show">Show zones ON</button>
     <p class="eyebrow">SHELTER</p>
     <p class="need_label" id="shelter_status">Mark a gate in your wall to use the shelter.</p>

@@ -9,7 +9,7 @@ uniform int uWorldRotation;
 uniform int uSpriteID;
 uniform int uRotation;
 uniform bool uValid;
-uniform int uZone; // 0 cursor, 1 farm zone, 2 defend position, 3 patrol area
+uniform int uZone; // 0 cursor, 1 farm zone, 2 defend position, 3 patrol area, 4 gathering place, 5 mining reserve, 6 its mined part
 
 uniform sampler2DArray uTexture[32];
 
@@ -54,6 +54,7 @@ void main()
 	if ( uZone == 2 ) highlight = vec3( 0.30, 0.60, 1.00 );
 	if ( uZone == 3 ) highlight = vec3( 0.75, 0.45, 0.95 );
 	if ( uZone == 4 ) highlight = vec3( 1.00, 0.70, 0.20 );
+	if ( uZone >= 5 ) highlight = vec3( 0.30, 0.85, 0.85 );
 	texel.rgb = mix( texel.rgb, highlight, 0.78 );
 	texel.a *= uZone == 0 ? 0.65 : 0.35;
 	if( texel.a < 0.05 )

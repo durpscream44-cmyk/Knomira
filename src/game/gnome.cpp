@@ -622,6 +622,7 @@ void Gnome::initTaskMap()
 	m_taskFunctions.insert( "Till", std::bind( &Gnome::till, this ) );
 	m_taskFunctions.insert( "Craft", std::bind( &Gnome::craft, this ) );
 
+	m_taskFunctions.insert( "Quarry", std::bind( &Gnome::quarry, this ) );
 	m_taskFunctions.insert( "Fish", std::bind( &Gnome::fish, this ) );
 	m_taskFunctions.insert( "ButcherFish", std::bind( &Gnome::butcherFish, this ) );
 	m_taskFunctions.insert( "ButcherCorpse", std::bind( &Gnome::butcherCorpse, this ) );

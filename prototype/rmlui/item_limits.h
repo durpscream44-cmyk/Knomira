@@ -60,6 +60,7 @@ struct ItemLimits {
                 for (const auto& craft : shop->crafts())
                     if (const auto item = outputOf(craft); !item.isEmpty()) found.insert(item);
         if (game) for (const auto& item : GatherManager::sources().keys()) found.insert(item);
+        if (game) for (const auto& item : MineManager::items()) found.insert(item);
         QStringList list(found.begin(),found.end());
         list.sort();
         return list;
@@ -186,6 +187,7 @@ private:
             if (outcome != Outcome::Missing) return outcome;
         }
         if (by.manager.gather(game,item,amount,by.foodShort,detail)) return Outcome::Working;
+        if (by.manager.mines && MineManager::mineable(item)) return by.manager.mines->supply(game,item,amount,detail) ? Outcome::Working : Outcome::Missing;
         // Name the ingredient closest to the item the player asked for.
         detail = !recipe && GatherManager::gatherable(item) ? "No ripe or grown " + item + " near home." : !recipe ? (makers(item).isEmpty() ? "No workshop makes " + item + "." : "Build a workshop for " + item + ": " + makers(item) + ".") : "Needs " + missing.join(" or ") + ".";
         return Outcome::Missing;

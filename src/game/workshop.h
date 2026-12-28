@@ -101,6 +101,9 @@ struct WorkshopProperties
 	bool butcherCorpses = true;
 	bool fish           = false;
 	bool processFish    = false;
+	QString bed;            // the stone a quarry stands on
+	int keep         = 40; // a quarry works while there is less of its stone than this
+	quint64 askedFor = 0;  // or until this tick, because the colony needs stone now
 
 	bool showMaterials    = true;
 	bool showListControls = true;
@@ -167,6 +170,18 @@ public:
 	QSharedPointer<Job> createButcherJob();
 	QSharedPointer<Job> createDyeSheepJob();
 	QSharedPointer<Job> createFisherJob();
+	QSharedPointer<Job> createQuarryJob();
+
+	/** @brief The one kind of natural stone under a place for this workshop, empty if it is not all of one kind. */
+	static QString stoneBed( const QString& type, const Position& pos, int rotation, Game* game );
+	static constexpr int QuarryPerDay = 8; // about what one settler gets out of a quarry, for planning
+	bool isQuarry() const { return m_properties.type == "Quarry"; }
+	QString bed() const { return m_properties.bed; }
+	int keep() const { return m_properties.keep; }
+	void setKeep( int items ) { m_properties.keep = qBound( 0, items, 990 ); }
+	/** @brief Lets a quarry work beyond what it keeps, for a day. */
+	void ask();
+	bool quarryWanted() const;
 	QSharedPointer<Job> createFishButcherJob();
 
 	void setLinkedStockpile( bool link );

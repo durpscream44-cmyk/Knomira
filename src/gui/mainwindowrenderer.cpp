@@ -838,7 +838,9 @@ void MainWindowRenderer::paintZones()
 {
 	if ( m_zones.isEmpty() || !Global::eventConnector || !Global::eventConnector->game() ) return;
 	auto* sprite = Global::eventConnector->game()->sf()->createSprite( "SolidSelectionFloor", { "None" } );
-	if ( !sprite ) return;
+	// Rock that is still there is marked on its top, not on the floor below it.
+	auto* wall = Global::eventConnector->game()->sf()->createSprite( "SolidSelectionWall", { "None" } );
+	if ( !sprite || !wall ) return;
 	DebugScope s( "paint zones" );
 	glUseProgram( m_selectionShader );
 	setCommonUniforms( m_selectionShader );
@@ -857,6 +859,7 @@ void MainWindowRenderer::paintZones()
 		if ( pos.z > m_viewLevel || pos.z < m_viewLevel - m_renderDepth ) continue;
 		glUniform3ui( tile, pos.x, pos.y, pos.z );
 		glUniform1i( kind, it.value() );
+		setUniformi( m_selectionShader, "uSpriteID", (GLint)( it.value() == MINE_ZONE ? wall : sprite )->uID );
 		glDrawArraysInstancedBaseInstance( GL_TRIANGLE_STRIP, 0, 4, 1, 0 );
 	}
 	glUniform1i( kind, 0 );

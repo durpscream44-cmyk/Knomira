@@ -1578,6 +1578,13 @@ bool CanWork::butcherCorpse()
 
 /// @brief Task: creates one GreenFish item at the job output position.
 /// @return Always true.
+bool CanWork::quarry()
+{
+	const auto item = Global::util->createRawMaterialItem( m_job->posItemOutput(), DBH::materialUID( m_job->item() ) );
+	if ( item ) g->inv()->setMadeBy( item, id() );
+	return item;
+}
+
 bool CanWork::fish()
 {
 	unsigned int itemID = g->inv()->createItem( m_job->posItemOutput(), "Fish", "GreenFish" );

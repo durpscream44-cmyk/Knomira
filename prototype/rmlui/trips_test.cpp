@@ -203,7 +203,7 @@ int main(int argc, char** argv) {
                     // The axe stays put, trees all around, loose logs in between.
                     int felled = 0;
                     QList<Position> stems;
-                    for (auto& plant : game->w()->plants()) if (plant.isTree()) stems.append(plant.getPos());
+                    for (auto& plant : game->w()->plants()) if (plant.isTree() && !plant.plantID().contains("Orange")) stems.append(plant.getPos());
                     std::sort(stems.begin(), stems.end(), [&](const Position& a, const Position& b) { const auto da = home.distSquare(a), db = home.distSquare(b); return da != db ? da < db : a.toInt() < b.toInt(); });
                     for (const auto& at : stems) if (felled < 8 && game->jm()->addJob("FellTree", at, 0)) { sites.append(at); ++felled; }
                     require(felled == 8, "Too few trees");

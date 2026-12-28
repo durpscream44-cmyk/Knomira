@@ -892,6 +892,11 @@ bool World::constructWorkshop( QString constructionSID, Position pos, int rotati
 					}
 				}
 			}
+			else if ( cp.MaterialItem == "Bed" )
+			{
+				// Rock of the ground it stands on.
+				materialIDs.push_back( DBH::materialSID( tile.floorMaterial ) );
+			}
 			else if ( !cp.MaterialItem.isEmpty() )
 			{
 				for ( auto matID : cp.MaterialItem.split( "|" ) )

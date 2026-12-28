@@ -377,3 +377,12 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Tools stay in hand** between two jobs of the same kind and during an errand. They are put down when the next job needs another one, or after 100 ticks without work.
 - **Save bug fixed**: the material delivered to a building site was not saved with the order. After loading, a site whose material had already arrived could never be finished. Old saves are repaired while loading (`IO::sanitize`).
 - `trips_test`, average of three worlds, before and after, in ticks: 24 walls 3530 and 3250, two carts from 12 parts each 4310 and 2350, eight trees and 24 loose logs with one settler 4530 and 3610. Worlds differ from run to run by about 10 percent.
+
+## T146: Quarry and mining reserves
+
+- **Quarry** (workshop, 10 × 10, 10 raw stone and 8 planks): only on bare natural stone of one kind (`Workshop::stoneBed`, checked by `Selection`). One settler with Mining and a pickaxe good enough for that stone breaks out one stone at a time, without end, about 13 to 14 a day at the skill of a new colony. It works while there is less of its stone than it keeps (40, adjustable), or for a day after the colony asked for stone. The bed, the limit and the running job are saved.
+- **Mining reserve**: drawn in MINING like a farm zone, shown in turquoise. `MineManager::supply` is called when a limit, a weapon, a building part or an order needs raw stone, ore, coal, gems or soil and no workshop makes it. Stone comes from the quarries first, the rest from the reserve, never from anywhere else. Without either, the limit says what to build or mark.
+- At most 8 tiles at once and only as many as are missing. Ore in sight goes first. If none is in sight it digs on, 4 tiles at once. Tiles are left alone if they would open walled-in ground to the outside, lie beside a gate, hold up a stockpile, room, workshop, field, pasture or built wall, or need a better pickaxe. No mining during raids.
+- Tiles the player marked himself count towards what is coming and are never changed.
+- `mine_test` covers placement, output, limits, saving, reserves and taking the quarry apart.
+- The quarry uses existing pictures (raw stone, block pile, workbench). The planned tileset and the mining cart are open.

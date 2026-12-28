@@ -283,7 +283,7 @@ int main(int argc, char** argv) {
         }
         std::printf("Built %d, not built: %s\n", built, qPrintable(failed.join(", ")));
         // A fishery needs water, axles run hidden under the floor and between gear boxes.
-        for (const auto& name : failed) require(name.startsWith("Fishery") || name.startsWith("Axle") || name.startsWith("Vertical axle"), qPrintable("Could not build " + name));
+        for (const auto& name : failed) require(name.startsWith("Fishery") || name.startsWith("Quarry") || name.startsWith("Axle") || name.startsWith("Vertical axle"), qPrintable("Could not build " + name));
 
         connector->onEndGame();
         Global::cfg = nullptr;

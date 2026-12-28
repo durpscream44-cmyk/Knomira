@@ -65,6 +65,9 @@ WorkshopProperties::WorkshopProperties( QVariantMap& in )
 	butcherCorpses = in.value( "ButcherCorpses" ).toBool();
 	fish           = in.value( "Fish" ).toBool();
 	processFish    = in.value( "ProcessFish" ).toBool();
+	bed            = in.value( "Bed" ).toString();
+	keep           = in.value( "Keep", keep ).toInt();
+	askedFor       = in.value( "AskedFor" ).toULongLong();
 
 	showMaterials    = in.value( "ShowMaterials" ).toBool();
 	showListControls = in.value( "ShowListControls" ).toBool();
@@ -105,6 +108,12 @@ void WorkshopProperties::serialize( QVariantMap& out )
 	out.insert( "ButcherCorpses", butcherCorpses );
 	out.insert( "Fish", fish );
 	out.insert( "ProcessFish", processFish );
+	if ( type == "Quarry" )
+	{
+		out.insert( "Bed", bed );
+		out.insert( "Keep", keep );
+		out.insert( "AskedFor", askedFor );
+	}
 
 	out.insert( "ShowMaterials", showMaterials );
 	out.insert( "ShowListControls", showListControls );
@@ -288,6 +297,7 @@ Workshop::Workshop( QString type, Position& pos, int rotation, Game* game ) :
 
 		m_properties.posIn  = posIn;
 		m_properties.posOut = posOut;
+		if ( type == "Quarry" ) m_properties.bed = stoneBed( type, pos, rotation, game );
 	}
 	else
 	{
@@ -492,6 +502,13 @@ void Workshop::onTick( quint64 tick )
 	if ( !m_fishingJob && m_properties.type == "Fishery" && outputTileFree() && m_properties.fish )
 	{
 		m_fishingJob = createFisherJob();
+	}
+
+	if ( m_properties.type == "Quarry" )
+	{
+		const auto job = m_job.toStrongRef();
+		if ( !job && quarryWanted() && outputTileFree() ) m_job = createQuarryJob();
+		else if ( job && !job->isWorked() && !quarryWanted() ) g->jm()->deleteJob( job->id() );
 	}
 
 	if ( !m_job && m_properties.type == "Fishery" && outputTileFree() && m_properties.processFish )
@@ -1251,6 +1268,54 @@ bool Workshop::finishJob( unsigned int craftJobID )
 /**
  * @brief Marks the workshop for destruction, clearing the job list and canceling active jobs.
  */
+QString Workshop::stoneBed( const QString& type, const Position& pos, int rotation, Game* game )
+{
+	const auto dbws = DB::workshop( type );
+	if ( !dbws ) return QString();
+	unsigned short stone = 0;
+	for ( const auto& part : dbws->components )
+	{
+		Position at = part.Offset;
+		for ( int turn = 0; turn < rotation; ++turn ) at = Position( -1 * at.y, at.x, at.z );
+		at = pos + at;
+		if ( !at.valid() ) return QString();
+		const auto& tile = game->w()->getTile( at );
+		// What settlers laid is no bed, whatever it is made of.
+		if ( !( tile.floorType & FloorType::FT_SOLIDFLOOR ) || (bool)( tile.floorType & FloorType::FT_CONSTRUCTION ) || !tile.floorMaterial ||
+			 ( stone && tile.floorMaterial != stone ) ) return QString();
+		stone = tile.floorMaterial;
+	}
+	const auto sid = DBH::materialSID( stone );
+	return Global::util->materialType( sid ) == "Stone" ? sid : QString();
+}
+
+void Workshop::ask()
+{
+	m_properties.askedFor = GameState::tick + Global::util->ticksPerDay;
+}
+
+bool Workshop::quarryWanted() const
+{
+	return GameState::tick < m_properties.askedFor || (int)g->inv()->itemCount( "RawStone", m_properties.bed ) < m_properties.keep;
+}
+
+/** @brief One stone, broken out at one of the rocks. Which one is only for looks. */
+QSharedPointer<Job> Workshop::createQuarryJob()
+{
+	const auto id  = g->jm()->addJob( "Quarry", m_properties.pos, 0, true );
+	const auto job = g->jm()->getJob( id );
+	if ( !job ) return nullptr;
+	m_currentJobID = id; // found again after loading
+	QList<Position> places;
+	for ( const auto& tile : m_tiles )
+		if ( tile != m_properties.posOut && g->w()->isWalkable( tile ) ) places.append( tile );
+	job->setItem( m_properties.bed );
+	job->addPossibleWorkPosition( places.isEmpty() ? m_properties.pos : places.at( rand() % places.size() ) );
+	job->setPosItemInput( m_properties.posIn );
+	job->setPosItemOutput( m_properties.posOut );
+	return job;
+}
+
 void Workshop::destroy()
 {
 	m_jobList.clear();

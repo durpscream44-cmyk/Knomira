@@ -38,6 +38,7 @@
 #include "../game/roommanager.h"
 #include "../game/stockpilemanager.h"
 #include "../game/workshopmanager.h"
+#include "../game/workshop.h"
 #include "../game/world.h"
 
 #include <QDebug>
@@ -417,6 +418,12 @@ bool Selection::testTileForJobSelection( const Position& pos )
 			// Actions_Tiles
 			m_tileCheckList = DB::selectRows( "Actions_Tiles", "ID", m_action );
 		}
+	}
+
+	// A quarry needs bare stone of one kind under all of it.
+	if ( m_action == "BuildWorkshop" && m_item == "Quarry" && Workshop::stoneBed( m_item, pos, m_rotation, g ).isEmpty() )
+	{
+		return false;
 	}
 
 	for ( auto tm : m_tileCheckList )

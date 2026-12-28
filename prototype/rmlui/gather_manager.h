@@ -2,6 +2,7 @@
 // Only marks jobs. Groves, farms and anything the player marked are left alone.
 #pragma once
 #include "colony_work_orders.h"
+#include "mine_manager.h"
 #include "../../src/base/db.h"
 #include "../../src/game/inventory.h"
 #include "../../src/game/plant.h"
@@ -15,9 +16,10 @@ struct GatherManager {
     bool enabled = true;
     bool danger = false;                   // set by the host while raiders are about
     quint64 nextFeed = 0;
+    MineManager* mines = nullptr;          // set by the host
 
     void save() const { GameState::colonyPlan.insert("Gather",enabled); }
-    void restore() { *this = {}; enabled = GameState::colonyPlan.value("Gather",true).toBool(); }
+    void restore() { auto* kept = mines; *this = {}; mines = kept; enabled = GameState::colonyPlan.value("Gather",true).toBool(); }
     void toggle() { enabled = !enabled; save(); }
 
     // Item to plants, read from the game database.

@@ -44,6 +44,7 @@ struct BuildMenu {
                 entry.name = title(S::s("$WorkshopName_" + entry.item));
                 for (const auto& part : DB::selectRows("Workshops_Components","ID",entry.item))
                     if (const auto item = part.value("ItemID").toString(); !item.isEmpty()) { entry.needs[item] += qMax(1,part.value("Amount").toInt()); ++entry.parts; }
+                if (entry.item == "Quarry") entry.hint = "Click clear, bare stone floor of one kind, 10 by 10 tiles.";
                 if (entry.parts) out.last().entries.append(entry);
             }
             const auto constructions = [&](const QString& kindName, const QStringList& types, const QString& prefix = "Build", const QString& hint = {}) {
