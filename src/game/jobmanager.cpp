@@ -603,6 +603,19 @@ unsigned int JobManager::findJob( const QStringList& skills, Position& gnomePos,
 					for ( auto it = haulJobs.cbegin(); it != haulJobs.cend(); ++it )
 						if ( it.key() >= lowest ) order.append( { -it.key(), it.value() } );
 					std::sort( order.begin(), order.end() );
+					// Of those that are due and matter as much, the one whose material is nearest.
+					if ( order.size() > 1 )
+					{
+						const auto away = [&]( const QPair<int, unsigned int>& entry ) {
+							const auto job = m_jobList.value( entry.second );
+							return job && !job->itemsToHaul().isEmpty() ? gnomePos.distSquare( g->inv()->getItemPos( job->itemsToHaul().first() ), 9 ) : 1 << 30;
+						};
+						const int due = std::min<int>( DueDeliveries, std::count_if( order.begin(), order.end(), [&]( const auto& entry ) { return entry.first == order.first().first; } ) );
+						QList<QPair<int, QPair<int, unsigned int>>> near;
+						for ( int i = 0; i < due; ++i ) near.append( { away( order[i] ), order[i] } );
+						std::sort( near.begin(), near.end() );
+						for ( int i = 0; i < due; ++i ) order[i] = near[i].second;
+					}
 					for ( const auto& entry : order )
 					{
 						auto job = m_jobList.value( entry.second );
@@ -1526,6 +1539,44 @@ void JobManager::createHaulSubJobs( QSharedPointer<Job> parentJob, const QList<u
 /** @brief Called when a haul sub-job finishes. Increments the parent job's delivered item count
  *         and removes the haul job from the system.
  *  @param haulJobID ID of the completed haul sub-job. */
+QList<unsigned int> JobManager::moreDeliveries( const Job& first, const Position& from, int room )
+{
+	const auto way = []( const Position& a, const Position& b ) { return qMax( abs( a.x - b.x ), abs( a.y - b.y ) ) + 3 * abs( a.z - b.z ); };
+	QList<unsigned int> out;
+	Position last = from, end = first.pos(); // of picking up, and of the round to the sites
+	const auto waiting = m_jobsPerType.value( "HaulToSite" ).values();
+	while ( out.size() < room )
+	{
+		QSharedPointer<Job> best;
+		Position bestAt;
+		int saved = 0;
+		for ( auto id : waiting )
+		{
+			const auto job = m_jobList.value( id );
+			if ( !job || job->isWorked() || job->isCanceled() || job->phase() != JobPhase::READY || job->itemsToHaul().isEmpty() ) continue;
+			// Nothing holds up an emergency but its own material.
+			if ( first.priority() >= Urgent && job->priority() < Urgent && job->parentJobID() != first.parentJobID() ) continue;
+			const auto item = job->itemsToHaul().first();
+			if ( !g->inv()->itemExists( item ) || g->inv()->isHeldBy( item ) ) continue;
+			const auto at    = g->inv()->getItemPos( item );
+			const int alone  = 2 * way( at, job->pos() );
+			const int detour = way( last, at ) + way( at, first.pos() ) - way( last, first.pos() ) + way( end, job->pos() );
+			// At least half of its own trip has to be saved.
+			if ( 2 * detour > alone || ( best && alone - detour <= saved ) ) continue;
+			if ( !g->w()->regionMap().checkConnectedRegions( from, at ) || !g->w()->regionMap().checkConnectedRegions( at, job->pos() ) ) continue;
+			best   = job;
+			bestAt = at;
+			saved  = alone - detour;
+		}
+		if ( !best ) break;
+		best->setIsWorked( true );
+		out.append( best->id() );
+		last = bestAt;
+		end  = best->pos();
+	}
+	return out;
+}
+
 void JobManager::onHaulSubJobComplete( unsigned int haulJobID )
 {
 	if ( !m_jobList.contains( haulJobID ) )

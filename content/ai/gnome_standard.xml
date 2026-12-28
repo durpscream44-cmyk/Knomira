@@ -274,9 +274,11 @@
                     <Action ID="InitJob"/>
                     <Action ID="Move"/>
                     <Action ID="PickUpItem"/>
+                    <Action ID="CollectMore"/>
                     <Action ID="GetHaulTarget"/>
                     <Action ID="Move"/>
                     <Action ID="DropItem"/>
+                    <Action ID="DeliverMore"/>
                     <Action ID="NotifyParentJob"/>
                     <Action ID="FinishJob"/>
                 </SequenceStar>
@@ -422,9 +424,10 @@
                     <SequenceStar>
                         <Action ID="Move"/>
                         <Action ID="PickUpItem"/>
+                        <Action ID="PickUpMore"/>
                         <Action ID="GetItemDropPosition"/>
                         <Action ID="Move"/>
-                        <Action ID="DropItem"/>
+                        <Action ID="DropAllItems"/>
                     </SequenceStar>
                     <Action ID="ReturnAlwaysRunning"/>
                 </Sequence>

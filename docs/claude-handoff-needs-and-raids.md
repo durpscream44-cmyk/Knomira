@@ -368,3 +368,12 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - Fixed on the way: bandages carried by someone without the backpack setting were put down again every tick. `IO::sanitize` dropped anything an animal carried.
 - `haul_test`, 60 logs, average of three worlds, ticks: scattered 2000 to 2400, with backpacks 1590 to 1740. Heap by hand 1030 to 1430, with a cart 750 to 930, with cart and yak 770 to 790. Mixed heap 1360, with a cart 1030.
 - Pack beasts do not eat while on duty, like battle yaks. The cart on the ground uses the loaded wagon picture (`CartFL`). In a settler's hands it still looks like a wheelbarrow, because the wagon would cover him.
+
+## T145: Fewer walks
+
+- **Ingredients in one trip**: a crafter collects 3 ingredients before he goes to the bench, 7 with a backpack (`PickUpMore`, `Gnome::handLoad`). Before, he walked once for each item.
+- **Several sites in one trip**: with material for one site in hand, a hauler takes along what other sites nearby need, if that saves at least half of the other trip (`JobManager::moreDeliveries`, `CollectMore`, `DeliverMore`). Each delivery stays its own job, he works through them in turn. Of the 24 oldest deliveries of the same priority he takes the nearest. Emergencies are only joined by their own material or other emergencies.
+- **On the way**: before a settler walks to other work, he looks for something loose that belongs into a pile and costs at most 10 tiles, and less than a hauler would walk for it (`Stockpile::haulOnTheWay`). His own job stays reserved for him (`m_nextJobID`). If something comes between, it is free again after 100 ticks. Only settlers who haul do this, never before an emergency.
+- **Tools stay in hand** between two jobs of the same kind and during an errand. They are put down when the next job needs another one, or after 100 ticks without work.
+- **Save bug fixed**: the material delivered to a building site was not saved with the order. After loading, a site whose material had already arrived could never be finished. Old saves are repaired while loading (`IO::sanitize`).
+- `trips_test`, average of three worlds, before and after, in ticks: 24 walls 3530 and 3250, two carts from 12 parts each 4310 and 2350, eight trees and 24 loose logs with one settler 4530 and 3610. Worlds differ from run to run by about 10 percent.

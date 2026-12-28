@@ -74,7 +74,10 @@ CanWork::CanWork( Position& pos, QString name, Gender gender, QString species, G
 CanWork::CanWork( QVariantMap in, Game* game ) :
 	Creature( in, game )
 {
-	m_jobID = in.value( "JobID" ).toUInt();
+	m_jobID        = in.value( "JobID" ).toUInt();
+	m_nextJobID    = in.value( "NextJobID" ).toUInt();
+	m_nextJobSince = in.value( "NextJobSince" ).toULongLong();
+	m_deliveries   = Global::util->variantList2UInt( in.value( "Deliveries" ).toList() );
 
 	if ( m_jobID )
 	{
@@ -128,6 +131,12 @@ void CanWork::serialize( QVariantMap& out )
 	Creature::serialize( out );
 
 	out.insert( "JobID", m_jobID );
+	if ( m_nextJobID )
+	{
+		out.insert( "NextJobID", m_nextJobID );
+		out.insert( "NextJobSince", m_nextJobSince );
+	}
+	if ( !m_deliveries.isEmpty() ) out.insert( "Deliveries", Global::util->uintList2Variant( m_deliveries ) );
 	if ( m_jobID )
 	{
 		out.insert( "WorkPosition", m_workPosition.toString() );
@@ -295,11 +304,40 @@ void CanWork::resetJobVars()
 ///        Carried and claimed items are put down, equipped tools are dropped, and magic
 ///        effect sprites are cleared.
 /// @param finished True if the job was completed successfully, false to give it back.
+void CanWork::returnDeliveries()
+{
+	const auto deliveries = m_deliveries;
+	m_deliveries.clear();
+	for ( auto id : deliveries )
+	{
+		if ( auto job = g->jm()->getJob( id ) )
+		{
+			for ( auto item : job->itemsToHaul() )
+				if ( g->inv()->isHeldBy( item ) == m_id ) g->inv()->putDownItem( item, m_position );
+			g->jm()->giveBackJob( id );
+		}
+	}
+}
+
+void CanWork::releaseNextJob()
+{
+	const auto next = m_nextJobID;
+	m_nextJobID     = 0;
+	if ( next ) g->jm()->giveBackJob( next );
+}
+
 void CanWork::cleanUpJob( bool finished )
 {
+	if ( !finished )
+	{
+		returnDeliveries();
+		releaseNextJob();
+	}
 	if ( Global::debugMode )
 		log( "cleanUpJob" );
 	bool spriteNeedsUpdate = false;
+	// The next job is often of the same kind. actionGetJob puts the tool down if it is not.
+	const bool keepsTool = finished && m_job && ( m_nextJobID || !m_job->stockpile() );
 	if ( m_jobID && m_job )
 	{
 		// do stuff we need variables from the job object first
@@ -373,7 +411,8 @@ void CanWork::cleanUpJob( bool finished )
 	}
 	m_carriedItems.clear();
 
-	spriteNeedsUpdate = dropEquippedItem();
+	if ( keepsTool ) m_idleSince = GameState::tick;
+	else spriteNeedsUpdate = dropEquippedItem();
 
 	// clean up magic
 	for ( auto pos : m_effectedTiles )
@@ -399,6 +438,8 @@ void CanWork::cleanUpJob( bool finished )
 ///        so another worker can resume it.  Items at the work site remain in place.
 void CanWork::suspendJob()
 {
+	returnDeliveries();
+	releaseNextJob();
 	if ( m_job )
 	{
 		m_job->removeWorker( m_id );

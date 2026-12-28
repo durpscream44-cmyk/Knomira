@@ -217,6 +217,13 @@ protected:
 
 	BT_RESULT actionDropItem( bool halt );
 	BT_RESULT actionDropAllItems( bool halt );
+	BT_RESULT actionPickUpMore( bool halt );
+	BT_RESULT actionCollectMore( bool halt );
+	BT_RESULT actionDeliverMore( bool halt );
+	/** @brief A haul that lies on the way to this job, 0 if there is none. */
+	unsigned int haulOnTheWay( Job& job );
+	/** @brief Things he can carry for a site or a workshop at once. */
+	int handLoad() const;
 	BT_RESULT actionEquipTool( bool halt );
 	BT_RESULT actionCheckUniform( bool halt );
 	BT_RESULT actionCheckBandages( bool halt );

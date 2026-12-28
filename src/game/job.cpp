@@ -106,6 +106,7 @@ Job::Job( QVariantMap in )
 	m_itemsDelivered   = in.value( "ItemsDelivered" ).toInt();
 	m_itemsRequired    = in.value( "ItemsRequired" ).toInt();
 	m_haulSubJobs      = Global::util->variantList2UInt( in.value( "HaulSubJobs" ).toList() );
+	m_claimedItemIDs   = Global::util->variantList2UInt( in.value( "ClaimedItemIDs" ).toList() );
 }
 
 /** @brief Serializes all job state into a QVariant (wrapping a QVariantMap).
@@ -181,6 +182,7 @@ QVariant Job::serialize() const
 	out.insert( "ItemsDelivered", m_itemsDelivered );
 	out.insert( "ItemsRequired", m_itemsRequired );
 	out.insert( "HaulSubJobs", Global::util->uintList2Variant( m_haulSubJobs ) );
+	out.insert( "ClaimedItemIDs", Global::util->uintList2Variant( m_claimedItemIDs ) );
 
 	return out;
 }

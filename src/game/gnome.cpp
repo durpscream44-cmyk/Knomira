@@ -574,6 +574,9 @@ void Gnome::initTaskMap()
 
 	m_behaviors.insert( "FinalMoveAnimal", std::bind( &Gnome::actionFinalMoveAnimal, this, _1 ) );
 
+	m_behaviors.insert( "PickUpMore", std::bind( &Gnome::actionPickUpMore, this, _1 ) );
+	m_behaviors.insert( "CollectMore", std::bind( &Gnome::actionCollectMore, this, _1 ) );
+	m_behaviors.insert( "DeliverMore", std::bind( &Gnome::actionDeliverMore, this, _1 ) );
 	m_behaviors.insert( "DropAllItems", std::bind( &Gnome::actionDropAllItems, this, _1 ) );
 	m_behaviors.insert( "ReturnAlwaysRunning", std::bind( &Gnome::actionAlwaysRunning, this, _1 ) );
 
@@ -733,6 +736,15 @@ CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool d
 		qDebug() << m_job->type() << " job is canceled";
 		cleanUpJob( false );
 		m_behaviorTree->halt();
+	}
+
+	// Something came between the errand and the job behind it. Someone else may have the job.
+	if ( m_nextJobID && m_job ) m_nextJobSince = GameState::tick;
+	if ( m_nextJobID && !m_job && GameState::tick > m_nextJobSince + 100 ) releaseNextJob();
+	if ( m_idleSince && !m_job && GameState::tick > m_idleSince + 100 )
+	{
+		m_idleSince = 0;
+		if ( dropEquippedItem() ) updateSprite();
 	}
 
 	// Goods the settler may no longer carry are put down, the rest stays with him.
@@ -1028,6 +1040,11 @@ void Gnome::setSchedule( unsigned char hour, ScheduleActivity activity )
 bool Gnome::pullsCart() const
 {
 	return m_equipment.rightHandHeld.itemID && m_equipment.rightHandHeld.item == "Cart";
+}
+
+int Gnome::handLoad() const
+{
+	return Stockpile::HandLoad + ( wearsBackpack() ? Stockpile::PackLoad : 0 );
 }
 
 bool Gnome::wantsBackpack() const

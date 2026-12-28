@@ -510,3 +510,17 @@ void StockpileManager::setInfiNotFull( Position pos )
 		sp->setInfiNotFull( pos );
 	}
 }
+
+unsigned int StockpileManager::haulOnTheWay( const Position& from, const Position& to, int extraLoad )
+{
+	for ( auto id : m_stockpilesOrdered )
+	{
+		auto* pile = m_stockpiles[id];
+		const auto job = pile->haulOnTheWay( from, to, extraLoad );
+		if ( !job ) continue;
+		if ( pile->suspendChanged() ) emit signalSuspendStatusChanged( id );
+		emit signalHaulDispatched( job );
+		return job;
+	}
+	return 0;
+}

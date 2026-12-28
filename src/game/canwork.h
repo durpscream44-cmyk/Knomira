@@ -71,10 +71,17 @@ protected:
 
 	QSharedPointer<Job> m_job;
 	bool m_jobChanged = false;
+	QList<unsigned int> m_deliveries; // more site deliveries on the same trip
+	unsigned int m_nextJobID = 0;     // kept while he takes something along on the way there
+	quint64 m_nextJobSince   = 0;
+	quint64 m_idleSince      = 0; // the last job ended here, its tool still in hand
 
 	void resetJobVars();
 	void cleanUpJob( bool finished );
 	void suspendJob();
+	/** @brief Gives back deliveries that were not made. What he carries for them stays claimed by the site. */
+	void returnDeliveries();
+	void releaseNextJob();
 
 	int getDurationTicks( QVariant value, QSharedPointer<Job> job );
 

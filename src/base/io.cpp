@@ -404,9 +404,21 @@ void IO::sanitize()
 			for ( const auto& item : beast.value( "Load" ).toList() ) carriedItems.emplace( item.toUInt(), id );
 		}
 
+		// Saves from before T145 do not say which material was reserved for a site. The items know it.
+		QHash<unsigned int, QSharedPointer<Job>> forgotten;
+		for ( const auto& job : g->jm()->allJobs() )
+			if ( job->itemsRequired() > 0 && job->claimedItemIDs().isEmpty() ) forgotten.insert( job->id(), job );
+
 		for ( auto& item : g->inv()->allItems() )
 		{
 			const auto job = item.isInJob();
+			if ( const auto site = forgotten.value( job ) )
+			{
+				const auto needed = site->requiredItems();
+				const bool material = std::any_of( needed.begin(), needed.end(), [&]( const auto& need ) { return need.itemSID == item.itemSID(); } );
+				auto items          = site->claimedItemIDs();
+				if ( material && items.size() < site->itemsRequired() ) site->setClaimedItemIDs( items << item.id() );
+			}
 			if ( job && !legacyJobs.count( job ) && !g->jm()->getJob( job ) )
 			{
 				g->inv()->setInJob( item.id(), 0 );

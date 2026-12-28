@@ -120,4 +120,10 @@ public:
 	void lowerPrio( Position& pos );
 
 	void onHaulSubJobComplete( unsigned int haulJobID );
+	/** @brief Deliveries that save walking if they come along with this one. Marks them as worked.
+	 *  @param first The delivery whose item was just picked up.
+	 *  @param from  Where the hauler stands.
+	 *  @param room  How many more things he can carry. */
+	QList<unsigned int> moreDeliveries( const Job& first, const Position& from, int room );
+	static constexpr int DueDeliveries = 24; // the oldest ones, of which the hauler takes the nearest
 };

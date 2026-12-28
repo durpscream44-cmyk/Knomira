@@ -610,8 +610,41 @@ BT_RESULT Gnome::actionGetJob( bool halt )
 	QElapsedTimer et;
 	et.start();
 
-	m_jobID = g->jm()->getJob( m_skillPriorities, m_id, m_position );
+	if ( const auto next = m_nextJobID )
+	{
+		// The errand on the way is done. Now to the job itself, if it is still there.
+		m_nextJobID = 0;
+		const auto job = g->jm()->getJob( next );
+		m_jobID        = job && !job->isCanceled() && !job->isAborted() ? next : 0;
+		if ( job && !m_jobID ) g->jm()->giveBackJob( next );
+		if ( !m_jobID ) m_jobID = g->jm()->getJob( m_skillPriorities, m_id, m_position );
+	}
+	else
+	{
+		m_jobID        = g->jm()->getJob( m_skillPriorities, m_id, m_position );
+		const auto job = m_jobID ? g->jm()->getJob( m_jobID ) : nullptr;
+		if ( const auto errand = job ? haulOnTheWay( *job ) : 0 )
+		{
+			g->jm()->setJobBeingWorked( m_jobID, false );
+			job->setIsWorked( true );
+			job->setWorkedBy( m_id );
+			m_nextJobID    = m_jobID;
+			m_nextJobSince = GameState::tick;
+			m_jobID        = errand;
+		}
+	}
 #endif
+
+	// A tool from the last job stays in hand for the next one of its kind, also past an errand.
+	if ( m_idleSince )
+	{
+		const auto job = g->jm()->getJob( m_nextJobID ? m_nextJobID : m_jobID );
+		if ( !job || job->requiredTool().type != m_equipment.rightHandHeld.item )
+		{
+			if ( dropEquippedItem() ) updateSprite();
+		}
+		m_idleSince = 0;
+	}
 
 	if ( m_jobID != 0 )
 	{
@@ -1826,6 +1859,7 @@ BT_RESULT Gnome::actionDropAllItems( bool halt )
 			continue;
 		}
 		g->inv()->putDownItem( item, m_position );
+		if ( !m_job->stockpile() ) continue; // ingredients stay claimed
 		if ( field.isZero() )
 		{
 			// The player removed that field. The item stays here until someone hauls it again.
@@ -2971,4 +3005,155 @@ bool Gnome::equipItem()
 	}
 
 	return false;
+}
+
+/// @brief BT action: with one ingredient in hand, collects the others that are not at the workplace yet.
+/// @return SUCCESS once his hands are full or nothing is left; RUNNING while he walks.
+BT_RESULT Gnome::actionPickUpMore( bool halt )
+{
+	if ( halt ) return actionMove( true );
+	if ( !m_job ) return BT_RESULT::FAILURE;
+	if ( m_itemToPickUp && ( !g->inv()->itemExists( m_itemToPickUp ) || g->inv()->isHeldBy( m_itemToPickUp ) ) ) m_itemToPickUp = 0;
+	while ( true )
+	{
+		if ( !m_itemToPickUp )
+		{
+			if ( m_job->stockpile() || m_carriedItems.size() >= handLoad() ) return BT_RESULT::SUCCESS;
+			const auto input = m_job->posItemInput();
+			int best         = 0;
+			for ( auto item : claimedItems() )
+			{
+				if ( !g->inv()->itemExists( item ) || g->inv()->isHeldBy( item ) ) continue;
+				const auto at = g->inv()->getItemPos( item );
+				if ( at == input ) continue;
+				const int away = m_position.distSquare( at );
+				if ( m_itemToPickUp && away >= best ) continue;
+				m_itemToPickUp = item;
+				best           = away;
+			}
+			if ( !m_itemToPickUp ) return BT_RESULT::SUCCESS;
+			m_currentPath.clear();
+			setCurrentTarget( g->inv()->getItemPos( m_itemToPickUp ) );
+		}
+		const auto moved = actionMove( false );
+		if ( moved != BT_RESULT::SUCCESS ) return moved;
+		if ( actionPickUpItem( false ) != BT_RESULT::SUCCESS ) return BT_RESULT::FAILURE;
+	}
+}
+
+/// @brief BT action: with material for one site in hand, takes along what other deliveries need nearby.
+/// @return SUCCESS once everything is collected; RUNNING while he walks.
+BT_RESULT Gnome::actionCollectMore( bool halt )
+{
+	if ( halt ) return actionMove( true );
+	if ( !m_job ) return BT_RESULT::FAILURE;
+	if ( m_deliveries.isEmpty() )
+	{
+		m_deliveries = g->jm()->moreDeliveries( *m_job, m_position, handLoad() - m_carriedItems.size() );
+		for ( auto id : m_deliveries ) g->jm()->getJob( id )->setWorkedBy( m_id );
+	}
+	const auto waiting = m_deliveries;
+	for ( auto id : waiting )
+	{
+		const auto job  = g->jm()->getJob( id );
+		const auto item = job && !job->itemsToHaul().isEmpty() ? job->itemsToHaul().first() : 0;
+		if ( item && g->inv()->isHeldBy( item ) == m_id && !job->isCanceled() ) continue;
+		auto moved = BT_RESULT::FAILURE;
+		if ( item && g->inv()->itemExists( item ) && !g->inv()->isHeldBy( item ) && !job->isCanceled() )
+		{
+			const auto at = g->inv()->getItemPos( item );
+			if ( currentTarget() != at )
+			{
+				m_currentPath.clear();
+				setCurrentTarget( at );
+			}
+			moved = actionMove( false );
+		}
+		if ( moved == BT_RESULT::RUNNING ) return moved;
+		if ( moved == BT_RESULT::SUCCESS )
+		{
+			m_itemToPickUp = item;
+			if ( actionPickUpItem( false ) == BT_RESULT::SUCCESS ) continue;
+			m_itemToPickUp = 0;
+		}
+		// Gone, out of reach or no longer wanted.
+		m_deliveries.removeOne( id );
+		m_currentPath.clear();
+		if ( item && m_carriedItems.removeOne( item ) ) g->inv()->putDownItem( item, m_position );
+		if ( job ) g->jm()->giveBackJob( id );
+	}
+	return BT_RESULT::SUCCESS;
+}
+
+/// @brief BT action: after the first delivery, brings the rest to their sites, the nearest first.
+///        Each becomes his current job in turn, the last one is reported by the actions after this one.
+BT_RESULT Gnome::actionDeliverMore( bool halt )
+{
+	if ( halt ) return actionMove( true );
+	while ( m_job )
+	{
+		const auto mine = m_job->itemsToHaul();
+		if ( !mine.isEmpty() && m_carriedItems.contains( mine.first() ) )
+		{
+			if ( currentTarget() != m_job->pos() )
+			{
+				m_currentPath.clear();
+				setCurrentTarget( m_job->pos() );
+			}
+			const auto moved = actionMove( false );
+			if ( moved != BT_RESULT::SUCCESS ) return moved;
+			m_carriedItems.removeOne( mine.first() );
+			g->inv()->putDownItem( mine.first(), m_position );
+		}
+
+		QSharedPointer<Job> next;
+		const auto waiting = m_deliveries;
+		for ( auto id : waiting )
+		{
+			const auto job = g->jm()->getJob( id );
+			if ( !job || job->isCanceled() || job->itemsToHaul().isEmpty() || !m_carriedItems.contains( job->itemsToHaul().first() ) )
+			{
+				m_deliveries.removeOne( id );
+				if ( !job ) continue;
+				for ( auto item : job->itemsToHaul() )
+					if ( m_carriedItems.removeOne( item ) ) g->inv()->putDownItem( item, m_position );
+				g->jm()->giveBackJob( id );
+			}
+			else if ( !next || m_position.distSquare( job->pos() ) < m_position.distSquare( next->pos() ) )
+			{
+				next = job;
+			}
+		}
+		if ( !next ) return BT_RESULT::SUCCESS;
+		gainSkill( DB::select( "SkillGain", "Jobs", m_job->type() ), m_job );
+		g->jm()->onHaulSubJobComplete( m_jobID );
+		m_deliveries.removeOne( next->id() );
+		m_jobID = next->id();
+		m_job   = next;
+	}
+	return BT_RESULT::FAILURE;
+}
+
+/// @brief Something loose that belongs into a pile and lies on the way to where the job begins.
+unsigned int Gnome::haulOnTheWay( Job& job )
+{
+	if ( !wantsBackpack() || job.priority() >= JobManager::Urgent || job.requiredSkill() == "Hauling" || job.requiredSkill().isEmpty() ) return 0;
+	// Where he walks first: to the tool, to the first ingredient or to the workplace.
+	Position to;
+	const auto tool = job.requiredTool();
+	if ( !tool.type.isEmpty() && m_equipment.rightHandHeld.item != tool.type )
+	{
+		if ( const auto item = g->inv()->getClosestItem( m_position, true, tool.type ) ) to = g->inv()->getItemPos( item );
+	}
+	else if ( !job.requiredItems().isEmpty() && job.itemsRequired() == 0 )
+	{
+		const auto& first = job.requiredItems().first();
+		if ( const auto item = g->inv()->getClosestItem( job.pos(), true, first.itemSID, first.materialSID ) ) to = g->inv()->getItemPos( item );
+	}
+	else
+	{
+		for ( const auto& at : job.possibleWorkPositions() )
+			if ( to.isZero() || m_position.distSquare( at ) < m_position.distSquare( to ) ) to = at;
+	}
+	return to.isZero() ? 0 : g->spm()->haulOnTheWay( m_position, to, wearsBackpack() ? Stockpile::PackLoad : 0 );
 }

@@ -66,6 +66,8 @@ public:
 	void setInfiNotFull( Position pos );
 
 	unsigned int getJob( const Position& hauler = Position() );
+	/** @brief A haul that costs someone on his way from one place to another only a small detour. */
+	unsigned int haulOnTheWay( const Position& from, const Position& to, int extraLoad );
 	/** @brief Items the settler who asks next can take on top of the usual load. */
 	void setExtraLoad( int items ) { m_extraLoad = items; }
 	/** @brief Where an item on its way to that pile belongs. Zero if nowhere. */

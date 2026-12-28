@@ -702,13 +702,59 @@ Position Stockpile::fieldFor( unsigned int item ) const
 	return Position();
 }
 
+unsigned int Stockpile::haulOnTheWay( const Position& from, const Position& to, int extraLoad )
+{
+	if ( m_isFull || !m_active || m_fields.empty() || m_possibleItems.isEmpty() ) return 0;
+	const auto way = []( const Position& a, const Position& b ) { return qMax( abs( a.x - b.x ), abs( a.y - b.y ) ) + 3 * abs( a.z - b.z ); };
+	const int direct = way( from, to );
+	// The tile of this pile that is nearest to the way. Fields around it are filled first.
+	const InventoryField* near = nullptr;
+	int nearest = 0;
+	for ( auto field : m_fields )
+	{
+		if ( field->isFull ) continue;
+		const int off = way( from, field->pos ) + way( field->pos, to ) - direct;
+		if ( near && off >= nearest ) continue;
+		near    = field;
+		nearest = off;
+	}
+	if ( !near || nearest > MostDetour ) return 0;
+
+	unsigned int best     = 0;
+	InventoryField* field = nullptr;
+	int least             = MostDetour + 1;
+	for ( auto item : m_possibleItems )
+	{
+		const auto at = g->inv()->getItemPos( item );
+		// Cheap first: the way past the item alone.
+		if ( way( from, at ) + way( at, to ) - direct >= least || !isCurrentHaulCandidate( g.data(), m_id, m_pullOthers, item ) ) continue;
+		const auto sid = g->inv()->itemSID( item ), material = g->inv()->materialSID( item );
+		const auto limit = m_limits.constFind( m_limitWithmaterial ? sid + material : sid );
+		if ( limit != m_limits.constEnd() && limit->suspended ) continue;
+		auto* room = roomFor( item, near );
+		if ( !room ) continue;
+		const int apart  = way( at, room->pos );
+		const int detour = way( from, at ) + apart + way( room->pos, to ) - direct;
+		// Worth it only if a hauler would walk clearly further for it.
+		if ( detour >= least || detour > apart || !g->w()->regionMap().checkConnectedRegions( from, at ) || !g->w()->regionMap().checkConnectedRegions( at, room->pos ) ) continue;
+		least = detour;
+		best  = item;
+		field = room;
+	}
+	if ( !best ) return 0;
+	m_possibleItems.removeOne( best );
+	m_hauler    = from;
+	m_extraLoad = extraLoad;
+	return createJob( best, field, true );
+}
+
 /// @brief Creates a HauleItem (or HauleMultipleItems) job that brings @p itemID to @p infi, and more
 ///        items to it and the fields around if they lie close. Carrying them in a wheelbarrow, bag,
 ///        bucket or cart is chosen if that saves walking. Reserves the place of every item.
 /// @param itemID UID of the item to haul.
 /// @param infi   Target inventory field in this stockpile.
 /// @return The job ID of the created job.
-unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi )
+unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi, bool byHand )
 {
 	auto* inv              = g->inv();
 	const auto itemSID     = inv->itemSID( itemID );
@@ -718,7 +764,7 @@ unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi )
 	// What lies around. A cart and a backpack take different things at once, the rest only one kind.
 	struct Extra { unsigned int id; int away; bool same; };
 	QList<Extra> extras;
-	const bool cart = inv->itemCount( Cart, "any" ) > 0;
+	const bool cart = !byHand && inv->itemCount( Cart, "any" ) > 0;
 	int close = 1, same = 1;
 	for ( int index = 0; index < m_possibleItems.size() && index < 96; ++index )
 	{
@@ -759,7 +805,7 @@ unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi )
 		gear = sid;
 		load = capacity;
 	};
-	consider( Global::util->carryContainerForItem( itemSID ), qMin( room, same ) );
+	if ( !byHand ) consider( Global::util->carryContainerForItem( itemSID ), qMin( room, same ) );
 	if ( cart ) consider( Cart, qMin( room, 1 + (int)extras.size() ) );
 
 	QSharedPointer<Job> job( new Job );

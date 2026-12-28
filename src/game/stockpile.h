@@ -128,6 +128,9 @@ public:
 	/** @brief Next haul for this pile. With the hauler's place, the nearest of the items that are due. */
 	unsigned int getJob( const Position& hauler = Position(), int extraLoad = 0 );
 	unsigned int getCleanUpJob();
+	static constexpr int MostDetour = 10; // tiles
+	/** @brief Haul for someone on his way from one place to another, 0 if nothing lies close enough. */
+	unsigned int haulOnTheWay( const Position& from, const Position& to, int extraLoad );
 	bool finishJob( unsigned int jobID );
 	bool giveBackJob( unsigned int jobID );
 
@@ -201,7 +204,7 @@ private:
 
 	bool m_limitWithmaterial = false;
 
-	unsigned int createJob( unsigned int itemID, InventoryField* infi );
+	unsigned int createJob( unsigned int itemID, InventoryField* infi, bool byHand = false );
 	void takeNearest();
 	double tripCost( const QString& gear, unsigned int itemID, const Position& field, int items, int load ) const;
 	InventoryField* roomFor( unsigned int itemID, const InventoryField* near ) const;
