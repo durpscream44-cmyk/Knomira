@@ -433,17 +433,19 @@ Position Packs::errand( Gnome& gnome )
 	if ( !cart || it == m_duty.end() || !g->inv()->itemExists( cart ) || GameState::tick < it->nextPull || hand( *it, *squad ) != &gnome ) return Position();
 	const bool has = it->puller == gnome.m_id;
 	const auto at  = g->inv()->getItemPos( cart );
+	// Beside it he waits for the next step here, without asking for a path he will not walk.
+	const auto to = [&]( const Position& goal ) { return tiles( gnome.m_position, goal ) <= 1 ? gnome.m_position : goal; };
 	if ( !has && !g->w()->regionMap().checkConnectedRegions( gnome.m_position, at ) ) return Position();
-	if ( g->tactics()->onDuty( gnome.m_id ) ) return has ? Position() : at;
+	if ( g->tactics()->onDuty( gnome.m_id ) ) return has ? Position() : to( at );
 	// Off duty he fills it from the stores and brings it back, unless he should rest or eat.
 	if ( g->tactics()->raidAlert() ) return Position();
 	if ( !has && qMin( gnome.need( "Sleep" ), qMin( gnome.need( "Hunger" ), gnome.need( "Thirst" ) ) ) < 40 ) return Position();
 	auto* inv = g->inv();
 	if ( it->cart && ( !inv->itemExists( it->cart ) || inv->isHeldBy( it->cart ) || inv->isInJob( it->cart ) || !g->w()->regionMap().checkConnectedRegions( at, inv->getItemPos( it->cart ) ) ) ) it->cart = 0;
 	if ( !it->cart ) findSupply( at, *it, *squad );
-	if ( it->cart ) return has ? inv->getItemPos( it->cart ) : at;
+	if ( it->cart ) return to( has ? inv->getItemPos( it->cart ) : at );
 	if ( tiles( at, it->home ) <= Reach || !g->w()->regionMap().checkConnectedRegions( at, it->home ) ) return Position();
-	return has ? it->home : at;
+	return to( has ? it->home : at );
 }
 
 /// @brief The hand cart: who holds it, where it stands, and what goes in and out.
