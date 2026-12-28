@@ -265,13 +265,14 @@ BT_RESULT Gnome::actionMove( bool halt )
 		return BT_RESULT::SUCCESS;
 	}
 
-	const bool wheels    = pullsCart();
+	const bool wheels    = pullsCart() || g->packs()->tows( m_id );
 	PathFinderResult pfr = g->pf()->getPath( m_id, m_position, targetPos, ( m_ignoreNoPass ? PATH_ANY_TILE : 0 ) | ( wheels ? PATH_WHEELS : 0 ), m_currentPath );
 	switch ( pfr )
 	{
 		case PathFinderResult::NoConnection:
 			// Next time this pile is served without a cart.
 			if ( wheels && m_job && m_job->stockpile() ) g->packs()->noCartWay( m_job->stockpile() );
+			if ( wheels ) g->packs()->leaveCart( m_id );
 			//abortJob( "actionMove - no connection - [" + m_position.toString() + "] [" + targetPos.toString() + "]" );
 			return BT_RESULT::FAILURE;
 		case PathFinderResult::Running:

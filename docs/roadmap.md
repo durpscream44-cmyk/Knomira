@@ -24,15 +24,15 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Critical alerts with pause and Go to | done (T132) |
 | Treating wounds: Medic, Tending, bandages | done (T133) |
 | Restart and stop levels, reachable counting | done (T134) |
-| One target list with groups and days of supply | open |
+| One target list for food, drink and goods, in pieces or days | done (T152) |
 | Tree felling and foraging for targets | done (T134) |
 | Shrinking fields after a long surplus, growing extra on request | done (T151) |
 | Worker coverage warnings, saving and bringing back all job numbers | done (T139) |
 | Urgent orders first | done (T151) |
 | Hauling: nearest item, loads for several fields, gear only when it pays | done (T135) |
-| Backpack, cart, animals that pull carts | done (T144) |
+| Backpack, cart, animals that pull carts | done (T144), mining cart (T153) |
 | Hauling on the way to other work, one trip for all ingredients | done (T145) |
-| Quarry, mining reserves | done (T146), mining cart is open |
+| Quarry, mining reserves | done (T146) |
 | Archers: second weapon, limb shots. Hammers stagger | done (T147) |
 | Hammers go through armor, raiders wear some from year 3 | done (T149) |
 | Resource screen and adviser | done (T148), numbers per workshop or farm are open |
@@ -44,7 +44,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Build menu for everything, emergencies first | done (T141) |
 | Town bell | done (T142) |
 | Squad screen | done (T143) |
-| Pack beast | done (T144), a hand cart in its place is open |
+| Pack beast | done (T144), or a hand cart (T153) |
 
 ## Differences from the documents
 

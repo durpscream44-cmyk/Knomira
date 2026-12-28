@@ -40,7 +40,8 @@
 #include <QString>
 
 namespace {
-const char* const Cart = "Cart";
+const char* const Cart     = "Cart";
+const char* const MineCart = "MineCart";
 
 bool isCurrentHaulCandidate( Game* game, unsigned int stockpile, bool pullOthers, unsigned int id )
 {
@@ -646,7 +647,7 @@ double Stockpile::tripCost( const QString& gear, unsigned int itemID, const Posi
 		if ( !tool ) return -1;
 		const auto at = g->inv()->getItemPos( tool );
 		fetch         = way( start, at ) + way( at, from );
-		if ( gear == Cart )
+		if ( Packs::isCart( gear ) )
 		{
 			if ( !g->packs()->cartWay( m_id ) || !g->w()->regionMap().checkConnectedRegions( from, at ) ) return -1;
 			if ( !g->packs()->waitsAt( tool ) ) slower = 1 / Packs::Drag;
@@ -764,20 +765,23 @@ unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi, bo
 	// What lies around. A cart and a backpack take different things at once, the rest only one kind.
 	struct Extra { unsigned int id; int away; bool same; };
 	QList<Extra> extras;
-	const bool cart = !byHand && inv->itemCount( Cart, "any" ) > 0;
-	int close = 1, same = 1;
+	const bool rails = !byHand && Packs::isMined( itemSID ) && inv->itemCount( MineCart, "any" ) > 0;
+	const bool cart  = !byHand && inv->itemCount( Cart, "any" ) > 0;
+	int close = 1, same = 1, mined = 1;
 	for ( int index = 0; index < m_possibleItems.size() && index < 96; ++index )
 	{
 		const auto next = m_possibleItems[index];
-		if ( next == itemID || inv->itemSID( next ) == Cart ) continue; // it may be the one that is needed
+		if ( next == itemID || Packs::isCart( inv->itemSID( next ) ) ) continue; // it may be the one that is needed
 		const auto pos = inv->getItemPos( next );
 		const int away = pos.z == from.z ? qMax( abs( pos.x - from.x ), abs( pos.y - from.y ) ) : GearReach + 1;
 		if ( away > GearReach ) continue;
 		const bool alike = materialSID == inv->materialSID( next ) && itemSID == inv->itemSID( next );
-		if ( !alike && !cart && ( !m_extraLoad || away > PackReach ) ) continue;
+		const bool ore   = rails && Packs::isMined( inv->itemSID( next ) );
+		if ( !alike && !cart && !ore && ( !m_extraLoad || away > PackReach ) ) continue;
 		if ( !isCurrentHaulCandidate( g.data(), m_id, m_pullOthers, next ) || !g->w()->regionMap().checkConnectedRegions( infi->pos, pos ) ) continue;
 		extras.append( { next, away, alike } );
 		same += alike;
+		mined += ore;
 		close += alike && away <= HandReach;
 	}
 
@@ -799,7 +803,7 @@ unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi, bo
 		if ( sid.isEmpty() || sid == itemSID || items <= HandLoad + m_extraLoad || inv->itemCount( sid, "any" ) == 0 ) return;
 		const int capacity = Global::util->capacity( sid );
 		if ( capacity <= HandLoad ) return;
-		const double cost = tripCost( sid, itemID, infi->pos, items, capacity + ( sid == Cart ? 0 : m_extraLoad ) );
+		const double cost = tripCost( sid, itemID, infi->pos, items, capacity + ( Packs::isCart( sid ) ? 0 : m_extraLoad ) );
 		if ( cost < 0 || cost >= best ) return;
 		best = cost;
 		gear = sid;
@@ -807,6 +811,7 @@ unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi, bo
 	};
 	if ( !byHand ) consider( Global::util->carryContainerForItem( itemSID ), qMin( room, same ) );
 	if ( cart ) consider( Cart, qMin( room, 1 + (int)extras.size() ) );
+	if ( rails ) consider( MineCart, qMin( room, mined ) );
 
 	QSharedPointer<Job> job( new Job );
 	job->setRequiredSkill( "Hauling" );
@@ -843,7 +848,7 @@ unsigned int Stockpile::createJob( unsigned int itemID, InventoryField* infi, bo
 		{
 			if ( extra.same != alike ) continue;
 			// Into the hands or the gear first, then into the backpack.
-			const bool fits = filled < load && ( gear == Cart || ( alike && ( !gear.isEmpty() || extra.away <= HandReach ) ) );
+			const bool fits = filled < load && ( gear == Cart || ( gear == MineCart && Packs::isMined( inv->itemSID( extra.id ) ) ) || ( alike && ( !gear.isEmpty() || extra.away <= HandReach ) ) );
 			const bool bag  = !fits && packed < m_extraLoad && extra.away <= PackReach;
 			if ( ( !fits && !bag ) || !wanted( extra.id ) ) continue;
 			auto* field = roomFor( extra.id, infi );

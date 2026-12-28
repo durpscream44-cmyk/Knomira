@@ -128,7 +128,15 @@ struct Gear {
         return out;
     }
 
-    // What haulers use: a backpack each, a wheelbarrow for three of them and a cart for eight.
+    // A mining cart pays off with a quarry, or when a full load of stone and ore lies about.
+    static bool digs(Game* game) {
+        for (auto* shop : game->wsm()->workshops()) if (shop->isQuarry()) return true;
+        int loose = 0;
+        for (const auto* item : {"RawStone","RawOre","RawCoal","RawGem"}) loose += int(game->inv()->itemCountNotInStockpile(item,"any"));
+        return loose >= 60;
+    }
+
+    // What haulers use: a backpack each, a wheelbarrow for three of them, a cart for eight and as many mining carts.
     static constexpr int PerBarrow = 3, PerCart = 8;
     static QMap<QString,int> haulGear(Game* game) {
         QMap<QString,int> out;
@@ -136,11 +144,12 @@ struct Gear {
         for (auto* gnome : game->gm()->gnomes()) haulers += !gnome->isDead() && gnome->wantsBackpack();
         if (!haulers || game->spm()->allStockpiles().isEmpty()) return out;
         const auto lack = [&](const QString& item, int wanted) {
-            const int left = wanted - int(game->inv()->itemCountWithInJob(item,"any"));
+            const int left = wanted - int(game->inv()->itemCountWithInJob(item,"any")) + (item == "Cart" ? game->packs()->squadCarts() : 0);
             if (left > 0) out[item] = left;
         };
         lack("Wheelbarrow",qMax(1,haulers / PerBarrow));
         if (out.isEmpty()) lack("Cart",qMax(1,haulers / PerCart));
+        if (out.isEmpty() && digs(game)) lack("MineCart",qMax(1,haulers / PerCart));
         lack("Backpack",haulers);
         return out;
     }

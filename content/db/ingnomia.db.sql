@@ -1372,7 +1372,7 @@ INSERT INTO "Workshops_Components" ("ID","Amount","ItemID","MaterialItem","Offse
 INSERT INTO "Workshops_Components" ("ID","Amount","ItemID","MaterialItem","Offset","Required","Forbidden","SpriteID","SpriteID2","Type","WallRotation","IsFloor") VALUES ('LumberCamp',0.0,NULL,NULL,'1 2 0',NULL,NULL,'WorkshopInputIndicator',NULL,NULL,NULL,NULL);
 INSERT INTO "Workshops_Components" ("ID","Amount","ItemID","MaterialItem","Offset","Required","Forbidden","SpriteID","SpriteID2","Type","WallRotation","IsFloor") VALUES ('LumberCamp',0.0,NULL,NULL,'2 2 0',NULL,NULL,NULL,NULL,NULL,NULL,NULL);
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Crude','Plank|Stick|WoodChair|Workbench|Chisel',NULL,'1 1 0','1 -1 0','2 3',NULL,NULL,'Wood');
-INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Carpenter','WoodChair|Workbench|Crate|Barrel|Chest|WoodTable|Stick|Haft|Hilt|Knife|PickaxeBaseWood|PickaxeHeadWood|Pickaxe|BedFrame|FancyBedFrame|Bed|FancyBed|WoodDoor|Dresser|Cabinet|Torch|Loom|Bellows|TrainingDummy|Wheelbarrow|Cart|Bucket|FishingRod|Shed|AlarmBellBase|BeeHive|Bookshelf|CrossbowStock',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Wood');
+INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Carpenter','WoodChair|Workbench|Crate|Barrel|Chest|WoodTable|Stick|Haft|Hilt|Knife|PickaxeBaseWood|PickaxeHeadWood|Pickaxe|BedFrame|FancyBedFrame|Bed|FancyBed|WoodDoor|Dresser|Cabinet|Torch|Loom|Bellows|TrainingDummy|Wheelbarrow|Cart|MineCart|Bucket|FishingRod|Shed|AlarmBellBase|BeeHive|Bookshelf|CrossbowStock',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Wood');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Sawmill','Plank',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Wood');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Stonecutter','Block',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Stone');
 INSERT INTO "Workshops" ("ID","Crafts","GUI","InputTile","OutputTile","Size","NoAutoGenerate","Icon","Tab") VALUES ('Stonemason','StoneChair|StoneTable|StoneSawblade|KnifeBlade|PickaxeHeadStone|Chisel',NULL,'0 1 0','0 -1 0','3 3',NULL,NULL,'Stone');
@@ -4861,6 +4861,7 @@ INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Trough','trough');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Vegetable','vegetable');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Wheelbarrow','wheelbarrow');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Cart','cart');
+INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_MineCart','mining cart');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Wheat','wheat');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_Wine','wine');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$ItemName_WoodBed','bed');
@@ -5038,6 +5039,7 @@ INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_Warhammer','warhamme
 INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_WarhammerHead','warhammer head');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_Wheelbarrow','wheelbarrow');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_Cart','cart');
+INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_MineCart','mining cart');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_WindmillBlade','windmill blade');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_Wine','wine');
 INSERT INTO "Translation" ("ID","Text") VALUES ('$CraftName_WoodChair','chair');
@@ -8231,6 +8233,8 @@ INSERT INTO "Sprites_Frames" ("ID","BaseSprite") VALUES ('GlassFurnaceBL','Glass
 INSERT INTO "Sprites_Frames" ("ID","BaseSprite") VALUES ('GlassFurnaceBL','GlassFurnaceBL');
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('WoodBed',NULL,NULL,'WoodBedFrame',NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('WoodBed',NULL,NULL,'WoodBedSheets',NULL);
+INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('MineCart','CartBR',NULL,NULL,NULL);
+INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('MineCart','CartStones',NULL,NULL,NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('FancyBed',NULL,NULL,'FancyWoodBedFrame',NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('FancyBed',NULL,NULL,'FancyWoodBedSheets',NULL);
 INSERT INTO "Sprites_Combine" ("ID","BaseSprite","Offset","Sprite","Tint") VALUES ('MarketStallWithTop',NULL,NULL,'MarketStallBase',NULL);
@@ -9303,6 +9307,7 @@ INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Ti
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('TrainingDummy',0,'TrainingDummy',0,'0 0',0,'Material',NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('Wheelbarrow',0,'Wheelbarrow',0,'0 0',0,'Material',NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('Cart',0,'CartFL',0,'0 0',0,NULL,NULL,0);
+INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('MineCart',0,NULL,0,'0 0',0,NULL,NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('FishingFishRack',0,NULL,0,'0 0',0,NULL,NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('FishingRack',0,NULL,0,'0 0',0,'Material',NULL,0);
 INSERT INTO "Sprites" ("ID","Anim","BaseSprite","HasRandom","Offset","Rot90","Tint","DefaultMaterial","HasTransp") VALUES ('FishingRods',0,NULL,0,'0 0',0,NULL,NULL,0);
@@ -11778,6 +11783,7 @@ INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQual
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('AmmoPouch','AmmoPouch','Armor','Leather',1,1,4,0,0,0,0,0,0,NULL,'Cow|Yak|Emu','Crate',NULL,0,0);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('Wheelbarrow','Wheelbarrow','Containers','Movable',1,1,9,0,0,0,1,0,0,'Wood',NULL,NULL,NULL,0,0);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('Cart','Cart','Containers','Movable',1,1,20,0,0,0,1,0,0,'Wood',NULL,NULL,NULL,0,0);
+INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('MineCart','MineCart','Containers','Movable',1,1,20,0,0,0,1,0,0,'Wood',NULL,NULL,NULL,0,0);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('FishingRod','FishingRod','Workshop','Tools',1,1,4,0,0,0,1,0,0,'Wood',NULL,'Crate',NULL,0,0);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('Fish','GreenFish','Butchery','Corpses',10,0,1,0,0,0,0,0,0,NULL,'GreenFish|GreyFish','Barrel','Bucket',0,0);
 INSERT INTO "Items" ("ID","SpriteID","Category","ItemGroup","StackSize","HasQuality","Value","EatValue","DrinkValue","IsContainer","IsTool","LightIntensity","HasComponents","AllowedMaterialTypes","AllowedMaterials","AllowedContainers","CarryContainer","AttackValue","BurnValue") VALUES ('AnimalCorpse','Corpse','Butchery','Corpses',1,0,0,0,0,0,0,0,0,'Animal',NULL,NULL,NULL,0,0);
@@ -12270,6 +12276,7 @@ INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('Bellows','TechWoo
 INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('TrainingDummy','TechWood',1.0);
 INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('Wheelbarrow','TechWood',1.0);
 INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('Cart','TechWood',1.0);
+INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('MineCart','TechWood',1.0);
 INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('Bucket','TechWood',1.0);
 INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('WoodenShield','TechWood',1.0);
 INSERT INTO "Crafts_TechGain" ("ID","TechID","Value") VALUES ('CrossbowStock','TechWood',1.0);
@@ -12475,6 +12482,7 @@ INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('Bellows',1.0);
 INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('TrainingDummy',1.0);
 INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('Wheelbarrow',1.0);
 INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('Cart',1.0);
+INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('MineCart',1.0);
 INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('Bucket',1.0);
 INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('WoodenShield',1.0);
 INSERT INTO "Crafts_SkillGain" ("ID","Value") VALUES ('CrossbowStock',1.0);
@@ -12642,6 +12650,7 @@ INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('Bell
 INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('TrainingDummy','tech','TechWood',1.0);
 INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('Wheelbarrow','tech','TechWood',1.0);
 INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('Cart','tech','TechWood',1.0);
+INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('MineCart','tech','TechWood',1.0);
 INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('Bucket','tech','TechWood',1.0);
 INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('WoodenShield','tech','TechWood',1.0);
 INSERT INTO "Crafts_Prereqs" ("ID","Category","TechGroup","Value") VALUES ('CrossbowStock','tech','TechWood',1.0);
@@ -12913,8 +12922,10 @@ INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","A
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('TrainingDummy',NULL,NULL,2,'Stick',NULL);
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('Wheelbarrow',NULL,NULL,4,'Plank',NULL);
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('Cart',NULL,NULL,8,'Plank',NULL);
+INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('MineCart',NULL,NULL,10,'Plank',NULL);
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('Wheelbarrow',NULL,NULL,2,'Stick',NULL);
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('Cart',NULL,NULL,4,'Stick',NULL);
+INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('MineCart',NULL,NULL,4,'Stick',NULL);
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('Bucket',NULL,NULL,4,'Plank',NULL);
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('WoodenShield',NULL,NULL,3,'Plank',NULL);
 INSERT INTO "Crafts_Components" ("ID","AllowedMaterial","AllowedMaterialType","Amount","ItemID","RequireSame") VALUES ('CrossbowStock',NULL,NULL,1,'Plank',NULL);
@@ -13284,6 +13295,7 @@ INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTim
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('TrainingDummy',1,NULL,'TrainingDummy',30.0,NULL,'Wood','Carpentry');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Wheelbarrow',1,NULL,'Wheelbarrow',30.0,NULL,'Wood','Carpentry');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Cart',1,NULL,'Cart',60.0,NULL,'Wood','Carpentry');
+INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('MineCart',1,NULL,'MineCart',60.0,NULL,'Wood','Carpentry');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('Bucket',1,NULL,'Bucket',30.0,NULL,'Wood','Carpentry');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('WoodenShield',1,NULL,'WoodenShield',30.0,NULL,'Wood','Carpentry');
 INSERT INTO "Crafts" ("ID","Amount","ConversionMaterial","ItemID","ProductionTime","ResultMaterial","ResultMaterialTypes","SkillID") VALUES ('CrossbowStock',1,NULL,'CrossbowStock',30.0,NULL,'Wood','Carpentry');
@@ -13489,6 +13501,7 @@ INSERT INTO "Containers_Tiles" ("ID","Construction","Job","Offset","SpriteID","S
 INSERT INTO "Containers_Tiles" ("ID","Construction","Job","Offset","SpriteID","Stockpile") VALUES ('Sack',0,0,'0 0 0','Sack',1);
 INSERT INTO "Containers_Tiles" ("ID","Construction","Job","Offset","SpriteID","Stockpile") VALUES ('Wheelbarrow',0,0,'0 0 0','Wheelbarrow',0);
 INSERT INTO "Containers_Tiles" ("ID","Construction","Job","Offset","SpriteID","Stockpile") VALUES ('Cart',0,0,'0 0 0','Cart',0);
+INSERT INTO "Containers_Tiles" ("ID","Construction","Job","Offset","SpriteID","Stockpile") VALUES ('MineCart',0,0,'0 0 0','MineCart',0);
 INSERT INTO "Containers_Tiles" ("ID","Construction","Job","Offset","SpriteID","Stockpile") VALUES ('Chest',0,0,'0 0 0','Chest',1);
 INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('Crate','Crate');
 INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('Barrel','Barrel');
@@ -13497,6 +13510,7 @@ INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('Bag','Bag');
 INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('Sack','Sack');
 INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('Wheelbarrow','Wheelbarrow');
 INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('Cart','Cart');
+INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('MineCart','MineCart');
 INSERT INTO "Containers_Components" ("ID","ItemID") VALUES ('Chest','Chest');
 INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item") VALUES ('Crate',1,50,0,NULL,NULL);
 INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item") VALUES ('Barrel',1,50,1,NULL,NULL);
@@ -13505,6 +13519,7 @@ INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item
 INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item") VALUES ('Sack',1,65,1,NULL,NULL);
 INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item") VALUES ('Wheelbarrow',0,15,1,NULL,NULL);
 INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item") VALUES ('Cart',0,40,0,NULL,NULL);
+INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item") VALUES ('MineCart',0,60,0,NULL,NULL);
 INSERT INTO "Containers" ("ID","Buildable","Capacity","RequireSame","Type","Item") VALUES ('Chest',1,25,0,NULL,NULL);
 INSERT INTO "ConstructionTypes" ("ID") VALUES ('Wall');
 INSERT INTO "ConstructionTypes" ("ID") VALUES ('FancyWall');
@@ -16352,6 +16367,7 @@ INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('DyedClot
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('MarketStallBR','96 216 32 36','workshops.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('MarketStallFR','64 216 32 36','workshops.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('CartBR','128 252 32 36','workshops.png');
+INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('CartStones','130 408 30 24','default.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('CartFL','128 216 32 36','workshops.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('CrateSealed','160 216 32 36','workshops.png');
 INSERT INTO "BaseSprites" ("ID","SourceRectangle","Tilesheet") VALUES ('HideStack','192 216 32 36','workshops.png');

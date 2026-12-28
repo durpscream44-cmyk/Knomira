@@ -391,6 +391,13 @@ std::fflush(stdout); }
             for (auto it = gear.notes.begin(); it != gear.notes.end(); ++it) std::printf("Gear %s: %s\n", qPrintable(it.key()), qPrintable(it.value()));
             require(all("Wheelbarrow") && all("Cart"), "Nobody made a wheelbarrow and a cart");
             for (int i = 0; i < 100; ++i) { gear.update(game, {}, false); advance(manager, 60); }
+            require(!Gear::haulGear(game).contains("MineCart"), "A mining cart without anything to mine");
+            for (int i = 0; i < 60; ++i) inv->createItem(home, "RawStone", "Granite");
+            for (int i = 0; i < 20; ++i) inv->createItem(home, "Plank", "Pine");
+            for (int i = 0; i < 8; ++i) inv->createItem(home, "Stick", "Pine");
+            for (turns = 0; turns < 1000 && !all("MineCart"); ++turns) { gear.update(game, {}, false); advance(manager, 60); }
+            std::printf("Mining cart after %d ticks\n", turns * 60);
+            require(all("MineCart") == 1, "Nobody made a mining cart for the stone lying about");
             require(all("Cart") == 1 && all("Wheelbarrow") <= std::max<int>(1, int(game->gm()->gnomes().size()) / Gear::PerBarrow), "Made more haul gear than needed");
         }
         std::puts("Impossible order withdrawn, strawberries brewed instead");

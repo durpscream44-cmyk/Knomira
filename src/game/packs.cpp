@@ -33,7 +33,7 @@
 
 namespace
 {
-const char* const Cart = "Cart";
+const char* const Carts[] = { "Cart", "MineCart" };
 
 int tiles( const Position& a, const Position& b )
 {
@@ -52,7 +52,7 @@ bool Packs::canTake( unsigned int animalID ) const
 
 bool Packs::take( unsigned int animalID, unsigned int squadID )
 {
-	if ( !canTake( animalID ) || ( squadID && ( !g->mil()->squad( squadID ) || beastOf( squadID ) ) ) ) return false;
+	if ( !canTake( animalID ) || ( squadID && ( !g->mil()->squad( squadID ) || beastOf( squadID ) || cartOf( squadID ) ) ) ) return false;
 	auto* animal = g->cm()->animal( animalID );
 	Duty duty;
 	duty.squadID = squadID;
@@ -65,10 +65,35 @@ bool Packs::take( unsigned int animalID, unsigned int squadID )
 	return true;
 }
 
+bool Packs::takeCart( unsigned int squadID )
+{
+	const auto* squad = g->mil()->squad( squadID );
+	if ( !squad || squad->gnomes.isEmpty() || beastOf( squadID ) || cartOf( squadID ) ) return false;
+	const auto* gnome = g->gm()->gnome( squad->gnomes.first() );
+	const auto cart   = gnome ? g->inv()->getClosestItem( gnome->m_position, true, Carts[0], "any" ) : 0;
+	if ( !cart ) return false;
+	Duty duty;
+	duty.wheels  = true;
+	duty.squadID = squadID;
+	duty.home    = g->inv()->getItemPos( cart );
+	duty.last    = duty.home;
+	g->inv()->setIsUsedBy( cart, squadID ); // no hauler takes it
+	m_duty.insert( cart, duty );
+	return true;
+}
+
 bool Packs::release( unsigned int animalID )
 {
 	auto it = m_duty.find( animalID );
 	if ( it == m_duty.end() ) return false;
+	if ( it->wheels )
+	{
+		const bool there = g->inv()->itemExists( animalID );
+		drop( *it, there ? g->inv()->getItemPos( animalID ) : it->last );
+		if ( there ) g->inv()->setIsUsedBy( animalID, 0 );
+		m_duty.erase( it );
+		return true;
+	}
 	auto* animal = g->cm()->animal( animalID );
 	drop( *it, animal ? animal->getPos() : it->last );
 	const auto pasture = it->pasture;
@@ -91,8 +116,33 @@ const Packs::Duty* Packs::duty( unsigned int animalID ) const
 unsigned int Packs::beastOf( unsigned int squadID ) const
 {
 	for ( auto it = m_duty.cbegin(); squadID && it != m_duty.cend(); ++it )
-		if ( it->squadID == squadID ) return it.key();
+		if ( it->squadID == squadID && !it->wheels ) return it.key();
 	return 0;
+}
+
+unsigned int Packs::cartOf( unsigned int squadID ) const
+{
+	for ( auto it = m_duty.cbegin(); squadID && it != m_duty.cend(); ++it )
+		if ( it->squadID == squadID && it->wheels ) return it.key();
+	return 0;
+}
+
+const Packs::Duty* Packs::storeDuty( unsigned int squadID ) const
+{
+	const auto beast = beastOf( squadID );
+	return duty( beast ? beast : cartOf( squadID ) );
+}
+
+Position Packs::storeOf( unsigned int squadID ) const
+{
+	if ( const auto* animal = g->cm()->animal( beastOf( squadID ) ) ) return animal->isDead() ? Position() : animal->getPos();
+	const auto cart = cartOf( squadID );
+	return cart && g->inv()->itemExists( cart ) ? g->inv()->getItemPos( cart ) : Position();
+}
+
+int Packs::squadCarts() const
+{
+	return std::count_if( m_duty.cbegin(), m_duty.cend(), []( const Duty& duty ) { return duty.wheels; } );
 }
 
 int Packs::carters() const
@@ -102,7 +152,12 @@ int Packs::carters() const
 
 bool Packs::pulled( unsigned int gnomeID ) const
 {
-	return std::any_of( m_duty.cbegin(), m_duty.cend(), [gnomeID]( const Duty& duty ) { return duty.puller == gnomeID; } );
+	return std::any_of( m_duty.cbegin(), m_duty.cend(), [gnomeID]( const Duty& duty ) { return !duty.wheels && duty.puller == gnomeID; } );
+}
+
+bool Packs::tows( unsigned int gnomeID ) const
+{
+	return std::any_of( m_duty.cbegin(), m_duty.cend(), [gnomeID]( const Duty& duty ) { return duty.wheels && duty.puller == gnomeID; } );
 }
 
 bool Packs::waitsAt( unsigned int cart ) const
@@ -120,7 +175,7 @@ Packs::Supply Packs::kindOf( unsigned int item ) const
 
 int Packs::carried( unsigned int squadID, Supply kind ) const
 {
-	const auto* mine = duty( beastOf( squadID ) );
+	const auto* mine = storeDuty( squadID );
 	return mine ? std::count_if( mine->load.cbegin(), mine->load.cend(), [&]( unsigned int item ) { return kindOf( item ) == kind; } ) : 0;
 }
 
@@ -183,6 +238,7 @@ void Packs::tick( Animal& animal )
 	auto it = m_duty.find( animal.m_id );
 	if ( it == m_duty.end() ) return;
 	animal.m_currentAttackTarget = 0;
+	if ( it->wheels ) return;
 	if ( it->squadID )
 		supply( animal, *it );
 	else
@@ -197,7 +253,7 @@ void Packs::pull( Animal& animal, Duty& duty )
 		duty.nextLook = GameState::tick + 10;
 		for ( const auto* gnome : g->gm()->gnomes() )
 		{
-			if ( gnome->m_equipment.rightHandHeld.item != Cart || tiles( gnome->m_position, animal.m_position ) > Reach || pulled( gnome->m_id ) ) continue;
+			if ( !gnome->pullsCart() || tiles( gnome->m_position, animal.m_position ) > Reach || pulled( gnome->m_id ) ) continue;
 			duty.puller = gnome->m_id;
 			duty.last   = gnome->m_position;
 			animal.m_currentPath.clear();
@@ -209,12 +265,15 @@ void Packs::pull( Animal& animal, Duty& duty )
 	{
 		duty.nextFetch = GameState::tick + 100;
 		duty.cart = 0;
-		for ( auto cart : g->inv()->getClosestItems( animal.m_position, true, QString( Cart ), QString( "any" ), 1 + carters() ) )
-		{
-			if ( waitsAt( cart ) ) continue;
-			duty.cart = cart;
-			break;
-		}
+		int nearest = 0;
+		for ( const auto* kind : Carts )
+			for ( auto cart : g->inv()->getClosestItems( animal.m_position, true, QString( kind ), QString( "any" ), 1 + carters() ) )
+			{
+				const int away = animal.m_position.distSquare( g->inv()->getItemPos( cart ) );
+				if ( waitsAt( cart ) || ( duty.cart && away >= nearest ) ) continue;
+				duty.cart = cart;
+				nearest   = away;
+			}
 	}
 	if ( duty.cart && !g->inv()->isHeldBy( duty.cart ) ) walk( animal, g->inv()->getItemPos( duty.cart ), 1 );
 }
@@ -226,7 +285,7 @@ void Packs::supply( Animal& animal, Duty& duty )
 	if ( GameState::tick >= duty.nextLook )
 	{
 		duty.nextLook = GameState::tick + 20;
-		handOut( animal, duty, *squad );
+		handOut( animal.m_position, duty, *squad );
 	}
 
 	// Out with the squad: behind the last one of the back row, or behind the leader if there is none.
@@ -272,20 +331,35 @@ bool Packs::restock( Animal& animal, Duty& duty, const Squad& squad )
 				return false;
 			}
 			if ( !walk( animal, at, 0 ) ) return true;
-			const auto kind = kindOf( duty.cart );
-			const auto sid  = inv->itemSID( duty.cart );
-			int missing     = Keeps[kind] - carried( squad.id, kind );
-			for ( auto item : inv->getClosestItems( at, true, sid, QString( "any" ), qMax( 1, missing ) ) )
-			{
-				if ( missing <= 0 ) break;
-				if ( inv->getItemPos( item ) != at ) continue;
-				inv->pickUpItem( item, animal.m_id );
-				duty.load.append( item );
-				--missing;
-			}
+			load( animal.m_id, duty, squad );
 		}
 		duty.cart = 0;
 	}
+	return findSupply( animal.m_position, duty, squad );
+}
+
+/// @brief Takes what the squad lacks from the tile where the item to fetch lies.
+void Packs::load( unsigned int holder, Duty& duty, const Squad& squad )
+{
+	auto* inv       = g->inv();
+	const auto at   = inv->getItemPos( duty.cart );
+	const auto kind = kindOf( duty.cart );
+	int missing     = Keeps[kind] - carried( squad.id, kind );
+	for ( auto item : inv->getClosestItems( at, true, inv->itemSID( duty.cart ), QString( "any" ), qMax( 1, missing ) ) )
+	{
+		if ( missing <= 0 ) break;
+		if ( inv->getItemPos( item ) != at ) continue;
+		inv->pickUpItem( item, holder );
+		duty.load.append( item );
+		--missing;
+	}
+	duty.cart = 0;
+}
+
+/// @brief Looks for the next thing to fetch. True if there is one.
+bool Packs::findSupply( Position from, Duty& duty, const Squad& squad )
+{
+	auto* inv = g->inv();
 	if ( GameState::tick < duty.nextFetch ) return false;
 	duty.nextFetch = GameState::tick + 60;
 	bool bows = false, medics = false;
@@ -301,14 +375,122 @@ bool Packs::restock( Animal& animal, Duty& duty, const Squad& squad )
 		const int have = carried( squad.id, (Supply)kind );
 		// A few used up are not worth a walk.
 		if ( have > Keeps[kind] * 2 / 3 || ( kind == BOLTS && !bows ) || ( kind == BANDAGES && !medics ) ) continue;
-		if ( kind == BOLTS || kind == BANDAGES ) duty.cart = inv->getClosestItem( animal.m_position, true, kind == BOLTS ? "CrossbowBolt" : "Bandage", "any" );
-		else duty.cart = kind == FOOD ? inv->getFoodItem( animal.m_position ) : inv->getDrinkItem( animal.m_position );
+		if ( kind == BOLTS || kind == BANDAGES ) duty.cart = inv->getClosestItem( from, true, kind == BOLTS ? "CrossbowBolt" : "Bandage", "any" );
+		else duty.cart = kind == FOOD ? inv->getFoodItem( from ) : inv->getDrinkItem( from );
 		if ( duty.cart ) return true;
 	}
 	return false;
 }
 
-void Packs::handOut( Animal& animal, Duty& duty, const Squad& squad )
+/// @brief Who pulls the hand cart in quiet times: a member with that rule, else the last of the back row or of the squad.
+Gnome* Packs::hand( const Duty& duty, const Squad& squad ) const
+{
+	const auto fit = [&]( unsigned int id ) {
+		auto* gnome = g->gm()->gnome( id );
+		return gnome && !gnome->isDead() && !gnome->isUnconscious() && !gnome->isOnMission() && !gnome->goneOffMap() && !gnome->pullsCart() ? gnome : nullptr;
+	};
+	if ( duty.puller && squad.gnomes.contains( duty.puller ) ) return fit( duty.puller );
+	Gnome *last = nullptr, *back = nullptr;
+	for ( auto id : squad.gnomes )
+	{
+		auto* gnome = fit( id );
+		if ( !gnome ) continue;
+		const auto post = g->tactics()->post( squad, id );
+		for ( const auto& rule : post.list() )
+			if ( rule.enabled && rule.action == SquadRule::PULL_CART ) return gnome;
+		last = gnome;
+		if ( post.back ) back = gnome;
+	}
+	return back ? back : last;
+}
+
+bool Packs::cartFree( const Gnome& gnome, const Squad& squad ) const
+{
+	const auto cart  = cartOf( squad.id );
+	const auto* mine = duty( cart );
+	if ( !mine || ( mine->puller && mine->puller != gnome.m_id ) || GameState::tick < mine->nextPull || !g->inv()->itemExists( cart ) ) return false;
+	const auto at = g->inv()->getItemPos( cart );
+	return !mine->puller && !g->combat()->enemyWithin( at, LetGoAt + 1 ) && !g->combat()->enemyWithin( gnome.getPos(), LetGoAt + 1 ) &&
+		   g->w()->regionMap().checkConnectedRegions( gnome.getPos(), at );
+}
+
+void Packs::leaveCart( unsigned int gnomeID )
+{
+	for ( auto& duty : m_duty )
+	{
+		if ( !duty.wheels || duty.puller != gnomeID ) continue;
+		duty.puller   = 0;
+		duty.cart     = 0;
+		duty.nextPull = GameState::tick + 600;
+	}
+}
+
+Position Packs::errand( Gnome& gnome )
+{
+	const auto* squad = g->mil()->getSquadForGnome( gnome.m_id );
+	const auto cart   = squad ? cartOf( squad->id ) : 0;
+	auto it           = m_duty.find( cart );
+	if ( !cart || it == m_duty.end() || !g->inv()->itemExists( cart ) || GameState::tick < it->nextPull || hand( *it, *squad ) != &gnome ) return Position();
+	const bool has = it->puller == gnome.m_id;
+	const auto at  = g->inv()->getItemPos( cart );
+	if ( !has && !g->w()->regionMap().checkConnectedRegions( gnome.m_position, at ) ) return Position();
+	if ( g->tactics()->onDuty( gnome.m_id ) ) return has ? Position() : at;
+	// Off duty he fills it from the stores and brings it back, unless he should rest or eat.
+	if ( g->tactics()->raidAlert() ) return Position();
+	if ( !has && qMin( gnome.need( "Sleep" ), qMin( gnome.need( "Hunger" ), gnome.need( "Thirst" ) ) ) < 40 ) return Position();
+	auto* inv = g->inv();
+	if ( it->cart && ( !inv->itemExists( it->cart ) || inv->isHeldBy( it->cart ) || inv->isInJob( it->cart ) || !g->w()->regionMap().checkConnectedRegions( at, inv->getItemPos( it->cart ) ) ) ) it->cart = 0;
+	if ( !it->cart ) findSupply( at, *it, *squad );
+	if ( it->cart ) return has ? inv->getItemPos( it->cart ) : at;
+	if ( tiles( at, it->home ) <= Reach || !g->w()->regionMap().checkConnectedRegions( at, it->home ) ) return Position();
+	return has ? it->home : at;
+}
+
+/// @brief The hand cart: who holds it, where it stands, and what goes in and out.
+void Packs::roll( unsigned int cart, Duty& duty, const Squad& squad )
+{
+	auto* inv     = g->inv();
+	const auto at = inv->getItemPos( cart );
+	const auto holds = [&]( Gnome& gnome ) {
+		if ( g->combat()->enemyWithin( gnome.m_position, LetGoAt ) ) return false;
+		const auto* order = g->tactics()->order( gnome );
+		if ( order ) return order->action == SquadRule::PULL_CART || order->action == SquadRule::NEAR_LEADER || order->action == SquadRule::HOLD || order->action == SquadRule::RESTOCK;
+		return g->tactics()->fighting( squad.id ) || g->tactics()->onDuty( gnome.m_id ) || !errand( gnome ).isZero();
+	};
+	if ( duty.puller )
+	{
+		auto* gnome = hand( duty, squad );
+		if ( !gnome || !squad.gnomes.contains( duty.puller ) || !holds( *gnome ) ) duty.puller = 0;
+		else if ( gnome->m_position != duty.last )
+		{
+			inv->moveItemToPos( cart, duty.last ); // right behind him
+			duty.last = gnome->m_position;
+		}
+	}
+	else if ( GameState::tick >= duty.nextPull )
+	{
+		Gnome* next = nullptr;
+		if ( g->tactics()->fighting( squad.id ) )
+		{
+			for ( auto id : squad.gnomes )
+				if ( auto* gnome = g->gm()->gnome( id ); gnome && !next )
+					if ( const auto* order = g->tactics()->order( *gnome ); order && order->action == SquadRule::PULL_CART ) next = gnome;
+		}
+		else if ( auto* gnome = hand( duty, squad ); gnome && !errand( *gnome ).isZero() ) next = gnome;
+		if ( next && tiles( next->m_position, at ) <= 1 && !g->combat()->enemyWithin( next->m_position, LetGoAt ) )
+		{
+			duty.puller = next->m_id;
+			duty.last   = next->m_position;
+		}
+	}
+	if ( duty.puller && duty.cart && inv->itemExists( duty.cart ) && !inv->isHeldBy( duty.cart ) && tiles( g->gm()->gnome( duty.puller )->m_position, inv->getItemPos( duty.cart ) ) <= 1 )
+		load( cart, duty, squad );
+	if ( GameState::tick < duty.nextLook ) return;
+	duty.nextLook = GameState::tick + 20;
+	handOut( at, duty, squad );
+}
+
+void Packs::handOut( const Position& at, Duty& duty, const Squad& squad )
 {
 	const auto next = [&]( Supply kind ) {
 		for ( auto item : duty.load )
@@ -319,7 +501,7 @@ void Packs::handOut( Animal& animal, Duty& duty, const Squad& squad )
 	for ( auto id : squad.gnomes )
 	{
 		auto* gnome = g->gm()->gnome( id );
-		if ( !gnome || gnome->isDead() || tiles( gnome->getPos(), animal.m_position ) > Reach ) continue;
+		if ( !gnome || gnome->isDead() || tiles( gnome->getPos(), at ) > Reach ) continue;
 		for ( const auto kind : { BOLTS, BANDAGES } )
 		{
 			for ( int missing = lacks( *gnome, kind ); missing > 0; --missing )
@@ -353,7 +535,8 @@ void Packs::handOut( Animal& animal, Duty& duty, const Squad& squad )
 /// @brief One beast for each cart, as long as every herd keeps two females and a male to breed.
 void Packs::findCarters()
 {
-	const int carts = automatic ? g->inv()->itemCountWithInJob( Cart, "any" ) : 0;
+	int carts = automatic ? -squadCarts() : 0;
+	if ( automatic ) for ( const auto* kind : Carts ) carts += g->inv()->itemCountWithInJob( kind, "any" );
 	while ( carters() > carts )
 	{
 		// First one that walks behind nobody.
@@ -383,6 +566,13 @@ void Packs::onTick( quint64 tick )
 	for ( auto id : m_duty.keys() )
 	{
 		auto& duty   = m_duty[id];
+		if ( duty.wheels )
+		{
+			const auto* squad = g->mil()->squad( duty.squadID );
+			if ( !squad || !g->inv()->itemExists( id ) ) release( id );
+			else roll( id, duty, *squad );
+			continue;
+		}
 		auto* animal = g->cm()->animal( id );
 		if ( !animal || animal->isDead() || animal->toDestroy() || ( duty.squadID && !g->mil()->squad( duty.squadID ) ) )
 		{
@@ -392,7 +582,7 @@ void Packs::onTick( quint64 tick )
 		if ( duty.squadID ) duty.last = animal->getPos();
 		if ( !duty.puller ) continue;
 		const auto* gnome = g->gm()->gnome( duty.puller );
-		if ( !gnome || gnome->isDead() || gnome->m_equipment.rightHandHeld.item != Cart )
+		if ( !gnome || gnome->isDead() || !gnome->pullsCart() )
 		{
 			duty.puller = 0;
 			animal->setFollowID( 0 );
@@ -414,7 +604,8 @@ QVariantMap Packs::serialize() const
 	{
 		QVariantList load;
 		for ( auto item : it->load ) load.append( item );
-		beasts.append( QVariantMap { { "ID", it.key() }, { "Squad", it->squadID }, { "Pasture", it->pasture }, { "Last", it->last.toString() }, { "Load", load } } );
+		const auto at = it->wheels ? g->inv()->getItemPos( it.key() ) : it->last;
+		beasts.append( QVariantMap { { "ID", it.key() }, { "Squad", it->squadID }, { "Pasture", it->pasture }, { "Last", at.toString() }, { "Load", load }, { "Wheels", it->wheels }, { "Home", it->home.toString() } } );
 	}
 	return { { "Automatic", automatic }, { "Beasts", beasts } };
 }
@@ -435,6 +626,14 @@ void Packs::init()
 		duty.last    = Position( in.value( "Last" ).toString() );
 		for ( const auto& item : in.value( "Load" ).toList() )
 			if ( g->inv()->itemExists( item.toUInt() ) && g->inv()->isHeldBy( item.toUInt() ) == id ) duty.load.append( item.toUInt() );
+		duty.wheels = in.value( "Wheels" ).toBool();
+		if ( duty.wheels && g->inv()->itemExists( id ) )
+		{
+			duty.home = Position( in.value( "Home" ).toString() );
+			g->inv()->setIsUsedBy( id, duty.squadID );
+			m_duty.insert( id, duty );
+			continue;
+		}
 		if ( !animal )
 		{
 			drop( duty, duty.last );

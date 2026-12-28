@@ -400,7 +400,7 @@ void IO::sanitize()
 		{
 			const auto beast = entry.toMap();
 			const auto id    = beast.value( "ID" ).toUInt();
-			if ( !g->cm()->animal( id ) ) continue;
+			if ( !g->cm()->animal( id ) && !beast.value( "Wheels" ).toBool() ) continue;
 			for ( const auto& item : beast.value( "Load" ).toList() ) carriedItems.emplace( item.toUInt(), id );
 		}
 

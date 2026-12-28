@@ -385,7 +385,7 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - At most 8 tiles at once and only as many as are missing. Ore in sight goes first. If none is in sight it digs on, 4 tiles at once. Tiles are left alone if they would open walled-in ground to the outside, lie beside a gate, hold up a stockpile, room, workshop, field, pasture or built wall, or need a better pickaxe. No mining during raids.
 - Tiles the player marked himself count towards what is coming and are never changed.
 - `mine_test` covers placement, output, limits, saving, reserves and taking the quarry apart.
-- The quarry uses existing pictures (raw stone, block pile, workbench). The planned tileset and the mining cart are open.
+- The quarry uses existing pictures (raw stone, block pile, workbench). The planned tileset is open.
 
 ## T147: Archers up close, limb shots
 
@@ -425,3 +425,16 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Swap for a farmstead**, off by default: after the same year, with 100 spare seeds and the material at hand, one farmstead is ordered in the zone, or around home if that is allowed. Its yield then counts, as far as the spare seeds last for two seasons, so fields can go.
 - **Urgent orders**: below one day of use (food and drink: 2 pieces per settler, items: average of the last three days) the colony's own order goes to the top of the workshop and gets priority 8, after emergencies and before everything else of its skill. The player's orders stay, one place later (`Workshop::hurry`, `JobManager::hurry`).
 - **Bug fixed**: a planting job whose seeds ran out stayed on the job board. Settlers took it, failed and took it again, and ripe crops were left standing. Jobs that fetch their own material are now only offered while there is some (`JobManager::onTick`).
+
+## T152: One target list
+
+- The resource screen is the one list for all targets: food, drink and every item limit. New column "Counted in": Automatic (food and drink only, as planned by the colony), Pieces or Days. `ItemLimits::worth` turns days into pieces once a day from the average use, food and drink count 2 meals and 1 drink a day for each settler. At most 60 days.
+- "Food orders" and "Adviser orders" switch the managers right there, the filter "With a target" shows only what has one. Days are saved beside the old numbers, old saves keep theirs.
+
+## T153: Mining cart, hand cart for squads
+
+- **Mining cart** (item, craft and container `MineCart`): 10 planks, 4 sticks, at the carpenter. Holds 60 raw stone, ore, coal and gems of any kind at once, nothing else. Otherwise a cart like any other: 75 percent speed alone, full speed with an animal, no stairs, taken only when it saves walking. Haul gear orders one for every eight haulers once there is a quarry or 60 stone and ore lie about. 120 mixed stone and ore, three worlds: 1160 ticks with a cart, 947 with a mining cart, 793 with a yak (`haul_test`). The picture is the existing cart with stones on it.
+- **Hand cart** (`Packs::takeCart`, squad screen, same button as the pack animal): an ordinary cart reserved for the squad, with the same kit. In quiet times one member fills it from the stores and brings it back to where it stood, unless he is hungry or tired. On duty he pulls it along at 75 percent speed.
+- **Who pulls**: new rule "If nobody is pulling the squad's cart, pull the cart", part of the Medic's list. Without such a member the last of the back row pulls in quiet times, nobody during a fight. Needs Squad rules.
+- He lets go when an enemy is within 2 tiles or when his rules give him something else to do, such as bandaging. The cart stays, the others restock there with the same rule as at a pack animal. If there is no way for wheels he leaves it for an hour.
+- Saved. If the squad or the cart is gone, the load lies on the ground. `squad_raid_test` "Hand carts".

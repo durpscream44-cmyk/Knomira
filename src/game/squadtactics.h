@@ -63,6 +63,7 @@ struct SquadRule
 		WORN_OUT,       // tired, sleepy or badly hurt, by the exhaustion rules
 		OUTNUMBERED,
 		LOW_SUPPLIES,   // fewer than number bolts or bandages, whichever I use
+		CART_FREE,      // nobody pulls the squad's hand cart
 		CONDITIONS
 	};
 	enum Action
@@ -78,7 +79,8 @@ struct SquadRule
 		HOLD,
 		FALL_BACK,
 		NEAR_LEADER,
-		RESTOCK,        // walk to the squad's pack beast
+		RESTOCK,        // walk to the squad's pack beast or hand cart
+		PULL_CART,
 		ACTIONS
 	};
 	enum Who

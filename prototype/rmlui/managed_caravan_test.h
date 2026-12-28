@@ -352,7 +352,9 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                         for (int i = 0; i < 2; ++i) { inv->createItem(shelf,"Wheelbarrow","Pine"); inv->createItem(shelf,"Cart","Pine"); }
                         unsigned int beast = 0;
                         for (int i = 0; i < 6; ++i) beast = game->cm()->addCreature(CreatureType::ANIMAL,"Llama",shelf,i % 3 ? Gender::FEMALE : Gender::MALE,true,true,1);
-                        require(game->packs()->take(beast,squad),"No pack beast for the squad");
+                        require(qEnvironmentVariableIntValue("KNOMIRA_SQUAD_CART") ? game->packs()->takeCart(squad) : game->packs()->take(beast,squad),"No pack beast or cart for the squad");
+                        // Something for the mining cart.
+                        inv->createItem(shelf,"MineCart","Pine");
                     }
                     std::printf("Guards %llu %d tiles behind the gate at %s\n",now,int(tiles.size()),qPrintable(gate.toString()));
                 }

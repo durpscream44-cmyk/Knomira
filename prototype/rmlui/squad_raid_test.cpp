@@ -1381,6 +1381,120 @@ static void packBeasts(GameManager& manager, EventConnector* connector, const QS
     std::puts("Pack beasts: PASS");
 }
 
+static void handCarts(GameManager& manager, EventConnector* connector, const QString& root) {
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 14);
+    auto* inv = game->inv();
+    auto* mil = game->mil();
+    auto* packs = game->packs();
+    packs->automatic = false;
+    const auto crew = game->gm()->gnomes();
+    auto *archer = crew[0], *medic = crew[1], *fighter = crew[2];
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; i += 20) {
+            for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100);
+            advance(manager, 20);
+        }
+    };
+    const auto until = [&](auto done, int most = 4000) { int waited = 0; for (; waited < most && !done(); waited += 20) run(20); return done() ? waited : -1; };
+    const Position shelf(at.x + 3, at.y, at.z);
+    GameState::squadRules = true;
+    for (auto* gnome : {archer, medic, fighter}) { gnome->forceMove(at); require(mil->moveGnomeDown(gnome->id()), "Could not form a squad"); }
+    const auto squad = mil->getSquadForGnome(archer->id())->id;
+    SquadBoard board;
+    const auto key = SquadBoard::key("squad", squad);
+    QList<unsigned int> herd;
+    for (auto* animal : game->cm()->animals()) if (animal->isTame()) herd << animal->id();
+    for (auto id : herd) game->cm()->removeCreature(id);
+    require(board.act(game, key, "pack_beast", 1).contains("no free cart"), "Found a cart that is not there");
+    const auto cart = inv->createItem(shelf, "Cart", "Pine");
+    require(board.act(game, key, "pack_beast", 1).contains("A cart carries") && packs->cartOf(squad) == cart && !packs->takeCart(squad), "The squad got no cart");
+    require(!inv->itemCount("Cart", "any") && packs->squadCarts() == 1, "Haulers could still take the cart");
+    require(SquadBoard::pack(game, squad) == "Hand cart", "Wrong label");
+
+    // Whoever has the rule fills it from the stores and brings it back.
+    Gear::give(game, archer, {"Crossbow", "None"});
+    mil->setPost(archer->id(), SquadPost::of(SquadRole::RANGED));
+    mil->setPost(medic->id(), SquadPost::of(SquadRole::MEDIC));
+    const Position store(at.x + 9, at.y, at.z);
+    inv->createItem(shelf, "Crossbow", QList<unsigned int>{inv->createItem(shelf, "CrossbowBow", "Iron"), inv->createItem(shelf, "CrossbowStock", "Oak")});
+    for (int i = 0; i < 60; ++i) inv->createItem(store, "CrossbowBolt", "Iron");
+    for (int i = 0; i < 12; ++i) inv->createItem(store, "Bandage", "Cotton");
+    using P = Packs;
+    bool others = false, towed = false;
+    const auto full = [&] {
+        others |= packs->tows(archer->id()) || packs->tows(fighter->id());
+        towed |= packs->tows(medic->id()) && medic->drag() == P::Drag;
+        for (int kind = 0; kind < P::SUPPLIES; ++kind) if (packs->carried(squad, P::Supply(kind)) <= P::Keeps[kind] * 2 / 3) return false;
+        return archer->bolts() == Combat::BoltsCarried;
+    };
+    const int filled = until(full, 20000);
+    std::printf("Hand cart filled after %d ticks: %d bolts, %d bandages, %d meals, %d drinks\n", filled, packs->carried(squad, P::BOLTS), packs->carried(squad, P::BANDAGES), packs->carried(squad, P::FOOD), packs->carried(squad, P::DRINK));
+    require(filled >= 0 && towed && !others, "The medic did not fill the cart");
+    require(until([&] { return !packs->tows(medic->id()) && inv->getItemPos(cart).distSquare(shelf) <= 8; }) >= 0, "The cart did not come back");
+
+    // Out with the squad.
+    const auto post = mil->addPlace({Position(at.x + 12, at.y, at.z), Position(at.x + 12, at.y + 1, at.z), Position(at.x + 11, at.y, at.z)}, false);
+    mil->setDuty(squad, {SquadDuty::DEFEND, post}, false);
+    require(until([&] { return packs->tows(medic->id()) && inv->getItemPos(cart).distSquare(archer->getPos()) <= 9 && inv->getItemPos(cart).x >= at.x + 9; }) >= 0, "The cart did not come along");
+    fighter->addNeed("Hunger", 40); fighter->addNeed("Thirst", 40);
+    for (int i = 0; i < 200 && (fighter->need("Hunger") < 50 || fighter->need("Thirst") < 50); ++i) advance(manager, 1);
+    require(fighter->need("Hunger") > 50 && fighter->need("Thirst") > 50, "Nobody was fed at the cart");
+
+    // Everything is there again after loading.
+    const int bolts = packs->carried(squad, P::BOLTS), bandages = packs->carried(squad, P::BANDAGES), food = packs->carried(squad, P::FOOD);
+    connector->onSaveGame();
+    QString folder = root + "/save";
+    for (int level = 0; level < 2; ++level) {
+        const auto entries = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+        require(!entries.isEmpty(), "No save was written");
+        folder += "/" + entries.first();
+    }
+    const auto ids = QList<unsigned int>{archer->id(), medic->id(), fighter->id()};
+    connector->onEndGame();
+    connector->onLoadGame(folder);
+    game = manager.game();
+    require(game, "Could not load the save");
+    packs = game->packs(); inv = game->inv(); mil = game->mil();
+    archer = game->gm()->gnome(ids[0]); medic = game->gm()->gnome(ids[1]); fighter = game->gm()->gnome(ids[2]);
+    require(packs->cartOf(squad) == cart && packs->carried(squad, P::BOLTS) == bolts && packs->carried(squad, P::BANDAGES) == bandages && packs->carried(squad, P::FOOD) == food &&
+            inv->isUsedBy(cart), "The hand cart lost something in the save");
+    require(until([&] { return packs->tows(medic->id()); }) >= 0, "Nobody pulls the cart after loading");
+
+    // An enemy next to the medic: he lets go, and the archer walks to the cart for bolts.
+    const Position there(at.x + 5, at.y, at.z);
+    for (auto id : inv->getClosestItems(at, true, QString("CrossbowBolt"), QString("any"), 1000)) inv->destroyObject(id);
+    mil->onSetAttitude(squad, "Goblin", MilAttitude::ATTACK);
+    while (archer->bolts() > 1) archer->spendBolt(archer->getPos(), true);
+    const auto stood = inv->getItemPos(cart);
+    archer->forceMove(there);
+    const auto goblin = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", Position(medic->getPos().x, medic->getPos().y - 1, at.z), Gender::MALE, true, false, 1);
+    advance(manager, 5);
+    require(!packs->tows(medic->id()) && inv->getItemPos(cart).distSquare(stood) <= 2, "The medic did not drop the handles");
+    int waited = 0;
+    bool walked = false, again = false;
+    for (; waited < 1500 && (archer->bolts() < 10 || !again); ++waited) {
+        advance(manager, 1);
+        if (const auto* order = game->tactics()->order(*archer)) walked |= order->action == SquadRule::RESTOCK;
+        if (auto* m = game->cm()->monster(goblin); m && waited == 400) game->cm()->removeCreature(m->id());
+        again |= packs->tows(medic->id());
+    }
+    std::printf("Archer restocked to %d bolts at the cart after %d ticks, by order %d, pulled again %d\n", archer->bolts(), waited, walked, again);
+    require(archer->bolts() >= 10 && again, "The archer did not restock at the cart, or nobody took it again");
+
+    // Given back, it is an ordinary cart and its load lies beside it.
+    const auto load = packs->duty(cart)->load;
+    require(!load.isEmpty() && board.act(game, key, "pack_beast", 1).contains("free for hauling") && !packs->cartOf(squad), "The button never gives it back");
+    require(inv->itemCount("Cart", "any") == 1, "The cart stayed reserved");
+    for (auto id : load) require(inv->itemExists(id) && !inv->isHeldBy(id), "The load is gone");
+    // The squad is gone, so is its claim.
+    require(packs->takeCart(squad), "Could not take it again");
+    mil->removeSquad(squad);
+    advance(manager, 5);
+    require(!packs->squadCarts() && inv->itemCount("Cart", "any") == 1, "The cart still belongs to a squad that is gone");
+    std::puts("Hand carts: PASS");
+}
+
 static void townBell(GameManager& manager, EventConnector* connector) {
     auto* game = fresh(manager, connector, 5);
     const auto at = arena(game, 14);
@@ -1772,6 +1886,7 @@ int main(int argc, char** argv) {
         duels(manager, connector);
         weapons(manager, connector);
         packBeasts(manager, connector, root.path());
+        handCarts(manager, connector, root.path());
         townBell(manager, connector);
         squadScreen(manager, connector);
 

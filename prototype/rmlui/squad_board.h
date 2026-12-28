@@ -59,7 +59,7 @@ struct SquadBoard {
                 cell("squad_raiders", CombatControls::attacksRaiders(&squad) ? "Attacks raiders" : "Defends itself", 120, CombatControls::attacksRaiders(&squad) ? G::On : G::Off),
                 cell("combat_retreat", squad.retreats ? "Retreats" : "Holds on", 80, squad.retreats ? G::On : G::Off),
                 cell("gear_same", "Gear for all", 100), cell("beast_enlist", beasts.isEmpty() ? "No yak" : "Has yak", 70, beasts.isEmpty() ? G::Off : G::On),
-                cell("pack_beast", pack(game, squad.id), 95, game->packs()->beastOf(squad.id) ? G::On : G::Off),
+                cell("pack_beast", pack(game, squad.id), 95, game->packs()->beastOf(squad.id) || game->packs()->cartOf(squad.id) ? G::On : G::Off),
                 cell("squad_delete", deleting == squad.id ? "Sure?" : "Delete", 75, deleting == squad.id ? G::Warn : G::Button)}});
             for (auto id : squad.gnomes) if (auto* gnome = game->gm()->gnome(id); gnome && !gnome->isDead()) member(game, gnome, &squad, out);
             if (squad.gnomes.isEmpty()) out.push_back({key("empty", squad.id), G::Body, "info", {cell("", "Nobody here yet. Click the squad beside a settler below.", 950, G::Label)}});
@@ -161,13 +161,16 @@ struct SquadBoard {
 
     static QString pack(Game* game, unsigned int squad) {
         const auto* beast = game->cm()->animal(game->packs()->beastOf(squad));
-        return beast ? "Pack " + beast->species().toLower() : QString("No pack");
+        return beast ? "Pack " + beast->species().toLower() : QString(game->packs()->cartOf(squad) ? "Hand cart" : "No pack");
     }
     static QString packHint(Game* game, unsigned int squad) {
         const auto* packs = game->packs();
-        if (!packs->beastOf(squad)) return "A tame yak, llama or cow that carries bolts, bandages, food and drink for the squad. It never fights.";
-        return QString("Carries %1 bolts, %2 bandages, %3 meals and %4 drinks. It fills up from the stores in quiet times.").arg(packs->carried(squad, Packs::BOLTS))
-            .arg(packs->carried(squad, Packs::BANDAGES)).arg(packs->carried(squad, Packs::FOOD)).arg(packs->carried(squad, Packs::DRINK));
+        const auto cart = packs->cartOf(squad);
+        if (!packs->beastOf(squad) && !cart) return "A tame yak, llama or cow that carries bolts, bandages, food and drink for the squad and never fights. Or a hand cart that a member pulls.";
+        const auto* puller = cart ? game->gm()->gnome(packs->duty(cart)->puller) : nullptr;
+        const QString who = !cart ? QString(" It fills up from the stores in quiet times.") : puller ? " " + puller->name() + " is pulling it." : GameState::squadRules ? QString(" Nobody is pulling it right now.") : QString(" Turn Squad rules on, or nobody pulls it.");
+        return QString("Carries %1 bolts, %2 bandages, %3 meals and %4 drinks.").arg(packs->carried(squad, Packs::BOLTS))
+            .arg(packs->carried(squad, Packs::BANDAGES)).arg(packs->carried(squad, Packs::FOOD)).arg(packs->carried(squad, Packs::DRINK)) + who;
     }
 
 private:
@@ -181,11 +184,16 @@ private:
             for (auto* animal : game->cm()->animals()) some |= animal->species() == kind && free(game, animal->id());
             if (some) kinds << kind;
         }
-        if (kinds.size() == 1) return "There is no free tame grown yak, llama or cow.";
-        const auto kind = turned(QList<QString>(kinds), now ? now->species() : QString(), step);
-        if (now) packs->release(now->id());
-        if (kind.isEmpty()) return "The pack beast returned to the livestock.";
+        const auto cart = packs->cartOf(squad);
         const auto* mil = game->mil()->squad(squad);
+        if (cart || game->inv()->itemCount("Cart", "any")) kinds << "Cart";
+        if (kinds.size() == 1) return "There is no free cart and no free tame grown yak, llama or cow.";
+        if (mil->gnomes.isEmpty()) return "Put someone in this squad first.";
+        const auto kind = turned(QList<QString>(kinds), now ? now->species() : cart ? QString("Cart") : QString(), step);
+        if (now) packs->release(now->id());
+        if (cart) packs->release(cart);
+        if (kind.isEmpty()) return cart ? "The cart is free for hauling again." : "The pack beast returned to the livestock.";
+        if (kind == "Cart") return packs->takeCart(squad) ? QString("A cart carries supplies for %1. %2").arg(mil->name, GameState::squadRules ? "A member with the pull rule pulls it, or the last one in line." : "Turn Squad rules on, or nobody pulls it.") : QString("No free cart can be reached.");
         const auto* leader = mil->gnomes.isEmpty() ? nullptr : game->gm()->gnome(mil->gnomes.first());
         Animal* best = nullptr;
         const auto worth = [&](Animal* a) { return (packs->has(a->id()) ? 100000 : 0) + (leader ? int(a->getPos().distSquare(leader->getPos())) : 0); };

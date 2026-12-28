@@ -1044,7 +1044,7 @@ void Gnome::setSchedule( unsigned char hour, ScheduleActivity activity )
 /// @brief Recalculates move speed from the gnome's current Hauling skill level via the MoveSpeed DB table.
 bool Gnome::pullsCart() const
 {
-	return m_equipment.rightHandHeld.itemID && m_equipment.rightHandHeld.item == "Cart";
+	return m_equipment.rightHandHeld.itemID && Packs::isCart( m_equipment.rightHandHeld.item );
 }
 
 int Gnome::handLoad() const
@@ -1059,7 +1059,7 @@ bool Gnome::wantsBackpack() const
 
 double Gnome::drag() const
 {
-	return pullsCart() && !g->packs()->pulled( m_id ) ? Packs::Drag : 1.;
+	return ( pullsCart() && !g->packs()->pulled( m_id ) ) || g->packs()->tows( m_id ) ? Packs::Drag : 1.;
 }
 
 void Gnome::updateMoveSpeed()

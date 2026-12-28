@@ -72,6 +72,7 @@ QString SquadRule::text() const
 		case WORN_OUT: when = "If I'm worn out"; break;
 		case OUTNUMBERED: when = "If we are outnumbered"; break;
 		case LOW_SUPPLIES: when = QString( "If I have fewer than %1 bolts or bandages" ).arg( number ); break;
+		case CART_FREE: when = "If nobody is pulling the squad's cart"; break;
 		case CONDITIONS: break;
 	}
 	switch ( action )
@@ -87,7 +88,8 @@ QString SquadRule::text() const
 		case HOLD: then = "hold position"; break;
 		case FALL_BACK: then = "fall back"; break;
 		case NEAR_LEADER: then = "stay near the leader"; break;
-		case RESTOCK: then = "restock at the pack beast"; break;
+		case RESTOCK: then = "restock at the pack beast or cart"; break;
+		case PULL_CART: then = "pull the cart"; break;
 		case ACTIONS: break;
 	}
 	return when + ( condition == ALWAYS ? ": " : ", " ) + then + ".";
@@ -122,7 +124,7 @@ QList<SquadRule> SquadPost::preset( SquadRole role )
 		case SquadRole::RANGED: return { close, { R::LOW_SUPPLIES, R::RESTOCK, 3 }, target, nearest, tend };
 		case SquadRole::MAGE_SUPPORT: return { { R::ALLY_BLEEDING, R::HEAL }, { R::ALLY_BELOW, R::HEAL, 50 }, { R::ALLY_BELOW, R::REGENERATE, 100 }, close, target, tend };
 		case SquadRole::MAGE_ATTACK: return { { R::ALLY_BLEEDING, R::HEAL }, close, target, nearest, tend };
-		case SquadRole::MEDIC: return { { R::ALLY_BLEEDING, R::BANDAGE }, close, { R::LOW_SUPPLIES, R::RESTOCK, 1 }, { R::ALWAYS, R::NEAR_LEADER }, tend };
+		case SquadRole::MEDIC: return { { R::ALLY_BLEEDING, R::BANDAGE }, close, { R::LOW_SUPPLIES, R::RESTOCK, 1 }, { R::CART_FREE, R::PULL_CART }, { R::ALWAYS, R::NEAR_LEADER }, tend };
 		default: return { worn, target, nearest, tend };
 	}
 }
@@ -279,6 +281,7 @@ void SquadTactics::place()
 Position SquadTactics::station( Gnome& gnome )
 {
 	if ( !GameState::squadRules ) return Position();
+	if ( const auto to = able( &gnome ) ? g->packs()->errand( gnome ) : Position(); !to.isZero() ) return to;
 	const auto* squad = g->mil()->getSquadForGnome( gnome.id() );
 	const auto* zone  = squad && able( &gnome ) ? placeOf( *squad ) : nullptr;
 	if ( !zone || zone->tiles.isEmpty() ) return Position();
@@ -448,7 +451,7 @@ void SquadTactics::look( const Squad& squad )
 
 bool SquadTactics::isMove( const Order* order )
 {
-	return order && ( order->action == SquadRule::STEP_BACK || order->action == SquadRule::HOLD || order->action == SquadRule::FALL_BACK || order->action == SquadRule::NEAR_LEADER || order->action == SquadRule::RESTOCK );
+	return order && ( order->action == SquadRule::STEP_BACK || order->action == SquadRule::HOLD || order->action == SquadRule::FALL_BACK || order->action == SquadRule::NEAR_LEADER || order->action == SquadRule::RESTOCK || order->action == SquadRule::PULL_CART );
 }
 
 const SquadTactics::Order* SquadTactics::order( Gnome& gnome )
@@ -612,6 +615,7 @@ SquadTactics::Order SquadTactics::think( Gnome& gnome, const Squad& squad, const
 				fits = ( gnome.m_equipment.rightHandHeld.item == "Crossbow" && gnome.m_carriedBolts < rule.number ) ||
 					   ( mine.role == SquadRole::MEDIC && gnome.m_carriedBandages < rule.number );
 				break;
+			case SquadRule::CART_FREE: fits = g->packs()->cartFree( gnome, squad ); break;
 			case SquadRule::CONDITIONS: break;
 		}
 		if ( !fits ) continue;
@@ -706,13 +710,16 @@ SquadTactics::Order SquadTactics::think( Gnome& gnome, const Squad& squad, const
 			}
 			case SquadRule::RESTOCK:
 			{
-				// Only worth the walk if the beast has what is missing.
+				// Only worth the walk if the beast or the cart has what is missing.
 				const auto* packs = g->packs();
-				const auto* beast = g->cm()->creature( packs->beastOf( squad.id ) );
-				if ( !beast || beast->isDead() || !( ( packs->lacks( gnome, Packs::BOLTS ) && packs->carried( squad.id, Packs::BOLTS ) ) ||
+				const auto store  = packs->storeOf( squad.id );
+				if ( store.isZero() || !( ( packs->lacks( gnome, Packs::BOLTS ) && packs->carried( squad.id, Packs::BOLTS ) ) ||
 					 ( packs->lacks( gnome, Packs::BANDAGES ) && packs->carried( squad.id, Packs::BANDAGES ) ) ) ) break;
-				return { SquadRule::RESTOCK, 0, tiles( at, beast->getPos() ) <= Packs::Reach ? at : beast->getPos() };
+				return { SquadRule::RESTOCK, 0, tiles( at, store ) <= Packs::Reach ? at : store };
 			}
+			case SquadRule::PULL_CART:
+				if ( !g->packs()->cartFree( gnome, squad ) ) break;
+				return { SquadRule::PULL_CART, 0, g->packs()->storeOf( squad.id ) };
 			case SquadRule::ACTIONS: break;
 		}
 	}
