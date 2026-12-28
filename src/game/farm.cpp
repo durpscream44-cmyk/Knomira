@@ -123,6 +123,7 @@ Farm::Farm( QVariantMap vals, Game* game ) :
 	WorldObject( vals, game ),
 	m_properties( vals )
 {
+	m_runningOut = vals.value( "RunningOut" ).toBool();
 	QVariantList vfl = vals.value( "Fields" ).toList();
 	for ( auto vf : vfl )
 	{
@@ -169,6 +170,7 @@ QVariant Farm::serialize() const
 		tiles.append( entry );
 	}
 	out.insert( "Fields", tiles );
+	if ( m_runningOut ) out.insert( "RunningOut", true );
 	return out;
 }
 
@@ -219,7 +221,7 @@ void Farm::onTick( quint64 tick )
 					}
 				}
 			}
-			else
+			else if ( !m_runningOut )
 			{
 				if ( !( tile.flags & TileFlag::TF_TILLED ) )
 				{
@@ -253,6 +255,31 @@ void Farm::onTick( quint64 tick )
 	}
 
 	//updateAutoFarmer();
+}
+
+void Farm::setRunningOut( bool on )
+{
+	m_runningOut = on;
+	if ( !on ) return;
+	// Tilling and planting nobody has begun.
+	QList<unsigned int> open;
+	for ( const auto& field : m_fields )
+		if ( const auto job = field.job.toStrongRef(); job && !job->isWorked() && ( job->type() == "Till" || job->type() == "PlantFarm" ) ) open.append( job->id() );
+	for ( auto id : open ) g->jm()->deleteJob( id );
+}
+
+bool Farm::finished()
+{
+	const bool perennial = DB::select( "Action", "Plants_OnHarvest", m_properties.plantType ).toString() == "StateOneBack";
+	for ( auto& field : m_fields )
+	{
+		if ( field.job ) return false;
+		const auto plant = g->w()->plants().constFind( field.pos.toInt() );
+		if ( plant == g->w()->plants().constEnd() ) continue;
+		// Bushes stay and grow wild, anything else is harvested first.
+		if ( !perennial || g->w()->plants()[field.pos.toInt()].harvestable() ) return false;
+	}
+	return true;
 }
 
 /** @brief Checks auto-harvest thresholds for seeds and harvest items, and enables or

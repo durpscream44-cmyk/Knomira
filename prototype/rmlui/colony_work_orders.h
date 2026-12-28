@@ -13,6 +13,7 @@
 // Session preference. Only one finite order per idle production line.
 // Player queues, farm switches and building placement remain under player control.
 struct ColonyWorkOrders {
+    static constexpr int OneDay = 2;   // pieces a settler eats or drinks in a day. With less left, orders are urgent
     bool enabled = false;
     ColonyNeeds needs;
     quint64 nextCheck = 0;
@@ -93,36 +94,39 @@ struct ColonyWorkOrders {
             previous = state;
             if (!detail.isEmpty()) Global::logger().log(LogType::COLONY, detail, 0);
         };
-        const auto queue = [&](QString& state, const QString& recipe, QString reason) {
+        const auto queue = [&](QString& state, const QString& recipe, QString reason, bool urgent) {
             Workshop* idle = nullptr;
+            Workshop* next = nullptr;
             bool found = false;
             for (auto* shop : game->wsm()->workshops()) {
                 if (!shop->crafts().contains(recipe)) continue;
                 found = true;
                 for (const auto& job : shop->jobList())
-                    if (job.craftID == recipe) return;
+                    if (job.craftID == recipe) { if (urgent) ManagedOrders::hurry(shop,job.id); return; }
                 if (!idle && shop->jobList().isEmpty()) idle = shop;
+                else if (!idle && urgent) next = shop;
             }
+            if (!idle) idle = next;   // jumps the queue
             if (!idle) {
                 report(state,"waiting"+recipe,recipe + (found ? " waiting for an idle workshop." : " needs a workshop."));
                 return;
             }
-            if (ManagedOrders::queue(idle,inv,recipe) != WorkshopOrder::Result::Queued) {
+            if (ManagedOrders::queue(idle,inv,recipe,{},urgent) != WorkshopOrder::Result::Queued) {
                 report(state,"missing"+recipe,recipe+" needs available ingredients.");
                 return;
             }
-            report(state,recipe,"Queued "+recipe+" "+reason);
+            report(state,recipe,QString(urgent ? "Urgent: queued " : "Queued ")+recipe+" "+reason);
         };
         const auto food = needs.nextFood(n,have);
         if (food == ColonyNeeds::Food::Bake || food == ColonyNeeds::Food::Mill)
             queue(kitchenStatus,food == ColonyNeeds::Food::Bake ? "Bread" : "FlourKitchen",
-                  QString("with %1 of %2 food available.").arg(have.food).arg(foodMinimum));
+                  QString("with %1 of %2 food available.").arg(have.food).arg(foodMinimum),have.food < OneDay*n);
         else report(kitchenStatus,food == ColonyNeeds::Food::Enough ? "idle" : "empty",
                     food == ColonyNeeds::Food::Enough ? QString() : QString("Food is below the minimum with no grain or flour."));
         const auto drink = needs.nextDrink(n,have);
         if (drink == ColonyNeeds::Drink::Wine || drink == ColonyNeeds::Drink::Beer)
             queue(drinkStatus,drink == ColonyNeeds::Drink::Wine ? "FruitWine" : "Beer",
-                  QString("with %1 of %2 drinks available.").arg(have.drink).arg(drinkMinimum));
+                  QString("with %1 of %2 drinks available.").arg(have.drink).arg(drinkMinimum),have.drink < OneDay*n);
         else report(drinkStatus,drink == ColonyNeeds::Drink::Enough ? "idle" : "empty",
                     drink == ColonyNeeds::Drink::Enough ? QString() : QString("Drinks are below the minimum with no fruit or grain to spare."));
 

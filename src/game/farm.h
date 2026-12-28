@@ -111,6 +111,11 @@ public:
 
 	void setPlantType( QString plantID );
 	void setHarvest( bool harvest );
+	/** @brief A field that runs out is still harvested, but neither tilled nor planted again. */
+	void setRunningOut( bool on );
+	bool runningOut() const { return m_runningOut; }
+	/** @brief Whether anything is still worth waiting for: a planted annual crop, or something ripe or being worked on. */
+	bool finished();
 
 	bool canDelete();
 	int countTiles();
@@ -118,6 +123,7 @@ public:
 private:
 	FarmProperties m_properties;
 
+	bool m_runningOut = false;
 	QMap<unsigned int, FarmField> m_fields;
 
 	void updateAutoFarmer();

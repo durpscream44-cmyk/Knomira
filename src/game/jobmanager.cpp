@@ -164,8 +164,13 @@ void JobManager::onTick()
 			}
 			else if ( phase == JobPhase::READY )
 			{
-				// Items are there, job is ready — add directly
-				m_jobsPerType[job->type()].insert( job->priority(), job->id() );
+				// Whoever fetches the material himself needs some to be there. Without this check settlers took
+				// a planting job without seeds again and again, and never got to the ripe crops.
+				const bool fetches = !job->requiredItems().isEmpty() && job->itemsRequired() == 0 && job->haulSubJobs().isEmpty();
+				if ( fetches && !( workPositionWalkable( jobID ) && requiredItemsAvail( jobID ) ) )
+					skippedJobs.enqueue( jobID );
+				else
+					m_jobsPerType[job->type()].insert( job->priority(), job->id() );
 			}
 			else if ( workPositionWalkable( job->id() ) && requiredToolExists( job->id() ) )
 			{
@@ -1349,6 +1354,15 @@ void JobManager::movePrio( const QSharedPointer<Job>& job, int step )
 	if ( jobs.remove( job->priority(), job->id() ) ) jobs.insert( job->priority() + step, job->id() );
 	if ( step > 0 ) job->raisePrio();
 	else job->lowerPrio();
+}
+
+void JobManager::hurry( const QSharedPointer<Job>& job )
+{
+	if ( !job ) return;
+	const auto top = []( const QSharedPointer<Job>& one, auto raise ) { while ( one && one->priority() < Urgent - 1 ) raise( one ); };
+	const auto raise = [&]( const QSharedPointer<Job>& one ) { movePrio( one, 1 ); };
+	top( job, raise );
+	for ( auto id : job->haulSubJobs() ) top( m_jobList.value( id ), raise );
 }
 
 /** @brief Raises the priority of the job at the given position by 1 (max 9).

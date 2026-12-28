@@ -237,6 +237,89 @@ int main(int argc, char** argv) {
         muted.restore();
         require(!muted.pause, "The alert switch was not restored");
 
+        // Enough for a long time: own fields beyond the need go, one at a time, after their harvest. The player's stay.
+        {
+            for (const auto id : fm->allFarms().keys()) fm->removeFarm(id);
+            for (auto* gnome : game->gm()->gnomes()) gnome->setSkillPrios({"Farming", "Horticulture", "Construction", "Carpentry", "Hauling"});
+            for (auto kind : {"Seed", "Vegetable"}) for (auto id : game->inv()->getClosestItems(home, true, QString(kind), QString("any"), 5000)) game->inv()->destroyObject(id);
+            FarmManager calm;
+            calm.zone = QSet<unsigned int>();
+            ColonyNeeds none;
+            none.foodSetting = none.drinkSetting = 0;
+            QList<unsigned int> made;
+            for (const auto& at : drawn) if (auto& plants = game->w()->plants(); plants.contains(at.toInt())) game->w()->removePlant(at);
+            const auto corner = drawn.first();
+            const auto field = [&](int bx, int by, int w = 4, int h = 3) {
+                QList<QPair<Position, bool>> tiles;
+                for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) tiles.append({Position(corner.x + bx * 4 + x, corner.y + by * 3 + y, corner.z), true});
+                fm->addFarm(tiles.first().first, tiles);
+                auto* farm = fm->getFarmAtPos(tiles.first().first);
+                farm->setPlantType("Potato");
+                return farm->id();
+            };
+            for (int i = 0; i < 5; ++i) { made << field(i % 3, i / 3); calm.own.insert(made.last()); }
+            const auto players = field(2, 1);
+            for (int i = 0; i < 90; ++i) { Position spot = home; game->inv()->createItem(spot, "Seed", "Potato"); }
+            GameState::seasonString = "Spring"; GameState::season = 0; GameState::day = 1;
+            const auto pass = [&](int hours) { for (int t = 0; t < hours * 5; ++t) { feed(); feed(); advance(manager, 120); calm.update(game, true, none, shelter); GameState::day = 2; } };
+            const auto leaving = [&] { int n = 0; for (auto* farm : fm->allFarms()) n += farm->runningOut(); return n; };
+            const auto sum = [&] { double covered = 0; for (auto* farm : fm->allFarms()) if (!farm->runningOut()) covered += farm->countTiles() * potato->foodPerTile() / FarmManager::needPerDay(int(game->gm()->gnomes().size()), *potato); return covered; };
+            pass(30);
+            require(fm->countFarms() == 6 && !leaving(), "Gave a field up too early");
+            std::printf("Fields cover %.2f of the need\n", sum());
+            GameState::tick += FarmManager::EnoughDays * FarmManager::DayTicks;
+            pass(1);
+            require(leaving() == 1 && !fm->getFarm(players)->runningOut() && calm.status.contains("given up"), "Nothing was given up, or the wrong field");
+            // Short again: it is planted once more.
+            calm.update(game, true, needs, shelter);
+            GameState::tick += 120;
+            calm.update(game, true, needs, shelter);
+            require(!leaving(), "A field that is needed again still runs out");
+            pass(1);
+            GameState::tick += (FarmManager::EnoughDays + 1) * FarmManager::DayTicks;
+            pass(1);
+            require(leaving() == 1, "Did not start again");
+            Farm* going = nullptr;
+            for (auto* farm : fm->allFarms()) if (farm->runningOut()) going = farm;
+            require(Farm(going->serialize().toMap(), game).runningOut(), "Running out is not saved");
+            const int vegetables = int(game->inv()->itemCount("Vegetable", "Potato"));
+            for (int i = 0; i < 12 && fm->countFarms() == 6; ++i) pass(12);
+            std::printf("Given up: %d farms left, %d potatoes more, %.2f of the need\n", fm->countFarms(), int(game->inv()->itemCount("Vegetable", "Potato")) - vegetables, sum());
+            require(fm->countFarms() <= 5 && fm->countFarms() >= 4, "The field was never cleared");
+            for (int i = 0; i < 12; ++i) { GameState::tick += 2 * FarmManager::DayTicks; pass(12); }
+            std::printf("In the end: %d farms, %.2f of the need, %d leaving\n", fm->countFarms(), sum(), leaving());
+            require(sum() >= 1 && sum() < 1 + 2 * 12 * potato->foodPerTile() / FarmManager::needPerDay(settlers, *potato) && fm->getFarm(players), "Gave up too much, too little or the player's field");
+
+            // The player wants more than needed: planted again without a shortage.
+            const int less = plots();
+            calm.addZone(drawn);
+            for (int i = 0; i < 60; ++i) { Position spot = home; game->inv()->createItem(spot, "Seed", "Potato"); }
+            calm.adjustSurplus(1); calm.adjustSurplus(1);
+            pass(3);
+            std::printf("Surplus: %d plots before, %d now, %s\n", less, plots(), qPrintable(calm.status));
+            require(plots() > less, "The surplus is not grown");
+            calm.adjustSurplus(-1); calm.adjustSurplus(-1);
+
+            // A farmstead takes over.
+            calm.useHome = true;
+            calm.toggleSwap();
+            const int then = plots();
+            for (int i = 0; i < 400; ++i) { Position spot = home; game->inv()->createItem(spot, "Seed", "Onion"); }
+            for (int i = 0; i < 12; ++i) { Position spot = home; game->inv()->createItem(spot, "Plank", "Pine"); }
+            GameState::tick += (FarmManager::EnoughDays + 1) * FarmManager::DayTicks;
+            const auto shop = [&]() -> Workshop* { for (auto* one : game->wsm()->workshops()) if (one->type() == "Farmstead") return one; return nullptr; };
+            pass(1);
+            std::printf("Swap: %s\n", qPrintable(calm.status));
+            FarmManager saved;
+            saved.restore();
+            require(saved.swap && !saved.surplus, "The new switches are not saved");
+            for (int i = 0; i < 40 && !shop(); ++i) pass(3);
+            require(shop(), "No farmstead was built");
+            for (int i = 0; i < 14; ++i) { GameState::tick += 2 * FarmManager::DayTicks; pass(12); }
+            std::printf("Farmstead stands: %d plots before, %d after, fields cover %.2f\n", then, plots(), sum());
+            require(plots() < then && sum() < 1 && fm->getFarm(players), "The farmstead replaces nothing");
+        }
+
         // Alerts: a raid, a fight, starvation and a death are each told once.
         const auto collect = [&](int ticks) {
             QStringList told;

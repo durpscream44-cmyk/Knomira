@@ -132,7 +132,7 @@ struct WorkshopOrder {
 struct ManagedOrders {
     static constexpr int Patience = 600; // ticks an order may wait for its material
 
-    static WorkshopOrder::Result queue(Workshop* shop, Inventory* inv, const QString& recipe, const QMap<int, QString>& pins = {}) {
+    static WorkshopOrder::Result queue(Workshop* shop, Inventory* inv, const QString& recipe, const QMap<int, QString>& pins = {}, bool urgent = false) {
         QSet<unsigned int> before;
         for (const auto& job : shop->jobList()) before.insert(job.id);
         const auto result = WorkshopOrder::queue(shop,inv,recipe,pins,false);
@@ -140,7 +140,13 @@ struct ManagedOrders {
         auto own = GameState::colonyPlan.value("OwnOrders").toMap();
         for (const auto& job : shop->jobList()) if (!before.contains(job.id)) own.insert(QString::number(job.id),0);
         GameState::colonyPlan.insert("OwnOrders",own);
+        if (urgent) for (const auto& job : QList<CraftJob>(shop->jobList())) if (!before.contains(job.id)) shop->hurry(job.id);
         return result;
+    }
+
+    // Speeds up an order the colony placed itself. The player's own are left as they are.
+    static void hurry(Workshop* shop, unsigned int job) {
+        if (GameState::colonyPlan.value("OwnOrders").toMap().contains(QString::number(job))) shop->hurry(job);
     }
 
     static void sweep(Game* game) {

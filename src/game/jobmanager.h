@@ -116,6 +116,8 @@ public:
 	void cancelJob( const Position& pos );
 	void deleteJob( unsigned int jobID );
 	void deleteJobAt( const Position& pos );
+	/** @brief Before all other work of its skill, but after emergencies. */
+	void hurry( const QSharedPointer<Job>& job );
 	void raisePrio( Position& pos );
 	void lowerPrio( Position& pos );
 

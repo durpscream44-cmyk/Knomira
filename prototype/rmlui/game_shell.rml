@@ -373,6 +373,12 @@
       <button class="sim_control" id="fields_clear">Remove zones</button>
     </div>
     <button id="fields_lock">Lock selected farm</button>
+    <button id="fields_swap">Swap spare fields for a farmstead OFF</button>
+    <div>
+      <button class="sim_control" id="fields_extra_less">Grow less</button>
+      <button class="sim_control" id="fields_extra_more">Grow more</button>
+    </div>
+    <p class="need_label" id="fields_extra">Fields grow what the colony needs.</p>
     <button id="grow_surplus">Large workshops use leftovers ON</button>
     <p class="need_label" id="grow_status">No large workshops yet.</p>
     <p class="eyebrow">MINING</p>

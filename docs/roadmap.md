@@ -26,9 +26,9 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Restart and stop levels, reachable counting | done (T134) |
 | One target list with groups and days of supply | open |
 | Tree felling and foraging for targets | done (T134) |
-| Shrinking fields after a long surplus | open |
+| Shrinking fields after a long surplus, growing extra on request | done (T151) |
 | Worker coverage warnings, saving and bringing back all job numbers | done (T139) |
-| Urgent orders first | open |
+| Urgent orders first | done (T151) |
 | Hauling: nearest item, loads for several fields, gear only when it pays | done (T135) |
 | Backpack, cart, animals that pull carts | done (T144) |
 | Hauling on the way to other work, one trip for all ingredients | done (T145) |
@@ -36,7 +36,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Archers: second weapon, limb shots. Hammers stagger | done (T147) |
 | Hammers go through armor, raiders wear some from year 3 | done (T149) |
 | Resource screen and adviser | done (T148), numbers per workshop or farm are open |
-| Farmstead, tree nursery, lumber camp: use up leftovers | done (T150), replacing fields by them is open |
+| Farmstead, tree nursery, lumber camp: use up leftovers | done (T150), a farmstead in place of spare fields (T151) |
 | Farm zones shown on the map | done (T136) |
 | Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
@@ -50,4 +50,4 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 
 - "Stop the tick from waiting on searches" was left out on purpose. A search that runs into the next tick would read the world while it changes. The new estimate and the combined lookups already removed most of the wait.
 - "Retreat when more than half are down" is a choice per squad and off by default. In the open it cost lives: raiders are as fast as settlers. Against nine raiders the test squad lost nobody standing and everybody retreating.
-- Large workshops return 60 percent of the open field, as the document suggests. The owner was asked on 27 December and may still change it (amounts in the Crafts table).
+- Large workshops return 60 percent of the open field, as the document suggests. Confirmed by the owner on 28 December.

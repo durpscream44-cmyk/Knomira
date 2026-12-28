@@ -5,6 +5,7 @@
 #include "workshop_orders.h"
 #include "../../src/gui/strings.h"
 #include "gather_manager.h"
+#include "../../src/game/itemhistory.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/base/logger.h"
 #include "../../src/game/game.h"
@@ -102,7 +103,7 @@ struct ItemLimits {
         // Rotate the starting point so one large limit cannot hold a shared workshop.
         auto items = minimums.keys();
         const auto home = ColonyShelter::base(game);
-        const Gathering by{gathering,foodShort};
+        Gathering by{gathering,foodShort,false};
         const int from = int(items.indexOf(lastServed)) + 1;
         for (int i = 0; i < items.size(); ++i) {
             const auto item = items.at((from + i) % items.size());
@@ -110,12 +111,13 @@ struct ItemLimits {
             if (stock < minimum) restocking.insert(item);
             else if (stock >= stop) restocking.remove(item);
             if (!restocking.contains(item)) { notes.remove(item); continue; }
+            by.urgent = stock < usedPerDay(game,item);
             QSet<QString> visited;
             QString detail;
             const auto outcome = make(game,item,stop - stock,by,visited,0,detail);
             if (outcome == Outcome::Queued) {
                 lastServed = item;
-                Global::logger().log(LogType::COLONY,QString("Queued %1 to keep %2 %3 (have %4).")
+                Global::logger().log(LogType::COLONY,QString(by.urgent ? "Urgent: " : "") + QString("Queued %1 to keep %2 %3 (have %4).")
                     .arg(detail).arg(stop).arg(item).arg(stock),0);
                 detail = "Making " + detail;
             } else if (notes.value(item) != detail && outcome == Outcome::Missing) {
@@ -125,16 +127,24 @@ struct ItemLimits {
         }
     }
 
+    // Average of the last three full days. Less than that in stock makes an order urgent.
+    static double usedPerDay(Game* game, const QString& item) {
+        const auto points = game->ih()->points({item});
+        int used = 0, days = 0;
+        for (int i = int(points.size()) - 2; i >= 0 && days < 3; --i) { used += points[i].minus; days += points[i].span; }
+        return days ? double(used) / days : 0;
+    }
+
     // Makes some of an item once, ingredients first. Returns whether anything is under way.
     static bool produce(Game* game, const QString& item, int amount, const GatherManager& gathering, bool foodShort, QString& detail) {
         QSet<QString> visited;
-        const auto outcome = make(game,item,amount,{gathering,foodShort},visited,0,detail);
+        const auto outcome = make(game,item,amount,{gathering,foodShort,false},visited,0,detail);
         if (outcome == Outcome::Queued) detail = "Making " + detail;
         return outcome != Outcome::Missing;
     }
 
 private:
-    struct Gathering { const GatherManager& manager; bool foodShort; };
+    struct Gathering { const GatherManager& manager; bool foodShort, urgent; };
     enum class Outcome { Queued, Working, Missing };
 
     // Which workshop to build for an item nobody makes yet, the simplest first.
@@ -166,14 +176,14 @@ private:
                 // The engine stops a shop with 20 items on its output tile. Name that instead of waiting in silence.
                 if (auto out = shop->outputPos(); game->inv()->countItemsAtPos(out) >= 20) { full = shop->name(); continue; }
                 for (const auto& job : shop->jobList())
-                    if (job.craftID == craft) { detail = "Making " + craft; return Outcome::Working; }
+                    if (job.craftID == craft) { if (by.urgent) ManagedOrders::hurry(shop,job.id); detail = "Making " + craft; return Outcome::Working; }
                 const auto order = WorkshopOrder::resolve(shop,game->inv(),craft);
                 for (const auto& in : order.ingredients)
                     if (in.available < in.amount && !missing.contains(in.item)) missing.append(in.item);
                 if (!order.ready()) continue;
                 // Leave the player's own queue alone.
-                if (!shop->jobList().isEmpty()) { busy = true; continue; }
-                if (ManagedOrders::queue(shop,game->inv(),craft) == WorkshopOrder::Result::Queued) {
+                if (!by.urgent && !shop->jobList().isEmpty()) { busy = true; continue; }
+                if (ManagedOrders::queue(shop,game->inv(),craft,{},by.urgent) == WorkshopOrder::Result::Queued) {
                     detail = craft;
                     return Outcome::Queued;
                 }

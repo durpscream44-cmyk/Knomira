@@ -162,6 +162,7 @@ CraftJob::CraftJob( QVariantMap& in )
 
 	moveToBackWhenDone = in.value( "MoveToBackWhenDone" ).toBool();
 	paused             = in.value( "Suspended" ).toBool();
+	urgent             = in.value( "Urgent" ).toBool();
 
 	// Fetch config state from DB
 	auto row           = DB::selectRow( "Crafts", craftID );
@@ -197,6 +198,7 @@ void CraftJob::serialize( QVariantMap& out )
 	}
 
 	out.insert( "CraftNumberValue", alreadyCrafted );
+	if ( urgent ) out.insert( "Urgent", true );
 
 	QVariantList vReqItems;
 	for ( auto ri : requiredItems )
@@ -941,10 +943,34 @@ bool Workshop::createJobFromCraftJob( CraftJob& cj )
 		{
 			job->addRequiredItem( ri.amount, ri.itemSID, ri.materialSID, {}, ri.requireSame, ri.minQuality );
 		}
+		if ( cj.urgent ) g->jm()->hurry( job );
 		m_job = job;
 		return true;
 	}
 	return false;
+}
+
+void Workshop::hurry( unsigned int jobDefID )
+{
+	for ( auto& cj : m_jobList )
+	{
+		if ( cj.id != jobDefID || cj.urgent ) continue;
+		cj.urgent = true;
+		// What somebody already works on is finished first.
+		if ( const auto job = m_job.toStrongRef() )
+		{
+			if ( m_currentCraftJobID == jobDefID )
+				g->jm()->hurry( job );
+			else if ( !job->isWorked() )
+			{
+				g->jm()->deleteJob( job->id() );
+				m_job.clear();
+				m_currentCraftJobID = 0;
+			}
+		}
+		moveJob( jobDefID, "Top" );
+		return;
+	}
 }
 
 /**

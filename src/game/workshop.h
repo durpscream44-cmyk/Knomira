@@ -74,6 +74,7 @@ struct CraftJob
 	// crafting queue control
 	bool moveToBackWhenDone = false; //move this job to the back of the queue when one item is finished
 	bool paused             = false;
+	bool urgent             = false; // goes before other work of the same skill
 
 	CraftJob() {};
 	CraftJob( QVariantMap& in );
@@ -185,6 +186,8 @@ public:
 	/** @brief Rest after each batch: about three batches a day on a farmstead, two with trees. */
 	static int regrowTicks( const QString& type ) { return type == "Farmstead" ? 3000 : 6000; }
 	bool regrowing() const;
+	/** @brief Puts an order first in this workshop and before other work of its skill. */
+	void hurry( unsigned int jobDefID );
 	QString bed() const { return m_properties.bed; }
 	int keep() const { return m_properties.keep; }
 	void setKeep( int items ) { m_properties.keep = qBound( 0, items, 990 ); }

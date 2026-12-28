@@ -63,6 +63,10 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     FarmManager fields;
     GatherManager gathering;
     fields.useHome = true;
+    // KNOMIRA_FIELD_SWAP: a farmstead may take the place of spare fields, and uses up leftovers.
+    fields.swap = qEnvironmentVariableIntValue("KNOMIRA_FIELD_SWAP") == 1;
+    GrowManager grow;
+    const ItemLimits noLimits;
     if (!selfRunning) expand(32);
     // Keep the farms in the central square. Reserve the outer band for walls.
     const QRect zones[] = {{13,13,38,9},{22,42,8,9},{13,22,9,29},{42,22,9,16},
@@ -248,6 +252,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         gathering.danger = shelter.danger();
         if (selfRunning) gathering.feed(game,orders);
         if (selfRunning) fields.update(game,orders.enabled,orders.needs,shelter);
+        if (fields.swap) grow.update(game,noLimits,GatherManager::shortOfFood(game,orders),shelter.danger());
         else if (plots<144) {
             int planted = 0;
             for (auto* farm : game->fm()->allFarms()) {

@@ -364,7 +364,12 @@ std::fflush(stdout); }
             std::printf("Crossbow made and fetched after %d ticks: %s\n", turns * 60, qPrintable(Gear::status(game, archer)));
             for (auto it = gear.notes.begin(); it != gear.notes.end(); ++it) std::printf("Gear %s: %s\n", qPrintable(it.key()), qPrintable(it.value()));
             require(archer->bolts() == Combat::BoltsCarried, "Nobody made a crossbow and bolts");
-            for (int i = 0; i < 100; ++i) { gear.update(game, {}, false); advance(manager, 60); }
+            // Without a stockpile the finished bolts would block the output of the smith.
+            for (int i = 0; i < 100; ++i) {
+                for (auto id : inv->getClosestItems(shelf, true, QString("CrossbowBolt"), QString("any"), 100)) if (inv->getItemPos(id) == shelf && !inv->isInJob(id)) inv->moveItemToPos(id, store);
+                gear.update(game, {}, false);
+                advance(manager, 60);
+            }
             std::printf("Then %d crossbows, %d bolts, %d within reach, %d bars left\n", count("Crossbow"), count("CrossbowBolt"), int(inv->reachableCount("CrossbowBolt", ColonyShelter::base(game))), count("Bar"));
             require(count("Crossbow") == 0 && count("Bar") >= 5 && archer->sidearm() && !count("Dagger") && count("CrossbowBolt") >= Gear::BoltsSpare && count("CrossbowBolt") < Gear::BoltsSpare + 32, "Made more gear than needed");
         }

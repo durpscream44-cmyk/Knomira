@@ -202,6 +202,27 @@ int main(int argc, char** argv) {
         adviser.press(game, limits, tip("empty:Plank"));
         require(limits.minimums.value("Plank") >= 50, "The target was not set");
 
+        // Less than a day's use in stock: the order goes first, before the player's own, which stay.
+        {
+            for (const auto& job : QList<CraftJob>(carver->jobList())) carver->cancelJob(job.id);
+            ItemLimits hurry;
+            make("Plank", "Pine", 30);
+            require(WorkshopOrder::queue(carver, game->inv(), "WoodStatue", {}, false) == WorkshopOrder::Result::Queued && WorkshopOrder::queue(carver, game->inv(), "PuzzleBox", {}, false) == WorkshopOrder::Result::Queued, "Could not order by hand");
+            hurry.minimums["Statuette"] = 5;
+            hurry.update(game);
+            require(carver->jobList().size() == 2 && hurry.notes.value("Statuette").contains("Waiting"), "An ordinary limit jumped the queue");
+            for (int i = 0; i < 2; ++i) { make("Statuette", "Pine", 4); use("Statuette", 4); day(); }
+            require(ItemLimits::usedPerDay(game, "Statuette") > 1, "The use was not measured");
+            hurry.nextCheck = 0;
+            hurry.update(game);
+            require(carver->jobList().size() == 3 && carver->jobList().first().craftID == "WoodStatuette" && carver->jobList().first().urgent && !carver->jobList().last().urgent, "The urgent order does not go first");
+            int highest = 0;
+            for (int i = 0; i < 40 && highest < 8; ++i) { advance(manager, 5); for (const auto& job : game->jm()->allJobs()) if (job->craftJobID() == carver->jobList().first().id) highest = qMax(highest, job->priority()); }
+            require(highest == 8, "The urgent work has no priority");
+            for (const auto& job : QList<CraftJob>(carver->jobList())) carver->cancelJob(job.id);
+            std::puts("Tip: urgent orders go first");
+        }
+
         // A target that stays short, with its reason.
         limits.restocking.insert("Plank");
         limits.notes["Plank"] = "Waiting for an idle workshop.";
