@@ -420,6 +420,12 @@ bool Selection::testTileForJobSelection( const Position& pos )
 		}
 	}
 
+	// What grows things needs soil under the open sky.
+	if ( m_action == "BuildWorkshop" && Workshop::growsThings( m_item ) && !Workshop::growBed( m_item, pos, m_rotation, g ) )
+	{
+		return false;
+	}
+
 	// A quarry needs bare stone of one kind under all of it.
 	if ( m_action == "BuildWorkshop" && m_item == "Quarry" && Workshop::stoneBed( m_item, pos, m_rotation, g ).isEmpty() )
 	{

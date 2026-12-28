@@ -132,10 +132,10 @@ struct WorkshopOrder {
 struct ManagedOrders {
     static constexpr int Patience = 600; // ticks an order may wait for its material
 
-    static WorkshopOrder::Result queue(Workshop* shop, Inventory* inv, const QString& recipe) {
+    static WorkshopOrder::Result queue(Workshop* shop, Inventory* inv, const QString& recipe, const QMap<int, QString>& pins = {}) {
         QSet<unsigned int> before;
         for (const auto& job : shop->jobList()) before.insert(job.id);
-        const auto result = WorkshopOrder::queue(shop,inv,recipe,{},false);
+        const auto result = WorkshopOrder::queue(shop,inv,recipe,pins,false);
         if (result != WorkshopOrder::Result::Queued) return result;
         auto own = GameState::colonyPlan.value("OwnOrders").toMap();
         for (const auto& job : shop->jobList()) if (!before.contains(job.id)) own.insert(QString::number(job.id),0);

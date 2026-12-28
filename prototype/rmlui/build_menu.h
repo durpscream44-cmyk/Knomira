@@ -44,6 +44,7 @@ struct BuildMenu {
                 entry.name = title(S::s("$WorkshopName_" + entry.item));
                 for (const auto& part : DB::selectRows("Workshops_Components","ID",entry.item))
                     if (const auto item = part.value("ItemID").toString(); !item.isEmpty()) { entry.needs[item] += qMax(1,part.value("Amount").toInt()); ++entry.parts; }
+                if (Workshop::growsThings(entry.item)) entry.hint = "Click clear soil under the open sky, 5 by 5 tiles. Rests in winter.";
                 if (entry.item == "Quarry") entry.hint = "Click clear, bare stone floor of one kind, 10 by 10 tiles.";
                 if (entry.parts) out.last().entries.append(entry);
             }

@@ -373,6 +373,8 @@
       <button class="sim_control" id="fields_clear">Remove zones</button>
     </div>
     <button id="fields_lock">Lock selected farm</button>
+    <button id="grow_surplus">Large workshops use leftovers ON</button>
+    <p class="need_label" id="grow_status">No large workshops yet.</p>
     <p class="eyebrow">MINING</p>
     <p class="need_label" id="mines_status">Stone and ore are left to you.</p>
     <div>

@@ -1396,7 +1396,7 @@ BT_RESULT Animal::actionAttackTarget( bool halt )
 			bite.type       = DT_PIERCING;
 			bite.skill      = m_stateMap.value( "Attack" ).toInt();
 			bite.damage     = m_stateMap.value( "Damage" ).toInt();
-			bite.interval   = 10;
+			bite.interval   = BiteInterval;
 			bite.recovery   = 5;
 			bite.lowOnly    = true;
 			const auto status = g->combat()->request( bite ).status;

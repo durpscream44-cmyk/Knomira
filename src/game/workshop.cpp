@@ -67,6 +67,7 @@ WorkshopProperties::WorkshopProperties( QVariantMap& in )
 	processFish    = in.value( "ProcessFish" ).toBool();
 	bed            = in.value( "Bed" ).toString();
 	keep           = in.value( "Keep", keep ).toInt();
+	regrown        = in.value( "Regrown" ).toULongLong();
 	askedFor       = in.value( "AskedFor" ).toULongLong();
 
 	showMaterials    = in.value( "ShowMaterials" ).toBool();
@@ -108,6 +109,7 @@ void WorkshopProperties::serialize( QVariantMap& out )
 	out.insert( "ButcherCorpses", butcherCorpses );
 	out.insert( "Fish", fish );
 	out.insert( "ProcessFish", processFish );
+	if ( regrown ) out.insert( "Regrown", regrown );
 	if ( type == "Quarry" )
 	{
 		out.insert( "Bed", bed );
@@ -451,7 +453,7 @@ void Workshop::onTick( quint64 tick )
 		}
 	}
 
-	if ( !m_job && !m_jobList.empty() && outputTileFree() )
+	if ( !m_job && !m_jobList.empty() && outputTileFree() && ( !growsThings() || ( growingSeason() && GameState::tick >= m_properties.regrown ) ) )
 	{
 		for ( auto& cj : m_jobList )
 		{
@@ -1212,6 +1214,7 @@ bool Workshop::finishJob( unsigned int craftJobID )
 			{
 				CraftJob cj = m_jobList.takeAt( i );
 				cj.alreadyCrafted += cj.itemsPerCraft;
+				if ( growsThings() ) m_properties.regrown = GameState::tick + regrowTicks( m_properties.type );
 
 				if ( cj.mode == CraftMode::Repeat )
 				{
@@ -1287,6 +1290,33 @@ QString Workshop::stoneBed( const QString& type, const Position& pos, int rotati
 	}
 	const auto sid = DBH::materialSID( stone );
 	return Global::util->materialType( sid ) == "Stone" ? sid : QString();
+}
+
+bool Workshop::growBed( const QString& type, const Position& pos, int rotation, Game* game )
+{
+	const auto dbws = DB::workshop( type );
+	if ( !dbws ) return false;
+	for ( const auto& part : dbws->components )
+	{
+		Position at = part.Offset;
+		for ( int turn = 0; turn < rotation; ++turn ) at = Position( -1 * at.y, at.x, at.z );
+		at = pos + at;
+		if ( !at.valid() ) return false;
+		const auto& tile = game->w()->getTile( at );
+		if ( !( tile.floorType & FloorType::FT_SOLIDFLOOR ) || (bool)( tile.floorType & FloorType::FT_CONSTRUCTION ) || !( tile.flags & TileFlag::TF_SUNLIGHT ) ||
+			 Global::util->materialType( DBH::materialSID( tile.floorMaterial ) ) != "Soil" ) return false;
+	}
+	return true;
+}
+
+bool Workshop::regrowing() const
+{
+	return growsThings() && GameState::tick < m_properties.regrown;
+}
+
+bool Workshop::growingSeason()
+{
+	return GameState::seasonString != "Winter";
 }
 
 void Workshop::ask()

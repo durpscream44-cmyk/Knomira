@@ -501,6 +501,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_test(NAME knomira_mine_test COMMAND knomira_mine_test)
     set_tests_properties(knomira_mine_test PROPERTIES
         TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    add_test(NAME knomira_grow_test COMMAND knomira_grow_test)
+    set_tests_properties(knomira_grow_test PROPERTIES
+        TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     add_test(NAME knomira_resource_test COMMAND knomira_resource_test)
     set_tests_properties(knomira_resource_test PROPERTIES
         TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")

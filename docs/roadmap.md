@@ -36,7 +36,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Archers: second weapon, limb shots. Hammers stagger | done (T147) |
 | Hammers go through armor, raiders wear some from year 3 | done (T149) |
 | Resource screen and adviser | done (T148), numbers per workshop or farm are open |
-| Large workshops | open, waits for the owner on the 60 percent |
+| Farmstead, tree nursery, lumber camp: use up leftovers | done (T150), replacing fields by them is open |
 | Farm zones shown on the map | done (T136) |
 | Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
@@ -50,4 +50,4 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 
 - "Stop the tick from waiting on searches" was left out on purpose. A search that runs into the next tick would read the world while it changes. The new estimate and the combined lookups already removed most of the wait.
 - "Retreat when more than half are down" is a choice per squad and off by default. In the open it cost lives: raiders are as fast as settlers. Against nine raiders the test squad lost nobody standing and everybody retreating.
-- Only the owner can answer the open question whether workshops should return 60 percent of their material.
+- Large workshops return 60 percent of the open field, as the document suggests. The owner was asked on 27 December and may still change it (amounts in the Crafts table).

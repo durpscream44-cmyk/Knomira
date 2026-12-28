@@ -77,6 +77,7 @@
 #include "jobs_grid.h"
 #include "line_chart.h"
 #include "resource_board.h"
+#include "grow_manager.h"
 #include "stockpile_defaults.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -261,9 +262,9 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 93> WorldButtonIds{
+constexpr std::array<const char*, 94> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "grow_surplus", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", 
@@ -484,6 +485,7 @@ public:
         fields_.restore();
         alerts_.restore();
         stores_.restore();
+        grow_.restore();
     }
 
     void OpenJobs() {
@@ -717,6 +719,8 @@ public:
         if (game) label("haul_beasts",game->packs()->automatic ? "Animals pull carts ON" : "Animals pull carts OFF");
         if (jobsOpen_) RefreshJobs();
         if (squadsOpen_) RefreshSquads();
+        label("grow_surplus",grow_.enabled ? "Large workshops use leftovers ON" : "Large workshops use leftovers OFF");
+        label("grow_status",EscapeRmlText(grow_.status));
         label("fields_status",EscapeRmlText(fields_.status + (fields_.zone.isEmpty() ? QString() : QString(" Zone: %1 tiles.").arg(fields_.zone.size()))));
         if (worldRenderer_) {
             QMap<unsigned int,int> zones;
@@ -788,6 +792,7 @@ public:
         if (action == "alert_goto") { if (!alerts_.list.isEmpty()) GoTo(alerts_.list.first().at); }
         else if (action == "alert_pause") alerts_.togglePause();
         else if (action == "fields_auto") fields_.toggle();
+        else if (action == "grow_surplus") grow_.toggle();
         else if (action == "fields_home") fields_.toggleHome();
         else if (action == "fields_clear") fields_.clearZone();
         else if (action == "zones_show") showZones_ = !showZones_;
@@ -841,6 +846,7 @@ public:
             shelter_.watch(game);
             BellControls::follow(game,shelter_);
             fields_.update(game, orders_.enabled, orders_.needs, shelter_);
+            grow_.update(game, limits_, GatherManager::shortOfFood(game,orders_), gather_.danger);
             if (GameState::tick >= coverageCheck_ || GameState::tick + 1200 < coverageCheck_) {
                 coverageCheck_ = GameState::tick + 600;
                 coverage_ = WorkerCoverage::check(game, work_);
@@ -3567,7 +3573,7 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "grow_surplus", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
@@ -3783,6 +3789,7 @@ private:
     SquadGrid grid_;
     SquadBoard board_;
     ResourceBoard stores_;
+    GrowManager grow_;
     bool showsResources_ = false;
     quint64 chartDrawn_ = 0;   // hour of the chart on screen
     QString squadsMessage_;
@@ -3886,7 +3893,7 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->ToggleWallDesignation(true);
     } else if (id == "toggle_pasture_designation") {
         window_->TogglePastureDesignation();
-    } else if (id.rfind("fields_", 0) == 0 || id.rfind("mines_", 0) == 0 || id.rfind("zones_", 0) == 0 || id.rfind("alert_", 0) == 0) {
+    } else if (id.rfind("fields_", 0) == 0 || id.rfind("grow_", 0) == 0 || id.rfind("mines_", 0) == 0 || id.rfind("zones_", 0) == 0 || id.rfind("alert_", 0) == 0) {
         window_->ColonyFields(id);
     } else if (id == "cycle_farm_crop") {
         window_->CycleFarmCrop();

@@ -72,6 +72,7 @@ public:
 
 	/** @brief Ticks between attacks of an enlisted beast, 15 untrained down to 10. */
 	int battleInterval() const;
+	static constexpr int BiteInterval = 14; // ticks between two bites of a wild animal, a sword swings every 15 at skill 5
 	int battleSkill() const;
 	void trainForBattle( int xp );
 	/** @brief Sets training directly, for practice battles and tests. */

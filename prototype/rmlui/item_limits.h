@@ -160,7 +160,8 @@ private:
         QString full;
         for (auto* shop : game->wsm()->workshops())
             for (const auto& craft : shop->crafts()) {
-                if (outputOf(craft) != item) continue;
+                // Large workshops only use up what is left over, see GrowManager.
+                if (shop->growsThings() || outputOf(craft) != item) continue;
                 recipe = true;
                 // The engine stops a shop with 20 items on its output tile. Name that instead of waiting in silence.
                 if (auto out = shop->outputPos(); game->inv()->countItemsAtPos(out) >= 20) { full = shop->name(); continue; }

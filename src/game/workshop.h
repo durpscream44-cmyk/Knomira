@@ -102,6 +102,7 @@ struct WorkshopProperties
 	bool fish           = false;
 	bool processFish    = false;
 	QString bed;            // the stone a quarry stands on
+	quint64 regrown  = 0;  // when the beds of a farmstead, nursery or lumber camp are ready again
 	int keep         = 40; // a quarry works while there is less of its stone than this
 	quint64 askedFor = 0;  // or until this tick, because the colony needs stone now
 
@@ -176,6 +177,14 @@ public:
 	static QString stoneBed( const QString& type, const Position& pos, int rotation, Game* game );
 	static constexpr int QuarryPerDay = 8; // about what one settler gets out of a quarry, for planning
 	bool isQuarry() const { return m_properties.type == "Quarry"; }
+	/** @brief Farmstead, tree nursery and lumber camp: they stand on open soil and rest in winter. */
+	static bool growsThings( const QString& type ) { return type == "Farmstead" || type == "TreeNursery" || type == "LumberCamp"; }
+	bool growsThings() const { return growsThings( m_properties.type ); }
+	static bool growBed( const QString& type, const Position& pos, int rotation, Game* game );
+	static bool growingSeason();
+	/** @brief Rest after each batch: about three batches a day on a farmstead, two with trees. */
+	static int regrowTicks( const QString& type ) { return type == "Farmstead" ? 3000 : 6000; }
+	bool regrowing() const;
 	QString bed() const { return m_properties.bed; }
 	int keep() const { return m_properties.keep; }
 	void setKeep( int items ) { m_properties.keep = qBound( 0, items, 990 ); }

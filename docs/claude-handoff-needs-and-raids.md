@@ -410,3 +410,11 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - A hammer ignores 3 points of armor, a warhammer 4 (`Combat::penetration`). Leather stops 2 damage, bone 3, chainmail 4, plate 6, heavy plate 8. The hammer does 8 instead of 10 damage, otherwise it beat the sword everywhere.
 - No raider wore armor before. From year 3 a third of a raid wears leather, from year 5 chainmail too, from year 6 half of them, from year 8 some plate (`Monster::raidArmor`). It covers the whole body, is saved, shows in the name and is drawn with the settlers' armor pictures. Nothing to loot.
 - One settler with skill 5 against one raider, 40 fights each, ticks to win, sword and hammer: bare 148 and 147 (won 39 and 35), leather 159 and 147, chainmail 209 and 181, plate 215 and 193 (won 29 and 33). `KNOMIRA_WEAPONS` sets the number of fights.
+
+## T150: Farmstead, tree nursery, lumber camp, slower wolves
+
+- 5 by 5 tiles on soil under the open sky (`Workshop::growBed`), no laid floor. They rest in winter and after each batch: farmstead 3000 ticks, the others 6000 (`regrowTicks`, saved). Pictures are existing plants, saplings and furniture.
+- Recipes are ordinary crafts at 55 to 65 percent of what the same input gives in the open (`grow_test` compares every kind with the plant tables): 5 seeds give 6 potatoes or onions, 3 of any other crop, 1 apple or orange gives 5, 1 cone gives 10 logs, oak and willow 17, birch 21. No seeds come back.
+- `GrowManager`: orders one batch whenever a workshop is idle and something is left over: more than 40 seeds of a kind, 20 fruit of a kind, 4 cones or tree seeds. Not while the colony has 100 of the product or as many as its limit asks for, except for food while food is short. "Large workshops use leftovers" switches it off. Item limits never order there, orders by hand always work.
+- Open: replacing fields by a farmstead after a long surplus.
+- **Wolves** and all other wild animals bite every 14 ticks instead of 10 (`Animal::BiteInterval`). Wolves killed one lone settler in every second ten-year run. One archer with skill 5 against a wolf, won of 96: crossbow only 24 (12 before), with dagger and limb shots 49 (29 before), sword only 6 (2 before).
