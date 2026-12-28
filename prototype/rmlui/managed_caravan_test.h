@@ -337,6 +337,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                             inv->createItem(shelf,bow ? "Crossbow" : "Sword",QList<unsigned int>{inv->createItem(shelf,bow ? "CrossbowBow" : "SwordBlade","Iron"),inv->createItem(shelf,bow ? "CrossbowStock" : "Hilt","Oak")});
                         }
                         for (int i = 0; i < 200; ++i) inv->createItem(shelf,"CrossbowBolt","Iron");
+                        for (int i = 0; i < 2; ++i) inv->createItem(shelf,"Dagger",QList<unsigned int>{inv->createItem(shelf,"Bar","Iron"),inv->createItem(shelf,"Hilt","Oak")});
                     }
                     // KNOMIRA_HAUL_GEAR: backpacks, wheelbarrows and carts, with animals to pull and one for the squad.
                     if (qEnvironmentVariableIntValue("KNOMIRA_HAUL_GEAR")) {

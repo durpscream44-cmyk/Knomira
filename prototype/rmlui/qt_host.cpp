@@ -3512,7 +3512,9 @@ private:
             return false;
         }
         rmlInitialised_ = true;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
         LineChart::Register();
+#endif
         context_ = Rml::CreateContext("knomira-qt-host", Rml::Vector2i(1280, 800));
         if (!context_ || !LoadFont()) {
             qCritical() << "RmlUi context/font setup failed.";
