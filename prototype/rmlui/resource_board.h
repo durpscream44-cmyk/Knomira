@@ -179,7 +179,7 @@ struct ResourceBoard {
             using P = Producers;
             const bool field = rowKey.rfind("shop:",0) != 0;
             QStringList parts;
-            const QStringList names = field ? QStringList{"worked on","waiting for a farmer","","empty","growing","","paused"} : QStringList{"working","waiting for a worker","output full","material missing","resting","nothing ordered","paused"};
+            const QStringList names = field ? QStringList{"worked on","waiting for a farmer","ripe but not needed","empty","growing","","paused"} : QStringList{"working","waiting for a worker","output full","material missing","resting","nothing ordered","paused"};
             for (int i = 0; i < P::STATES; ++i) if (const int part = report.percent(P::State(i)); part && !names.at(i).isEmpty()) parts << QString("%1 %2%").arg(names.at(i)).arg(part);
             if (parts.isEmpty()) return "Nothing seen yet.";
             return QString(act == "show_made" ? "Click to draw it on the chart. " : "") + QString("Last %1 days: ").arg(amount(report.days)) + parts.join(", ") + ".";

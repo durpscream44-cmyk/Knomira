@@ -62,7 +62,7 @@ struct Makers {
         maker.main = report.main();
         maker.perDay = report.total() / report.days;
         P::State worst = P::NO_WORKER;
-        for (auto state : {P::FULL,P::NO_MATERIAL}) if (report.percent(state) > report.percent(worst)) worst = state;
+        for (auto state : {P::FULL,P::NO_MATERIAL}) if (!(field && state == P::FULL) && report.percent(state) > report.percent(worst)) worst = state;
         maker.trouble = report.percent(worst);
         maker.why = worst;
         maker.days = report.days;
@@ -74,6 +74,7 @@ struct Makers {
         else if (!field && report.percent(P::WORKING) >= 85) { maker.remark = "Busy all day, at its limit"; maker.trouble = HeldAt; maker.limit = true; }
         else if (report.percent(P::PAUSED) >= 50) maker.remark = "Paused";
         else if (!field && report.percent(P::IDLE) >= 85) maker.remark = "Hardly anything ordered";
+        else if (field && report.percent(P::FULL) >= HeldAt) maker.remark = "Enough in stock, left on the plant";
         else if (report.percent(P::RESTING) >= 50) maker.remark = field ? "Nothing, it grows" : "Rests between batches";
         else maker.remark = "Nothing, it keeps up";
         if (!maker.held && maker.trouble < HeldAt) maker.trouble = 0;

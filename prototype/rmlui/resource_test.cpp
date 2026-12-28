@@ -11,6 +11,8 @@
 #include "../../src/game/gnomemanager.h"
 #include "../../src/game/itemhistory.h"
 #include "../../src/game/newgamesettings.h"
+#include "../../src/game/plant.h"
+#include "../../src/game/world.h"
 #include "../../src/gui/eventconnector.h"
 
 #include <QApplication>
@@ -307,6 +309,30 @@ int main(int argc, char** argv) {
             require(screen.shown.contains(item), "What it makes is not drawn");
             screen.act(game, limits, "foot", "list_fields", 1);
             require(screen.list == ResourceBoard::Fields && screen.rows(game, limits, 80, 80).size() >= 3, "No list of fields");
+            // A field: open work, then ripe onions, then onions nobody needs.
+            {
+                auto at = carver->outputPos();
+                for (int r = 2; r < 30; ++r) { const Position any(home.x - 15 + r, home.y + 9, home.z); if (world->isWalkableGnome(any) && !world->plants().contains(any.toInt()) && !game->wsm()->workshopAt(any)) { at = any; break; } }
+                game->fm()->addFarm(at, {{at, true}});
+                auto* farm = game->fm()->getFarmAtPos(at);
+                require(farm, "No field");
+                farm->setPlantType("Onion");
+                world->addPlant(Plant(at, "Onion", true, game));
+                require(producers->look(*farm) == P::NO_WORKER, "A ripe crop does not wait");
+                farm->setHarvest(false);
+                require(producers->look(*farm) == P::FULL, "A crop nobody needs waits for a farmer");
+                QVariantList seen{0, 0, 144, 0, 0, 0, 0};
+                auto stored = producers->serialize();
+                stored[QString::number(farm->id())] = QVariantList{QVariantMap{{"Made", QVariantMap()}, {"Seen", seen}}, QVariantMap{{"Made", QVariantMap()}, {"Seen", seen}}, QVariantMap{{"Made", QVariantMap()}, {"Seen", seen}}, QVariantMap{{"Made", QVariantMap()}, {"Seen", seen}}};
+                GameState::producers = stored;
+                producers->init();
+                bool found = false;
+                for (const auto& maker : Makers::all(game, false)) found |= !maker.held && maker.remark.startsWith("Enough");
+                require(found, "Wrong words for a crop nobody needs");
+                adviser.update(game, limits, workers, true);
+                for (const auto& one : adviser.tips) require(!one.text.contains("farmer"), "Advice about a crop nobody needs");
+                game->fm()->removeFarm(farm->id());
+            }
             // The adviser speaks up once it has lasted for days.
             const auto waits = [&](int days, P::State state) {
                 QVariantList seen;

@@ -39,7 +39,7 @@ public:
 	{
 		WORKING,     // someone is on the job
 		NO_WORKER,   // there is a job, nobody comes. For a field also a ripe crop.
-		FULL,        // the output tile has no room
+		FULL,        // the output tile has no room. For a field: ripe, but picking is switched off because there is enough.
 		NO_MATERIAL, // ordered, but something is missing. A field that stands empty.
 		RESTING,     // grows by itself
 		IDLE,        // nothing ordered

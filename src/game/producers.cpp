@@ -91,7 +91,9 @@ Producers::State Producers::look( Farm& farm ) const
 	farm.getInfo( plots, tilled, planted, ready );
 	farm.getJobs( open, worked );
 	if ( worked ) return WORKING;
-	if ( ready || open ) return NO_WORKER;
+	if ( open ) return NO_WORKER;
+	// Ripe without a job yet is only a moment, unless nobody is meant to pick it.
+	if ( ready ) return farm.harvest() ? NO_WORKER : FULL;
 	return planted ? RESTING : NO_MATERIAL;
 }
 
