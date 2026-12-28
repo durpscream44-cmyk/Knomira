@@ -16,16 +16,19 @@ struct ResourceBoard {
     QStringList shown{"food", "drink"};     // position is the color, empty places are free colors
     int view = Stock, range = Year, filter = 0;
     Adviser adviser;
+    ColonyWorkOrders* orders = nullptr;    // food and drink targets, set by the host
 
-    struct Good { QString id, name; QStringList items; Adviser::Rate rate; int minimum = 0; bool settable = false; };
+    struct Good { QString id, name; QStringList items; Adviser::Rate rate; int minimum = 0; bool settable = false; QString target, unit; bool automatic = false; };
 
-    static QStringList filters() { return {"Everything", "Food and drink", "Materials", "Tools and goods", "Weapons and armor", "Running out", "Piling up"}; }
+    static QStringList filters() { return {"Everything", "Food and drink", "Materials", "Tools and goods", "Weapons and armor", "Running out", "Piling up", "With a target"}; }
     static std::string text(const QString& in) { return in.toHtmlEscaped().toStdString(); }
     static Cell cell(const char* act, const QString& label, int width, SquadRows::Style style = SquadRows::Button) { return {act, text(label), width, style}; }
 
     void save() const { GameState::colonyPlan.insert("Resources",QVariantMap{{"Shown",shown},{"View",view},{"Range",range},{"Filter",filter}}); }
     void restore() {
+        auto* kept = orders;
         *this = {};
+        orders = kept;
         adviser.restore();
         if (!GameState::colonyPlan.contains("Resources")) return;
         const auto in = GameState::colonyPlan.value("Resources").toMap();
@@ -78,15 +81,25 @@ struct ResourceBoard {
                 || (filter == 4 && (kind == "Weapons" || kind == "Armor"))
                 || (filter == 5 && ((good.rate.days && days < 6 && good.rate.used > good.rate.made) || good.rate.stock < good.minimum))
                 || (filter == 6 && good.rate.gained >= 20 && good.rate.made > 1.25 * good.rate.used);
-            if (fits) all << good;
+            if (const int days = limits.days.value(id)) { good.target = QString("%1 %2, %3").arg(days).arg(days == 1 ? "day" : "days").arg(good.minimum); good.unit = "Days"; }
+            else if (good.minimum) { good.target = QString::number(good.minimum); good.unit = "Pieces"; }
+            if (fits || (filter == 7 && good.minimum)) all << good;
         }
         std::stable_sort(all.begin(),all.end(),[](const Good& a, const Good& b) {
             const auto busy = [](const Good& g) { return g.rate.made + g.rate.used + (g.minimum ? 1e6 : 0); };
             if (busy(a) != busy(b)) return busy(a) > busy(b);
             return (a.rate.stock > 0) != (b.rate.stock > 0) ? a.rate.stock > 0 : a.name < b.name;
         });
-        if (filter <= 1)
-            for (const QString id : {"drink", "food"}) all.prepend({id,name(id),members(id),Adviser::rate(game->ih()->points(members(id))),id == "food" ? foodMinimum : drinkMinimum,false});
+        if (filter <= 1 || filter == 7)
+            for (const QString id : {"drink", "food"}) {
+                Good good{id,name(id),members(id),Adviser::rate(game->ih()->points(members(id))),id == "food" ? foodMinimum : drinkMinimum,orders != nullptr};
+                const auto unit = !orders ? ColonyNeeds::Unit::Pieces : id == "food" ? orders->needs.foodUnit() : orders->needs.drinkUnit();
+                const int days = !orders ? 0 : id == "food" ? orders->needs.foodDays : orders->needs.drinkDays;
+                good.target = days ? QString("%1 %2, %3").arg(days).arg(days == 1 ? "day" : "days").arg(good.minimum) : QString::number(good.minimum);
+                good.unit = unit == ColonyNeeds::Unit::Automatic ? "Automatic" : unit == ColonyNeeds::Unit::Days ? "Days" : "Pieces";
+                good.automatic = unit == ColonyNeeds::Unit::Automatic;
+                all.prepend(good);
+            }
         goods_ = all;
         return goods_;
     }
@@ -105,21 +118,23 @@ struct ResourceBoard {
         const auto pick = [](const char* act, const QString& label, int width, bool on) { return cell(act,label,width,on ? G::On : G::Button); };
         out.push_back({"top",G::Top,"head",{pick("view_stock","In stock",100,view == Stock),pick("view_made","Made per day",120,view == Made),pick("view_used","Used per day",120,view == Used),cell("","",30,G::Label),
             pick("range_season","Season",90,range == Season),pick("range_year","Year",80,range == Year),pick("range_all","All years",100,range == All),cell("","",30,G::Label),
-            cell("adviser",adviser.orders ? "Adviser may order ON" : "Adviser may order OFF",270,adviser.orders ? G::On : G::Off)}});
+            cell("adviser",adviser.orders ? "Adviser orders ON" : "Adviser orders OFF",145,adviser.orders ? G::On : G::Off),
+            orders ? cell("food_orders",orders->enabled ? "Food orders ON" : "Food orders OFF",135,orders->enabled ? G::On : G::Warn) : cell("","",135,G::Label)}});
         for (int i = 0; i < qMin(MostTips,int(adviser.tips.size())); ++i) {
             const auto& tip = adviser.tips.at(i);
             out.push_back({"tip:" + tip.key.toStdString(),G::Top,"rule",{cell("",tip.text,750,G::Label),tip.act == Adviser::None ? cell("","",100,G::Label) : cell("tip",tip.button,100),cell("tip_away","Not now",100)}});
         }
-        out.push_back({"heading",G::Top,"head",{cell("filter","List: " + filters().at(filter),250),cell("","In stock",90,G::Label),cell("","Made a day",100,G::Label),cell("","Used a day",100,G::Label),cell("","Outlook",150,G::Label),cell("","Keep at least",140,G::Label)}});
+        out.push_back({"heading",G::Top,"head",{cell("filter","List: " + filters().at(filter),250),cell("","In stock",85,G::Label),cell("","Made a day",95,G::Label),cell("","Used a day",95,G::Label),cell("","Outlook",140,G::Label),cell("","Keep at least",150,G::Label),cell("","Counted in",110,G::Label)}});
         for (const auto& good : goods(game,limits,foodMinimum,drinkMinimum)) {
             const int color = int(shown.indexOf(good.id));
             const bool low = good.minimum && good.rate.stock < good.minimum;
             const auto outlook = lasts(good.rate);
             out.push_back({"good:" + good.id.toStdString(),G::Body,"member",{
                 cell("show",good.name,250,color < 0 ? G::Off : G::Style(G::Line0 + color)),
-                cell("",QString::number(good.rate.stock),90,G::Label),cell("",amount(good.rate.made),100,G::Label),cell("",amount(good.rate.used),100,G::Label),
-                cell("",outlook,150,G::Label),
-                good.settable ? cell("limit",good.minimum ? QString::number(good.minimum) : QString("No target"),140,low ? G::Warn : good.minimum ? G::On : G::Off) : cell("",good.minimum ? QString::number(good.minimum) : QString(),140,G::Label)}});
+                cell("",QString::number(good.rate.stock),85,G::Label),cell("",amount(good.rate.made),95,G::Label),cell("",amount(good.rate.used),95,G::Label),
+                cell("",outlook,140,G::Label),
+                good.settable ? cell("limit",good.minimum ? good.target : QString("No target"),150,low ? G::Warn : good.minimum ? G::On : G::Off) : cell("",good.minimum ? good.target : QString(),150,G::Label),
+                good.settable && good.minimum ? cell("unit",good.unit,110) : cell("","",110,G::Label)}});
         }
         out.push_back({"foot",G::Foot,"foot",{cell("clear","Clear the chart",190),cell("close","Close (Esc)",160)}});
         return out;
@@ -130,6 +145,10 @@ struct ResourceBoard {
         if (act.rfind("tip",0) == 0)
             for (const auto& tip : adviser.tips) if (tip.key == id) return act == "tip_away" ? "Hides this advice for a season. " + tip.text : tip.text;
         if (act == "show") return shown.contains(id) ? "Click to take it off the chart." : "Click to draw it on the chart, at most eight at once.";
+        if (act == "limit" && (id == "food" || id == "drink")) return QString("Kitchens, distilleries and fields work towards this. Click for more, right-click for less.%1").arg(orders && !orders->enabled ? " Food orders are off, so nothing happens yet." : "");
+        if (act == "unit") return id == "food" || id == "drink" ? "Automatic follows the settlers and the season. Click for a fixed number or for days, two meals and one drink a day for everyone."
+            : "Click to switch between a fixed number and days of use, counted by the average of the last season.";
+        if (act == "food_orders") return "Bakes, brews and farms towards the food and drink targets by itself.";
         if (act == "limit") return "Workshops, gatherers and miners keep at least this many. Click for more, right-click for less.";
         if (act == "filter") return "Click for the next list. Numbers per day are the average of the last season.";
         if (act == "adviser") return "When on, the adviser orders one valuable piece a day from goods that pile up. It never touches your own orders.";
@@ -144,6 +163,21 @@ struct ResourceBoard {
         const auto id = QString::fromStdString(rowKey).section(':',1);
         cachedHour_ = 0;
         QString answer;
+        if (act == "food_orders" && orders) { orders->toggle(); return orders->enabled ? "The colony looks after food and drink itself." : "Food and drink are left to you."; }
+        if ((act == "limit" || act == "unit") && (id == "food" || id == "drink")) {
+            if (!orders) return {};
+            const int settlers = int(game->gm()->gnomes().size());
+            if (act == "unit") orders->needs.turnUnit(id == "food",settlers,step); 
+            else if (id == "food") orders->needs.adjustFood(settlers,step);
+            else orders->needs.adjustDrink(settlers,step);
+            orders->nextCheck = 0;
+            orders->save();
+            return QString("%1: at least %2.").arg(name(id)).arg(id == "food" ? orders->needs.foodMinimum(settlers) : orders->needs.drinkMinimum(settlers));
+        }
+        if (act == "unit") {
+            limits.turnUnit(game,id);
+            return limits.days.contains(id) ? QString("%1: enough for %2 days, that is %3 now.").arg(name(id)).arg(limits.days.value(id)).arg(limits.minimums.value(id)) : QString("%1: at least %2.").arg(name(id)).arg(limits.minimums.value(id));
+        }
         if (act == "view_stock" || act == "view_made" || act == "view_used") view = act == "view_stock" ? Stock : act == "view_made" ? Made : Used;
         else if (act == "range_season" || act == "range_year" || act == "range_all") range = act == "range_season" ? Season : act == "range_year" ? Year : All;
         else if (act == "filter") filter = int((filter + step + filters().size()) % filters().size());
@@ -157,7 +191,7 @@ struct ResourceBoard {
         } else if (act == "limit") {
             const auto before = limits.selected;
             limits.selected = id;
-            limits.adjust(step);
+            limits.adjust(step,game);
             limits.selected = before;
             const int minimum = limits.minimums.value(id);
             return minimum ? QString("%1: keeping at least %2, work stops at %3.").arg(name(id)).arg(minimum).arg(limits.stopLevel(id)) : name(id) + ": no target.";

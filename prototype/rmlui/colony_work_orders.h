@@ -21,7 +21,7 @@ struct ColonyWorkOrders {
     int stalledChecks = 0, lastRipe = 0, lastFruit = 0;
 
     void save() const {
-        GameState::colonyPlan.insert("Needs",QVariantMap{{"On",enabled},{"Food",needs.foodSetting},{"Drink",needs.drinkSetting}});
+        GameState::colonyPlan.insert("Needs",QVariantMap{{"On",enabled},{"Food",needs.foodSetting},{"Drink",needs.drinkSetting},{"FoodDays",needs.foodDays},{"DrinkDays",needs.drinkDays}});
     }
 
     void restore() {
@@ -29,6 +29,8 @@ struct ColonyWorkOrders {
         if (!GameState::colonyPlan.contains("Needs")) return;
         const auto in = GameState::colonyPlan.value("Needs").toMap();
         enabled = in.value("On").toBool();
+        needs.foodDays = qBound(0,in.value("FoodDays").toInt(),ColonyNeeds::MostDays);
+        needs.drinkDays = qBound(0,in.value("DrinkDays").toInt(),ColonyNeeds::MostDays);
         needs.foodSetting = qBound(ColonyNeeds::Automatic,in.value("Food").toInt(),ColonyNeeds::Max);
         needs.drinkSetting = qBound(ColonyNeeds::Automatic,in.value("Drink").toInt(),ColonyNeeds::Max);
     }

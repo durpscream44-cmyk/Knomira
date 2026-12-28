@@ -60,6 +60,22 @@ int main() {
     n.winterDays = 3; CHECK(n.foodMinimum(10) == 120);
     n.winterDays = 12; n.foodSetting = 50; CHECK(n.foodMinimum(10) == 50);
 
+    // Days instead of a number: they follow the settlers, and switching keeps about the same amount.
+    n = {}; CHECK(n.foodUnit() == ColonyNeeds::Unit::Automatic);
+    n.turnUnit(true, 10, 1); CHECK(n.foodUnit() == ColonyNeeds::Unit::Pieces && n.foodMinimum(10) == 120);
+    n.turnUnit(true, 10, 1); CHECK(n.foodUnit() == ColonyNeeds::Unit::Days && n.foodDays == 6 && n.foodMinimum(10) == 120 && n.foodMinimum(5) == 60);
+    for (int i = 0; i < 4; ++i) n.adjustFood(10, 1);
+    CHECK(n.foodDays == 10 && n.foodMinimum(10) == 200);
+    n.adjustFood(10, 1); CHECK(n.foodDays == 15);
+    n.adjustFood(10, -1); CHECK(n.foodDays == 10);
+    for (int i = 0; i < 30; ++i) n.adjustFood(10, -1);
+    CHECK(n.foodDays == 1);
+    n.winterDays = 12; CHECK(n.foodMinimum(10) == 20);
+    n.turnUnit(true, 10, 1); CHECK(n.foodUnit() == ColonyNeeds::Unit::Automatic && !n.foodDays);
+    n.turnUnit(false, 10, -1); CHECK(n.drinkUnit() == ColonyNeeds::Unit::Days && n.drinkDays == 21 && n.drinkMinimum(10) == 210);
+    for (int i = 0; i < 30; ++i) n.adjustDrink(10, 1);
+    CHECK(n.drinkDays == ColonyNeeds::MostDays);
+
     CHECK(ColonyNeeds::percent(5, 10) == 50 && ColonyNeeds::percent(20, 10) == 100);
     CHECK(ColonyNeeds::percent(0, 0) == 100 && ColonyNeeds::percent(0, 10) == 0);
     if (!failures) std::puts("PASS: adjustable food and drink minimums.");

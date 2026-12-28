@@ -14,6 +14,8 @@
 struct ItemLimits {
     static constexpr int Max = 990, MaxDepth = 4, Batch = 20; // Batch: ingredients gathered at once
     QMap<QString,int> minimums;
+    QMap<QString,int> days;      // Limits given as days of use. The number is worked out again every day.
+    int counted = -1;
     QMap<QString,int> stops;     // Only where the player chose one.
     QSet<QString> restocking;    // Below the limit and not yet back at the stop level.
     QMap<QString,QString> notes; // Why an item below its limit is not being made.
@@ -40,6 +42,9 @@ struct ItemLimits {
         for (auto it = stops.begin(); it != stops.end(); ++it) end.insert(it.key(),it.value());
         GameState::colonyPlan.insert("ItemStops",end);
         for (auto it = minimums.begin(); it != minimums.end(); ++it) out.insert(it.key(),it.value());
+        QVariantMap last;
+        for (auto it = days.begin(); it != days.end(); ++it) last.insert(it.key(),it.value());
+        GameState::colonyPlan.insert("ItemDays",last);
         GameState::colonyPlan.insert("ItemLimits",out);
     }
 
@@ -47,6 +52,9 @@ struct ItemLimits {
         *this = {};
         const auto in = GameState::colonyPlan.value("ItemLimits").toMap();
         for (auto it = in.begin(); it != in.end(); ++it) minimums.insert(it.key(),qBound(1,it.value().toInt(),Max));
+        const auto last = GameState::colonyPlan.value("ItemDays").toMap();
+        for (auto it = last.begin(); it != last.end(); ++it)
+            if (minimums.contains(it.key())) days.insert(it.key(),qBound(1,it.value().toInt(),ColonyNeeds::MostDays));
         const auto end = GameState::colonyPlan.value("ItemStops").toMap();
         for (auto it = end.begin(); it != end.end(); ++it)
             if (minimums.contains(it.key())) stops.insert(it.key(),qBound(1,it.value().toInt(),Max));
@@ -80,8 +88,42 @@ struct ItemLimits {
         return value <= 10 ? qMax(0,value - 1) : ((value + 9)/10 - 1)*10;
     }
 
-    void adjust(int direction) {
+    // What days of use come to, by the use of the last season. An item nobody uses yet counts as one a day.
+    static int worth(Game* game, const QString& item, int days) {
+        const double used = usedPerDay(game,item,12);
+        return qBound(1,int(std::ceil(days * (used > 0 ? used : 1))),Max);
+    }
+
+    void countDays(Game* game, bool now = false) {
+        const int today = (GameState::year * 4 + GameState::season) * 12 + GameState::day;
+        if (days.isEmpty() || (!now && today == counted)) return;
+        counted = today;
+        for (auto it = days.begin(); it != days.end(); ++it) { minimums[it.key()] = worth(game,it.key(),it.value()); stops.remove(it.key()); }
+        save();
+    }
+
+    // From a number to days of use and back.
+    void turnUnit(Game* game, const QString& item) {
+        if (!minimums.contains(item)) return;
+        if (days.remove(item)) { save(); return; }
+        const double used = qMax(1.0,usedPerDay(game,item,12));
+        days[item] = qBound(1,qRound(minimums.value(item) / used),ColonyNeeds::MostDays);
+        nextCheck = 0;
+        countDays(game,true);
+    }
+
+    void adjust(int direction, Game* game = nullptr) {
         if (selected.isEmpty()) return;
+        if (game && days.contains(selected)) {
+            if (direction < 0 && days.value(selected) == 1) { days.remove(selected); minimums.remove(selected); restocking.remove(selected); }
+            else days[selected] = ColonyNeeds::movedDays(days.value(selected),direction);
+            notes.remove(selected);
+            nextCheck = 0;
+            countDays(game,true);
+            save();
+            return;
+        }
+        days.remove(selected);
         const int next = moved(minimums.value(selected),direction);
         if (next) minimums[selected] = next; else { minimums.remove(selected); stops.remove(selected); restocking.remove(selected); }
         notes.remove(selected);
@@ -90,7 +132,7 @@ struct ItemLimits {
     }
 
     void adjustStop(int direction) {
-        if (!minimums.contains(selected)) return;
+        if (!minimums.contains(selected) || days.contains(selected)) return;
         stops[selected] = qMax(minimums.value(selected),moved(stopLevel(selected),direction));
         nextCheck = 0;
         save();
@@ -99,6 +141,7 @@ struct ItemLimits {
     void update(Game* game, const GatherManager& gathering = {}, bool foodShort = false) {
         if (!game || minimums.isEmpty() || GameState::tick < nextCheck) return;
         nextCheck = GameState::tick + 120;
+        countDays(game);
         ManagedOrders::sweep(game);
         // Rotate the starting point so one large limit cannot hold a shared workshop.
         auto items = minimums.keys();
@@ -127,11 +170,11 @@ struct ItemLimits {
         }
     }
 
-    // Average of the last three full days. Less than that in stock makes an order urgent.
-    static double usedPerDay(Game* game, const QString& item) {
+    // Average of the last full days. Less than that in stock makes an order urgent.
+    static double usedPerDay(Game* game, const QString& item, int span = 3) {
         const auto points = game->ih()->points({item});
         int used = 0, days = 0;
-        for (int i = int(points.size()) - 2; i >= 0 && days < 3; --i) { used += points[i].minus; days += points[i].span; }
+        for (int i = int(points.size()) - 2; i >= 0 && days < span; --i) { used += points[i].minus; days += points[i].span; }
         return days ? double(used) / days : 0;
     }
 

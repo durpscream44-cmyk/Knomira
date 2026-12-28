@@ -223,6 +223,46 @@ int main(int argc, char** argv) {
             std::puts("Tip: urgent orders go first");
         }
 
+        // One list for all targets: food, drink and goods, in pieces or in days of use.
+        {
+            ColonyWorkOrders orders;
+            ResourceBoard list;
+            list.orders = &orders;
+            ItemLimits goods;
+            const auto number = [&](const char* key, int cell) { const int n = int(game->gm()->gnomes().size()); for (const auto& row : list.rows(game, goods, orders.needs.foodMinimum(n), orders.needs.drinkMinimum(n))) if (row.key == key) return row.cells[size_t(cell)].text; return std::string("-"); };
+            require(number("good:food", 6) == "Automatic" && number("good:food", 5) == "48", "Food has no target in the list");
+            list.act(game, goods, "good:food", "unit", 1);
+            list.act(game, goods, "good:food", "unit", 1);
+            require(number("good:food", 6) == "Days" && number("good:food", 5) == "6 days, 48", "Food cannot be counted in days");
+            for (int i = 0; i < 4; ++i) list.act(game, goods, "good:food", "limit", 1);
+            require(number("good:food", 5) == "10 days, 80" && orders.needs.foodMinimum(4) == 80, "Ten days of food are wrong");
+            list.act(game, goods, "top", "food_orders", 1);
+            require(orders.enabled, "Food orders were not switched on");
+            // Three rods a day for two weeks.
+            for (int i = 0; i < 14; ++i) { make("Rod", "Iron", 3); use("Rod", 3); day(); }
+            goods.minimums["Rod"] = 12;
+            list.act(game, goods, "good:Rod", "unit", 1);
+            require(goods.days.value("Rod") == 4 && goods.minimums.value("Rod") == 12 && number("good:Rod", 5) == "4 days, 12", "Days of use are wrong");
+            list.act(game, goods, "good:Rod", "limit", 1);
+            require(goods.days.value("Rod") == 5 && goods.minimums.value("Rod") == 15, "A day more is not three more");
+            // Used twice as much, the number follows by itself.
+            for (int i = 0; i < 12; ++i) { make("Rod", "Iron", 6); use("Rod", 6); day(); }
+            goods.nextCheck = 0;
+            goods.update(game);
+            require(goods.minimums.value("Rod") == 30, "The number does not follow the use");
+            ItemLimits back;
+            back.restore();
+            ColonyWorkOrders again2;
+            again2.restore();
+            require(back.days == goods.days && back.minimums == goods.minimums && again2.needs.foodDays == 10, "Days are not saved");
+            list.filter = 7;
+            require(list.goods(game, goods, 80, 84).size() == 3, "The list of targets shows something else");
+            list.act(game, goods, "good:Rod", "unit", 1);
+            require(!goods.days.contains("Rod") && goods.minimums.value("Rod") == 30, "Cannot go back to a number");
+            std::puts("Tip: targets in days work");
+            list.save(); board.save();
+        }
+
         // A target that stays short, with its reason.
         limits.restocking.insert("Plank");
         limits.notes["Plank"] = "Waiting for an idle workshop.";

@@ -484,6 +484,7 @@ public:
         work_.restore();
         fields_.restore();
         alerts_.restore();
+        stores_.orders = &orders_;
         stores_.restore();
         grow_.restore();
     }
@@ -663,7 +664,7 @@ public:
             orders_.adjust(game,action.rfind("need_food",0) == 0,
                            action.find("_more") != std::string::npos ? 1 : -1);
         if (action == "limit_prev" || action == "limit_next") limits_.browse(game,action == "limit_next" ? 1 : -1);
-        if (action == "limit_less" || action == "limit_more") limits_.adjust(action == "limit_more" ? 1 : -1);
+        if (action == "limit_less" || action == "limit_more") limits_.adjust(action == "limit_more" ? 1 : -1,game);
         if (action == "limit_stop_less" || action == "limit_stop_more") limits_.adjustStop(action == "limit_stop_more" ? 1 : -1);
         if (action == "limit_gather") gather_.toggle();
         if (game && action == "haul_beasts") game->packs()->automatic = !game->packs()->automatic;
@@ -707,7 +708,7 @@ public:
                      int(game->inv()->reachableCount(limits_.selected,ColonyShelter::base(game))),minimum);
                 const auto note = limits_.notes.value(limits_.selected);
                 label("limit_status",EscapeRmlText(QString("%1%2 limits set. %3")
-                    .arg(minimum ? QString("Stops at %1. ").arg(limits_.stopLevel(limits_.selected)) : QString()).arg(limits_.minimums.size()).arg(note)));
+                    .arg(minimum ? (limits_.days.contains(limits_.selected) ? QString("Enough for %1 days. ").arg(limits_.days.value(limits_.selected)) : QString()) + QString("Stops at %1. ").arg(limits_.stopLevel(limits_.selected)) : QString()).arg(limits_.minimums.size()).arg(note)));
             }
         }
         if (game) {
