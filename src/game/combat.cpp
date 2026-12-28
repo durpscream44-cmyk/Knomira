@@ -319,7 +319,7 @@ AttackResult Combat::request( const AttackRequest& request )
 		damage                = ( damage + 1 ) / 2;
 		attacker->m_weakUntil = 0;
 	}
-	target->attack( request.type, height, skill, damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : shot ? ShotPenetration : 0 );
+	target->attack( request.type, height, skill, damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : shot ? ShotPenetration : request.penetration );
 	hinder( request, *target, result );
 	if ( shot )
 	{

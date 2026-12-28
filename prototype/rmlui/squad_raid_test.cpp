@@ -1209,6 +1209,59 @@ static void duels(GameManager& manager, EventConnector* connector) {
     GameState::squadRules = false;
 }
 
+static void createWeapon(Inventory* inv, const Position& at, const QString& kind) {
+    QList<unsigned int> parts;
+    for (const auto& row : DB::selectRows("Items_Components", "ID", kind)) parts << inv->createItem(at, row.value("ItemID").toString(), QString("Iron"));
+    inv->createItem(at, kind, parts);
+}
+
+// Which weapon for whom: one settler against raiders in each kind of armor.
+static void weapons(GameManager& manager, EventConnector* connector) {
+    require(Combat::penetration("Hammer") > 0 && !Combat::penetration("Sword"), "Only hammers go through armor");
+    require(Monster::raidArmor(2, 0, 3).isEmpty() && Monster::raidArmor(3, 0, 4) == "Leather" && Monster::raidArmor(3, 1, 4).isEmpty() && Monster::raidArmor(9, 0, 10) == "Plate" && Monster::raidArmor(9, 5, 10).isEmpty(), "Wrong armor for the year");
+    const int fights = std::max(4, qEnvironmentVariableIntValue("KNOMIRA_WEAPONS"));
+    for (const char* armor : {"", "Leather", "Chainmail", "Plate"}) for (const char* weapon : {"Sword", "Hammer", "BattleAxe", "Warhammer"}) {
+        long ticks = 0; int won = 0, hurt = 0;
+        for (int fight = 0; fight < fights; ) {
+            auto* game = fresh(manager, connector, 8);
+            const auto at = arena(game, 14);
+            auto* inv = game->inv();
+            srand(5000 + fight);
+            const auto crew = game->gm()->gnomes();
+            for (auto* gnome : crew) gnome->forceMove(Position(at.x, at.y + 13, at.z));
+            for (auto* gnome : crew) {
+                if (++fight > fights) break;
+                gnome->forceMove(at);
+                createWeapon(inv, at, weapon);
+                Gear::give(game, gnome, {weapon, "None"});
+                gnome->armNow();
+                require(gnome->equipment().rightHandHeld.item == weapon, "Could not arm for the weapon test");
+                for (const char* skill : {"Melee", "Dodge"}) gnome->setSkillLevel(skill, 5);
+                for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100);
+                const auto id = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", Position(at.x + 1, at.y, at.z), Gender::MALE, true, false, 1);
+                auto* goblin = game->cm()->monster(id);
+                goblin->setArmor(armor);
+                if (!fight || fight == 1) {
+                    QVariantMap out;
+                    goblin->serialize(out);
+                    require(Monster(out, game).armor() == armor && Monster(out, game).name() == goblin->name(), "Armor is not saved");
+                }
+                goblin->noteAttacker(gnome->id(), 5);
+                gnome->noteAttacker(id, 5);
+                const int full = health(gnome);
+                const auto start = GameState::tick;
+                const auto down = [&] { auto* m = game->cm()->monster(id); return !m || !m->isAlive(); };
+                while (!down() && GameState::tick - start < 3000 && gnome->worstPart() > 0.3f) advance(manager, 1);
+                won += down(); ticks += long(GameState::tick - start); hurt += full - health(gnome);
+                if (game->cm()->monster(id)) game->cm()->removeCreature(id);
+                gnome->forceMove(Position(at.x, at.y + 13, at.z));
+            }
+        }
+        std::printf("Weapon %-9s against %-9s: won %d of %d, %ld ticks, %d hurt\n", weapon, *armor ? armor : "bare", won, fights, ticks / fights, hurt / fights);
+        std::fflush(stdout);
+    }
+}
+
 static void packBeasts(GameManager& manager, EventConnector* connector, const QString& root) {
     auto* game = fresh(manager, connector, 5);
     const auto at = arena(game, 14);
@@ -1717,6 +1770,7 @@ int main(int argc, char** argv) {
         crossbows(manager, connector);
         limbs(manager, connector);
         duels(manager, connector);
+        weapons(manager, connector);
         packBeasts(manager, connector, root.path());
         townBell(manager, connector);
         squadScreen(manager, connector);

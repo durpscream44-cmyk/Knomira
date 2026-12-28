@@ -404,3 +404,9 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Fixed**: after loading a save, nothing counted as made or used any more, because the history stayed in its set-up state.
 - **Adviser** (`adviser.h`), once a day: targets that stay short and why, workshops whose output is full, goods that run out within four days (offers a target), goods that pile up and the most valuable piece built workshops can make of them, things never made first (offers the order), work nobody does. "Not now" hides a tip for a season. "Adviser may order" is off by default and then places one piece a day in an idle workshop.
 - `resource_test` covers all of it, including saving in the middle. Everything lost, burnt or eaten counts as used, the history does not know why.
+
+## T149: Hammers against armor
+
+- A hammer ignores 3 points of armor, a warhammer 4 (`Combat::penetration`). Leather stops 2 damage, bone 3, chainmail 4, plate 6, heavy plate 8. The hammer does 8 instead of 10 damage, otherwise it beat the sword everywhere.
+- No raider wore armor before. From year 3 a third of a raid wears leather, from year 5 chainmail too, from year 6 half of them, from year 8 some plate (`Monster::raidArmor`). It covers the whole body, is saved, shows in the name and is drawn with the settlers' armor pictures. Nothing to loot.
+- One settler with skill 5 against one raider, 40 fights each, ticks to win, sword and hammer: bare 148 and 147 (won 39 and 35), leather 159 and 147, chainmail 209 and 181, plate 215 and 193 (won 29 and 33). `KNOMIRA_WEAPONS` sets the number of fights.

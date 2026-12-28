@@ -71,6 +71,7 @@ struct AttackRequest
 	int recovery            = 0;  // ticks until any slot may be used
 	bool lowOnly            = false;
 	int stagger             = 0;  // chance in percent to delay the target's next blow
+	int penetration        = 0; // armor the blow ignores
 	const char* verb        = " attacks ";
 };
 
@@ -163,6 +164,10 @@ public:
 	static constexpr int ShotRange       = 8;
 	static constexpr int ShotDamage      = 24;
 	static constexpr int ShotPenetration = 2;
+	// Armor a hammer blow goes through. Leather stops 2 damage, bone 3, chainmail 4, plate 6 and heavy plate 8.
+	static constexpr int HammerPenetration    = 3;
+	static constexpr int WarhammerPenetration = 4;
+	static int penetration( const QString& weapon ) { return weapon == "Hammer" ? HammerPenetration : weapon == "Warhammer" ? WarhammerPenetration : 0; }
 	static constexpr int ShotInterval    = 30; // ticks, one less per level of Crossbow
 	static constexpr int BoltsCarried    = 20;
 

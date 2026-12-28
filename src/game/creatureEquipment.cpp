@@ -206,7 +206,7 @@ float Equipment::getDamageReduction( CreaturePart part )
 		}
 	}
 
-	return reduction;
+	return qMax( reduction, natural );
 }
 
 /// @brief Returns a reference to the equipment slot corresponding to the given creature part.

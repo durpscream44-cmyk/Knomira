@@ -394,7 +394,11 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 	{
 		const auto uid = g->m_creatureManager->addCreature( CreatureType::MONSTER, type, location, Gender::MALE, true, false, 1 );
 		if ( !uid ) continue;
-		if ( auto* raider = g->m_creatureManager->monster( uid ) ) raider->setRaider();
+		if ( auto* raider = g->m_creatureManager->monster( uid ) )
+		{
+			raider->setRaider();
+			raider->setArmor( Monster::raidArmor( GameState::year, i, amount ) );
+		}
 		Global::logger().log( LogType::RAID, type + " arrived at " + location.toString(), uid );
 	}
 }

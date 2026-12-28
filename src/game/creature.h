@@ -131,6 +131,8 @@ struct Equipment
 	EquipmentItem rightHandHeld;
 	EquipmentItem back;
 
+	float natural = 0; // damage stopped everywhere without any item, for monsters
+
 	QList<unsigned int> wornItems() const;
 	QVariantMap serialize();
 	void clearAllItems();

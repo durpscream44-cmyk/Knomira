@@ -70,6 +70,8 @@ Monster::Monster( QVariantMap in, Game* game ) :
 	m_raider       = in.value( "Raider", m_species == "Goblin" ).toBool();
 	m_blockedSince = in.value( "BlockedSince" ).value<quint64>();
 	m_leavingSince = in.value( "LeavingSince" ).value<quint64>();
+	m_armor        = in.value( "Armor" ).toString();
+	setArmor( m_armor );
 
 	updateSprite();
 }
@@ -81,9 +83,28 @@ void Monster::serialize( QVariantMap& out )
 	// animal
 	out.insert( "Level", m_level );
 	out.insert( "Raider", m_raider );
+	if ( !m_armor.isEmpty() ) out.insert( "Armor", m_armor );
 	out.insert( "BlockedSince", m_blockedSince );
 	out.insert( "LeavingSince", m_leavingSince );
 	Creature::serialize( out );
+}
+
+void Monster::setArmor( const QString& kind )
+{
+	static const QMap<QString, QPair<float, QString>> kinds { { "Leather", { 2, "leather" } }, { "Chainmail", { 4, "chainmail" } }, { "Plate", { 6, "plate" } } };
+	const bool known    = kinds.contains( kind );
+	m_armor             = known ? kind : QString();
+	m_equipment.natural = known ? kinds.value( kind ).first : 0;
+	const auto split    = m_name.indexOf( " in " );
+	if ( split > 0 ) m_name.truncate( split );
+	if ( known ) m_name += " in " + kinds.value( kind ).second;
+	updateSprite();
+}
+
+QString Monster::raidArmor( int year, int i, int amount )
+{
+	if ( year < 3 || i >= ( year < 6 ? amount / 3 : amount / 2 ) ) return QString();
+	return year < 5 ? "Leather" : year < 8 ? ( i % 2 ? "Leather" : "Chainmail" ) : ( i % 3 ? "Chainmail" : "Plate" );
 }
 
 /** @brief Destructor. */
@@ -144,6 +165,15 @@ void Monster::updateSprite()
 		def.append( pm );
 	}
 
+	// Drawn with the settlers' armor, which has the same size.
+	const auto armor = [&]( QVariantList& list, const QString& end ) {
+		if ( m_armor.isEmpty() ) return;
+		const QString material = m_armor == "Leather" ? "CowLeather" : "Iron";
+		for ( const QString part : { "Chest", "Head" } )
+			list.append( QVariantMap { { "Part", part == "Chest" ? "ArmorTorso" : "ArmorHead" }, { "BaseSprite", "Gnome" + m_armor + part + "Armor" + end }, { "Tint", "Material" }, { "Material", material } } );
+	};
+	armor( def, "" );
+
 	auto partsBack = DB::selectRows( "Creature_Parts", m_species + "Back" );
 
 	QVariantMap orderedBack;
@@ -168,6 +198,8 @@ void Monster::updateSprite()
 		}
 		defBack.append( pm );
 	}
+
+	armor( defBack, "Back" );
 
 	m_spriteID = g->sf()->setCreatureSprite( m_id, def, defBack, isDead() )->uID;
 }

@@ -48,6 +48,11 @@ public:
 
 	/** @brief Marks this monster as part of a raid, so it leaves once the siege is hopeless. */
 	void setRaider() { m_raider = true; }
+	/** @brief Leather, Chainmail or Plate, worn all over. Part of the raider, nothing to loot. */
+	void setArmor( const QString& kind );
+	const QString& armor() const { return m_armor; }
+	/** @brief What raider number i of a raid in this year wears. The first two years come bare. */
+	static QString raidArmor( int year, int i, int amount );
 	bool isRaider() const { return m_raider; }
 	/** @brief True once this raider has given up and is walking off the map. */
 	bool isLeaving() const { return m_leavingSince != 0; }
@@ -70,6 +75,7 @@ private:
 
 	bool leaveMap();
 
+	QString m_armor;
 	bool m_raider = false;
 	quint64 m_blockedSince = 0; // first tick without a reachable target
 	quint64 m_leavingSince = 0;

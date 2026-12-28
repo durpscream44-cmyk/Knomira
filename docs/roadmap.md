@@ -34,6 +34,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Hauling on the way to other work, one trip for all ingredients | done (T145) |
 | Quarry, mining reserves | done (T146), mining cart is open |
 | Archers: second weapon, limb shots. Hammers stagger | done (T147) |
+| Hammers go through armor, raiders wear some from year 3 | done (T149) |
 | Resource screen and adviser | done (T148), numbers per workshop or farm are open |
 | Large workshops | open, waits for the owner on the 60 percent |
 | Farm zones shown on the map | done (T136) |

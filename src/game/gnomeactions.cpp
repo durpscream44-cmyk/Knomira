@@ -2465,11 +2465,13 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 				// Heavy weapons hit harder and slower: one tick for each point above a sword.
 				if ( armed && !offHand ) swing.interval += qMax( 0, g->inv()->attackValue( m_equipment.rightHandHeld.itemID ) - 10 );
 				if ( !offHand && ( held == "Hammer" || held == "Warhammer" ) ) swing.stagger = held == "Hammer" ? 25 : 35;
+				if ( !offHand ) swing.penetration = Combat::penetration( held );
 				if ( stab )
 				{
 					const auto side = Combat::sidearms().value( g->inv()->itemSID( m_sidearm ) );
 					swing.type     = side.type;
 					swing.stagger  = side.stagger;
+					swing.penetration = Combat::penetration( g->inv()->itemSID( m_sidearm ) );
 					swing.skill    = getSkillLevel( "Melee" );
 					swing.damage   = g->inv()->attackValue( m_sidearm ) + qMax( 0, attribute( "Str" ) );
 					swing.interval = qMax( 5, side.interval - swing.skill );

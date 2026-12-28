@@ -119,7 +119,8 @@ struct SquadBoard {
         if (act == "role") return "What " + name + " is there for. A role brings its own row and rules." + needs;
         if (act == "row") return "The front row fights up close, the back row stays behind it." + needs;
         if (act == "sidearm") return QString("Drawn when an enemy gets close. Armor and sidearm weigh %1, %2 can carry %3. A dagger is always light enough.").arg(Gear::weight(Gear::kitOf(game, gnome))).arg(gnome->name()).arg(gnome->attribute("Str"));
-        if (act == "weapon" || act == "armor") return Gear::status(game, gnome);
+        if (act == "weapon") return "Hammers go through armor and make enemies stagger. Blades cut deeper and make bare ones bleed. " + Gear::status(game, gnome);
+        if (act == "armor") return Gear::status(game, gnome);
         if (act == "missile") return name + (knows(gnome, false) ? " casts" : " does not cast") + " Magic Missile." + (GameState::magicMissile ? "" : " Turn Missile on above first.");
         if (act == "heal") return name + (knows(gnome, true) ? " heals" : " does not heal") + " the squad with magic." + (GameState::healingMagic ? "" : " Turn Healing on above first.");
         if (act == "yak") return "Whether the squad's yak guards " + name + "." + (GameState::beastGuard ? "" : " Turn Guarding on above first.");
