@@ -23,11 +23,14 @@
 
 #include <QHash>
 #include <QList>
+#include <QMap>
+#include <QString>
 
 class Animal;
 class Creature;
 class Game;
 class Gnome;
+struct Uniform;
 struct CombatState;
 
 /** @brief Which cooldown an attack uses and how it reaches its target. */
@@ -67,6 +70,7 @@ struct AttackRequest
 	int interval            = 20; // ticks until this slot is ready again
 	int recovery            = 0;  // ticks until any slot may be used
 	bool lowOnly            = false;
+	int stagger             = 0;  // chance in percent to delay the target's next blow
 	const char* verb        = " attacks ";
 };
 
@@ -96,6 +100,10 @@ struct CombatStats
 	quint64 shots          = 0;
 	quint64 shotHits       = 0;
 	quint64 heals          = 0;
+	quint64 pins           = 0;
+	quint64 weakened       = 0;
+	quint64 staggers       = 0;
+	quint64 stabs          = 0;
 	quint64 fallBacks      = 0;
 	quint64 status[(int)AttackStatus::COUNT] = {};
 };
@@ -157,6 +165,29 @@ public:
 	static constexpr int ShotPenetration = 2;
 	static constexpr int ShotInterval    = 30; // ticks, one less per level of Crossbow
 	static constexpr int BoltsCarried    = 20;
+
+	// What a blow does besides its damage. A bolt in the leg pins, a bolt in the arm weakens the next blow,
+	// a hammer throws off balance. Someone who was just pinned cannot be pinned again at once.
+	static constexpr int LimbChance   = 50; // percent of the bolts that hurt a limb
+	static constexpr int PinTicks     = 60;
+	static constexpr int PinPause     = 60;
+	static constexpr int WeakTicks    = 60;
+	static constexpr int StaggerTicks = 15;
+	static bool pinned( const Creature& creature );
+	static bool weakened( const Creature& creature );
+	bool limbShots = true; // off only to compare in tests
+
+	// A one-handed weapon beside the crossbow, for whoever gets close.
+	struct Sidearm
+	{
+		int weight   = 0;
+		int interval = 20; // ticks, one less per level of Melee
+		int stagger  = 0;
+		DamageType type = DT_SLASH;
+	};
+	static const QMap<QString, Sidearm>& sidearms();
+	static QString sidearmOf( const Uniform* uniform );
+	static constexpr int DrawTicks    = 5;
 	bool canShoot( const Creature& shooter ) const;
 	bool inShotRange( const Creature& shooter, const Creature& target ) const;
 	bool tryShoot( Creature& shooter, Creature& target );
@@ -210,5 +241,6 @@ private:
 	void spendMana( Creature& caster, int cost, int interval );
 	void spendStamina( Creature& creature, int cost, int interval, int& skill );
 	static int staminaCost( const CombatState& state, const AttackRequest& request );
+	void hinder( const AttackRequest& request, Creature& target, const AttackResult& result );
 	bool canFallBack( const Gnome& gnome ) const;
 };

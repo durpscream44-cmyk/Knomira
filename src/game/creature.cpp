@@ -328,6 +328,7 @@ void Creature::processCooldowns( quint64 tickNumber )
 	int diff = tickNumber - m_lastOnTick;
 
 	m_moveCooldown -= diff * m_moveSpeed * drag();
+	if ( m_pinnedUntil && Combat::pinned( *this ) ) m_moveCooldown = qMax( float( m_moveCooldown ), 1.f );
 
 	m_globalCooldown -= diff;
 	m_kickCooldown -= diff;

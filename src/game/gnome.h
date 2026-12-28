@@ -127,6 +127,9 @@ public:
 	void armNow();
 	void spendBolt( const Position& landed, bool broken );
 	int carriedBolts() const { return m_carriedBolts; }
+	/** @brief The weapon he defends himself with when someone gets close to his crossbow. */
+	unsigned int sidearm() const { return m_sidearm; }
+	bool stabs() const { return m_sidearm && m_sidearmDrawn; }
 
 protected:
 	float m_gainFromSleep = 0.035f;
@@ -146,9 +149,12 @@ protected:
 	unsigned char m_carriedFood     = 0;
 	unsigned char m_carriedDrinks   = 0;
 	int m_carriedBolts              = 0;
+	unsigned int m_sidearm          = 0; // one-handed weapon, among the things he carries
+	bool m_sidearmDrawn             = false;
 	unsigned int m_armsItem         = 0; // weapon or bolts on the way to
 	quint64 m_nextArmsCheck         = 0;
 	void dropBolts();
+	void dropSidearm();
 
 	QList<ScheduleActivity> m_schedule;
 

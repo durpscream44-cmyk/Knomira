@@ -997,8 +997,34 @@ static void crossbows(GameManager& manager, EventConnector* connector) {
     int waited = 0;
     for (; waited < 9000 && archer->carriedBolts() < 20; waited += 20) advance(manager, 20);
     require(archer->equipment().rightHandHeld.itemID == bow && archer->bolts() == 20, "The archer did not arm himself");
+    require(Gear::missing(game, archer) == QMap<QString,int>{{"Dagger", 1}}, "The dagger is not asked for");
+    const auto dagger = inv->createItem(shelf, "Dagger", QList<unsigned int>{inv->createItem(shelf, "Bar", "Iron"), inv->createItem(shelf, "Hilt", "Oak")});
+    for (int i = 0; i < 100 && !archer->sidearm(); ++i) advance(manager, 20);
+    require(archer->sidearm() == dagger && inv->attackValue(dagger) == 6, "The archer did not fetch his dagger");
     require(Gear::missing(game, archer).isEmpty(), "A full kit still counts as missing");
     std::printf("Crossbow and %d bolts fetched after %d ticks. %s\n", archer->bolts(), waited, qPrintable(Gear::status(game, archer)));
+
+    // Another one-handed weapon beside it, as far as Strength allows.
+    {
+        const int strength = archer->attribute("Str");
+        require(Gear::tooHeavy(archer, {"Crossbow", "HeavyPlate", "Sword"}) == (strength < 8) && !Gear::tooHeavy(archer, {"Crossbow", "HeavyPlate", "Dagger"}), "Weight is judged wrongly");
+        const auto sword = inv->createItem(shelf, "Sword", QList<unsigned int>{inv->createItem(shelf, "SwordBlade", "Iron"), inv->createItem(shelf, "Hilt", "Oak")});
+        Gear::give(game, archer, {"Crossbow", "None", "Sword"});
+        for (int i = 0; i < 100 && archer->sidearm() != sword; ++i) advance(manager, 20);
+        require((archer->sidearm() == sword) == (strength >= 3) && archer->bolts() == 20, "The sidearm was not swapped");
+        QVariantMap role = game->mil()->uniform(archer->roleID())->serialize();
+        const Uniform loaded(role);
+        require(Combat::sidearmOf(&loaded) == Gear::kitOf(game, archer).sidearm, "The sidearm is not saved");
+        role.insert("Items", [&] { auto items = role.value("Items").toMap(); items.remove("Sidearm"); return items; }());
+        const Uniform old(role);
+        require(Combat::sidearmOf(&old) == "Dagger", "Old uniforms get no dagger");
+        SquadBoard board;
+        for (int i = 0; i < 6; ++i) { board.act(game, SquadBoard::key("settler", archer->id()), "sidearm", 1); require(!Gear::tooHeavy(archer, Gear::kitOf(game, archer)), "The button offers what is too heavy"); }
+        Gear::give(game, archer, {"Crossbow", "None"});
+        for (int i = 0; i < 100 && archer->sidearm() != dagger; ++i) advance(manager, 20);
+        require(archer->sidearm() == dagger, "The dagger did not come back");
+        std::printf("Strength %d carries: sword %d, sword with plate %d\n", strength, !Gear::tooHeavy(archer, {"Crossbow", "None", "Sword"}), !Gear::tooHeavy(archer, {"Crossbow", "Plate", "Sword"}));
+    }
 
     // Range, sight and the cost of a shot.
     const auto spawn = [&](const Position& where) {
@@ -1034,7 +1060,7 @@ static void crossbows(GameManager& manager, EventConnector* connector) {
     // Saved with the settler.
     QVariantMap saved;
     archer->serialize(saved);
-    require(Gnome(saved, game).bolts() == archer->bolts(), "Bolts were lost when loading");
+    require(Gnome(saved, game).bolts() == archer->bolts() && Gnome(saved, game).sidearm() == archer->sidearm(), "Bolts or dagger were lost when loading");
 
     // In a fight he shoots first and is only met later. Without bolts he goes in.
     GameState::squadRules = true;
@@ -1053,7 +1079,134 @@ static void crossbows(GameManager& manager, EventConnector* connector) {
     // Another weapon: the bolts are put down.
     Gear::give(game, archer, {"Sword", "None"});
     advance(manager, 400);
-    require(!archer->carriedBolts(), "He kept bolts without a crossbow");
+    require(!archer->carriedBolts() && !archer->sidearm(), "He kept bolts or a dagger without a crossbow");
+}
+
+// Bolts pin and weaken, hammers throw off balance, and an archer defends himself with a dagger.
+static void limbs(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 1);
+    const auto at = arena(game, 14);
+    auto* inv = game->inv();
+    auto* combat = game->combat();
+    auto* mil = game->mil();
+    auto* archer = game->gm()->gnomes().first();
+    const auto clear = [&] { for (auto* m : game->cm()->monsters()) game->cm()->removeCreature(m->id()); for (auto* a : game->cm()->animals()) if (a->species() == "Wolf") game->cm()->removeCreature(a->id()); };
+    const auto spawn = [&](const Position& where) { return game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", where, Gender::MALE, true, false, 1)); };
+    const auto equip = [&](bool dagger) {
+        Gear::give(game, archer, {"None", "Leather"});
+        for (int i = 0; i < 60 && (archer->sidearm() || archer->carriedBolts() || archer->equipment().rightHandHeld.itemID); ++i) { for (auto need : {"Hunger", "Thirst", "Sleep"}) archer->addNeed(need, 100); advance(manager, 10); }
+        Gear::give(game, archer, {"Crossbow", "None", dagger ? "Dagger" : "None"});
+        for (auto kind : {"Dagger", "CrossbowBolt"}) for (auto id : inv->getClosestItems(at, true, QString(kind), QString("any"), 500)) if (!inv->isInJob(id) && !inv->isHeldBy(id)) inv->destroyObject(id);
+        archer->forceMove(at);
+        const auto here = archer->getPos();
+        if (!archer->equipment().rightHandHeld.itemID) inv->createItem(here, "Crossbow", QList<unsigned int>{inv->createItem(here, "CrossbowBow", "Iron"), inv->createItem(here, "CrossbowStock", "Oak")});
+        for (int i = 0; i < 20; ++i) inv->createItem(here, "CrossbowBolt", "Iron");
+        if (dagger) inv->createItem(here, "Dagger", QList<unsigned int>{inv->createItem(here, "Bar", "Iron"), inv->createItem(here, "Hilt", "Oak")});
+        // What he just put down may still be claimed for a moment.
+        for (int i = 0; i < 60 && (archer->bolts() != 20 || bool(archer->sidearm()) != dagger); ++i) {
+            archer->forceMove(at);
+            archer->armNow();
+            advance(manager, 5);
+        }
+        require(archer->bolts() == 20 && bool(archer->sidearm()) == dagger, "Could not arm the archer");
+    };
+    archer->forceMove(at);
+    archer->setSkillLevel("Crossbow", 20);
+    equip(true);
+
+    // Many shots at targets that stand still: pinned ones do not move, and never twice in a row.
+    int pins = 0, weak = 0, shots = 0;
+    for (int i = 0; i < 400 && (pins < 3 || !weak); ++i) {
+        clear();
+        // Arms are only hit from the side.
+        auto* goblin = spawn(i % 2 ? Position(at.x + 6, at.y, at.z) : Position(at.x + 4, at.y + 4, at.z));
+        goblin->setSkillLevel("Dodge", 0);
+        while (archer->bolts() < 2) equip(true);
+        archer->forceMove(at);
+        AttackRequest shot;
+        shot.attackerID = archer->id(); shot.targetID = goblin->id(); shot.slot = AttackSlot::SHOT; shot.damage = 5; shot.skill = 20; shot.type = DT_PIERCING;
+        const auto result = combat->request(shot);
+        if (!result.committed()) { advance(manager, 5); continue; }
+        ++shots;
+        if (Combat::pinned(*goblin)) {
+            ++pins;
+            require(result.hit && result.damage > 0, "Pinned without a wound");
+            const auto from = goblin->getPos();
+            advance(manager, Combat::PinTicks - 5);
+            require(goblin->getPos() == from || goblin->isDead(), "A pinned raider walked");
+        } else if (Combat::weakened(*goblin)) {
+            ++weak;
+        }
+        advance(manager, 5);
+    }
+    require(pins >= 3 && weak, "Bolts never pin or weaken");
+    std::printf("Limb shots: %d pinned and %d weakened by %d shots\n", pins, weak, shots);
+
+    // A hammer delays the next blow.
+    clear();
+    auto* goblin = spawn(Position(at.x + 1, at.y, at.z));
+    archer->forceMove(at);
+    auto blow = swing(archer, goblin, 50, 6);
+    blow.stagger = 100;
+    const auto before = combat->stats.staggers;
+    for (int i = 0; i < 100 && combat->stats.staggers == before; ++i) { goblin->forceMove(Position(at.x + 1, at.y, at.z)); combat->request(blow); if (combat->stats.staggers == before) advance(manager, 1); }
+    require(combat->stats.staggers > before && combat->request(swing(goblin, archer)).status == AttackStatus::NOT_READY, "A hammer does not stagger");
+    clear();
+
+}
+
+// Alone against a wolf, the fight that cost a colony its archer. What the bolts and the other weapon are worth.
+static void duels(GameManager& manager, EventConnector* connector) {
+    const int fights = std::max(6, qEnvironmentVariableIntValue("KNOMIRA_WOLVES"));
+    struct Kind { const char* name; const char* weapon; const char* side; bool limbs; };
+    for (const auto& kind : {Kind{"crossbow", "Crossbow", "None", false}, Kind{"crossbow, limb shots", "Crossbow", "None", true}, Kind{"crossbow and dagger", "Crossbow", "Dagger", false},
+                             Kind{"crossbow and dagger, limb shots", "Crossbow", "Dagger", true}, Kind{"crossbow and sword, limb shots", "Crossbow", "Sword", true}, Kind{"sword", "Sword", "None", true}}) {
+        int won = 0, hurt = 0, stabs = 0;
+        for (int fight = 0; fight < fights; ) {
+            // Everyone fights once, then the next crew arrives. Wounds would tell in a second fight.
+            auto* game = fresh(manager, connector, 8);
+            const auto at = arena(game, 14);
+            auto* inv = game->inv();
+            GameState::squadRules = true;
+            game->combat()->limbShots = kind.limbs;
+            srand(1000 + fight); // a new world starts the dice over
+            const auto crew = game->gm()->gnomes();
+            for (auto* gnome : crew) gnome->forceMove(Position(at.x, at.y + 13, at.z));
+            for (auto* gnome : crew) {
+                if (++fight > fights) break;
+                gnome->forceMove(at);
+                game->mil()->moveGnomeDown(gnome->id());
+                if (kind.weapon == QString("Crossbow")) game->mil()->setPost(gnome->id(), SquadPost::of(SquadRole::RANGED));
+                for (const char* skill : {"Crossbow", "Melee", "Dodge"}) gnome->setSkillLevel(skill, 5);
+                Gear::give(game, gnome, {kind.weapon, "None", kind.side});
+                const auto part = [&](const char* sid, const char* one, const char* two) { inv->createItem(at, sid, QList<unsigned int>{inv->createItem(at, one, "Iron"), inv->createItem(at, two, "Oak")}); };
+                part("Crossbow", "CrossbowBow", "CrossbowStock"); part("Sword", "SwordBlade", "Hilt"); part("Dagger", "Bar", "Hilt");
+                for (int i = 0; i < 20; ++i) inv->createItem(at, "CrossbowBolt", "Iron");
+                gnome->armNow();
+                const bool side = kind.side != QString("None") && !Gear::tooHeavy(gnome, {kind.weapon, "None", kind.side});
+                require(gnome->equipment().rightHandHeld.item == kind.weapon && (!side || gnome->sidearm()), "Could not arm for the duel");
+                for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100);
+                auto* wolf = game->cm()->animal(game->cm()->addCreature(CreatureType::ANIMAL, "Wolf", Position(at.x + 7, at.y, at.z), Gender::MALE, true, false, 1));
+                const auto wolfID = wolf->id();
+                wolf->noteAttacker(gnome->id(), 5);
+                gnome->noteAttacker(wolfID, 5);
+                const auto down = [](Creature* c) { return bool(saved(c).value("Anatomy").toMap().value("Status").toUInt() & AS_DEAD); };
+                const int full = health(gnome);
+                int left = full;
+                bool beaten = false;
+                for (int i = 0; i < 3000 && !beaten && gnome->worstPart() > 0.35f; ++i) { advance(manager, 1); left = health(gnome); beaten = !game->cm()->animal(wolfID) || down(game->cm()->animal(wolfID)); }
+                won += beaten;
+                hurt += full - left;
+                if (game->cm()->animal(wolfID)) game->cm()->removeCreature(wolfID);
+                game->mil()->removeGnome(gnome->id());
+                gnome->forceMove(Position(at.x, at.y + 13, at.z));
+            }
+            stabs += int(game->combat()->stats.stabs);
+        }
+        std::printf("Wolf against %s: beaten %d of %d times, %d damage taken, %d blows with the sidearm\n", kind.name, won, fights, hurt / fights, stabs);
+        if (kind.side == QString("Dagger")) require(stabs, "The dagger was never used");
+    }
+    GameState::squadRules = false;
 }
 
 static void packBeasts(GameManager& manager, EventConnector* connector, const QString& root) {
@@ -1441,6 +1594,9 @@ static QString encounter(GameManager& manager, EventConnector* connector, bool f
         Gear::give(game, gnome, {"Crossbow", "None"});
         inv->createItem(here, "Crossbow", QList<unsigned int>{inv->createItem(here, "CrossbowBow", "Iron"), inv->createItem(here, "CrossbowStock", "Oak")});
         for (int k = 0; k < 20; ++k) inv->createItem(here, "CrossbowBolt", "Iron");
+        // KNOMIRA_OLD_ARCHERS leaves out the other weapon and the limb shots, to compare.
+        if (qEnvironmentVariableIsSet("KNOMIRA_OLD_ARCHERS")) game->combat()->limbShots = false;
+        else inv->createItem(here, "Dagger", QList<unsigned int>{inv->createItem(here, "Bar", "Iron"), inv->createItem(here, "Hilt", "Oak")});
         gnome->armNow();
         require(gnome->bolts() == 20, "Could not hand out a crossbow");
         gnome->setSkillLevel("Crossbow", 400);
@@ -1559,6 +1715,8 @@ int main(int argc, char** argv) {
         saveAndLoad(manager, connector, root.path());
         gearAndControls(manager, connector);
         crossbows(manager, connector);
+        limbs(manager, connector);
+        duels(manager, connector);
         packBeasts(manager, connector, root.path());
         townBell(manager, connector);
         squadScreen(manager, connector);

@@ -96,6 +96,8 @@ Uniform::Uniform( const QVariantMap& in )
 	parts.insert( "LeftHandHeld", UniformItem( vmItems.value( "LeftHandHeld" ).toMap() ) );
 	parts.insert( "RightHandHeld", UniformItem( vmItems.value( "RightHandHeld" ).toMap() ) );
 	parts.insert( "Back", UniformItem( vmItems.value( "Back" ).toMap() ) );
+	// Beside a crossbow. Uniforms without the choice leave it out.
+	if ( vmItems.contains( "Sidearm" ) ) parts.insert( "Sidearm", UniformItem( vmItems.value( "Sidearm" ).toMap() ) );
 }
 
 /// @brief Default constructor — creates a uniform with all nine slots empty.

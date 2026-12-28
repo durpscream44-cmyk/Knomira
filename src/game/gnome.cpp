@@ -142,6 +142,10 @@ Gnome::Gnome( QVariantMap& in, Game* game ) :
 		{
 			++m_carriedBandages;
 		}
+		else if ( Combat::sidearms().contains( g->inv()->itemSID( item ) ) )
+		{
+			m_sidearm = item;
+		}
 		else if ( g->inv()->itemSID( item ) == "CrossbowBolt" )
 		{
 			++m_carriedBolts;

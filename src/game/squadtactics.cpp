@@ -520,7 +520,7 @@ bool SquadTactics::attack( Gnome& gnome, const SquadPost& post, unsigned int ene
 	Q_UNUSED( mind );
 	const auto* creature = enemy ? g->cm()->creature( enemy ) : nullptr;
 	// Nobody turns his back on an enemy in reach to walk to another one.
-	if ( unsigned int close = 0; creature && !Combat::adjacent( gnome.getPos(), creature->getPos() ) && !g->combat()->fightsFromAfar( gnome ) && adjacentEnemy( gnome, fight, close ) )
+	if ( unsigned int close = 0; creature && !Combat::adjacent( gnome.getPos(), creature->getPos() ) && ( !g->combat()->fightsFromAfar( gnome ) || gnome.sidearm() ) && adjacentEnemy( gnome, fight, close ) )
 	{
 		enemy    = close;
 		creature = g->cm()->creature( close );
@@ -663,6 +663,17 @@ SquadTactics::Order SquadTactics::think( Gnome& gnome, const Squad& squad, const
 				// Finish a step before deciding again. Afterwards stand and fight for a while.
 				if ( mind.order.action == SquadRule::STEP_BACK && at != mind.order.to && GameState::tick < mind.nextStep ) return mind.order;
 				if ( GameState::tick < mind.nextStep ) break;
+				// Whoever comes alone comes after him. With a dagger he meets him, unless someone else holds the enemy.
+				if ( gnome.sidearm() && adjacentEnemy( gnome, fight, enemy ) )
+				{
+					const auto* close = g->cm()->creature( enemy );
+					// One pinned by a bolt cannot follow either.
+					const bool held   = close && ( Combat::pinned( *close ) || std::any_of( squad.gnomes.begin(), squad.gnomes.end(), [&]( unsigned int id ) {
+						const auto* other = id == gnome.id() ? nullptr : g->gm()->gnome( id );
+						return other && !other->isDead() && Combat::adjacent( other->getPos(), close->getPos() );
+					} ) );
+					if ( !held ) break;
+				}
 				const auto to = away( gnome, fight );
 				if ( to.isZero() ) break;
 				mind.nextStep = GameState::tick + StepPause;

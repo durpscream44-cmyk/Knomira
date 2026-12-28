@@ -366,7 +366,7 @@ std::fflush(stdout); }
             require(archer->bolts() == Combat::BoltsCarried, "Nobody made a crossbow and bolts");
             for (int i = 0; i < 100; ++i) { gear.update(game, {}, false); advance(manager, 60); }
             std::printf("Then %d crossbows, %d bolts, %d within reach, %d bars left\n", count("Crossbow"), count("CrossbowBolt"), int(inv->reachableCount("CrossbowBolt", ColonyShelter::base(game))), count("Bar"));
-            require(count("Crossbow") == 0 && count("Bar") >= 6 && count("CrossbowBolt") >= Gear::BoltsSpare && count("CrossbowBolt") < Gear::BoltsSpare + 32, "Made more gear than needed");
+            require(count("Crossbow") == 0 && count("Bar") >= 5 && archer->sidearm() && !count("Dagger") && count("CrossbowBolt") >= Gear::BoltsSpare && count("CrossbowBolt") < Gear::BoltsSpare + 32, "Made more gear than needed");
         }
         // With everyone armed, haulers get a wheelbarrow, then a cart, from the wood that is there.
         {

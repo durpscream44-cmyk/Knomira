@@ -386,3 +386,12 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - Tiles the player marked himself count towards what is coming and are never changed.
 - `mine_test` covers placement, output, limits, saving, reserves and taking the quarry apart.
 - The quarry uses existing pictures (raw stone, block pile, workbench). The planned tileset and the mining cart are open.
+
+## T147: Archers up close, limb shots
+
+- **Second weapon**: a crossbow comes with a dagger, or a sword, hand axe, hammer or nothing (squad screen, button beside the crossbow, uniform part "Sidearm"). It is carried, drawn within 5 ticks when an enemy is adjacent, and uses Melee. Workshops make it with the other gear. New item Dagger (one bar, one hilt, weaponsmith). Uniforms from before get a dagger.
+- **Weight**: sword and hand axe 3, hammer 4, armor 1 (leather) to 5 (heavy plate). Together no more than Strength. The dagger weighs nothing. If heavier armor is chosen later, the dagger comes along instead.
+- **Limb shots** (`Combat::hinder`): every second bolt in a leg or foot pins for 60 ticks, no second time for 60 ticks after that. In an arm, or in a leg during the pause, it halves the next blow. A pinned enemy still strikes whoever is adjacent. Not saved, like all fight timers.
+- **Hammers** delay the next blow by 15 ticks, 25 percent of the hits (warhammer 35).
+- Archers with a second weapon stand their ground instead of stepping back, unless somebody else holds the enemy or it is pinned.
+- `squad_raid_test`, one settler with skill 5 against a wolf, 96 fights each, won: crossbow 12, with limb shots 33, with dagger 27, with both 29, with sword and limb shots 31, sword only 2. The fight is stopped when a body part falls to 35 percent. Whole squads with two archers against 7 or 9 raiders: no measurable difference in 30 paired raids each.

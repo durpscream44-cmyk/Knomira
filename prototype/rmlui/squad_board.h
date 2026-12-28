@@ -118,6 +118,7 @@ struct SquadBoard {
         if (act == "move") return "Click to move " + name + " to the next squad.";
         if (act == "role") return "What " + name + " is there for. A role brings its own row and rules." + needs;
         if (act == "row") return "The front row fights up close, the back row stays behind it." + needs;
+        if (act == "sidearm") return QString("Drawn when an enemy gets close. Armor and sidearm weigh %1, %2 can carry %3. A dagger is always light enough.").arg(Gear::weight(Gear::kitOf(game, gnome))).arg(gnome->name()).arg(gnome->attribute("Str"));
         if (act == "weapon" || act == "armor") return Gear::status(game, gnome);
         if (act == "missile") return name + (knows(gnome, false) ? " casts" : " does not cast") + " Magic Missile." + (GameState::magicMissile ? "" : " Turn Missile on above first.");
         if (act == "heal") return name + (knows(gnome, true) ? " heals" : " does not heal") + " the squad with magic." + (GameState::healingMagic ? "" : " Turn Healing on above first.");
@@ -217,16 +218,18 @@ private:
         Row row{key("settler", id), G::Body, "member", {}};
         auto name = gnome->name() + (leads ? " (leads)" : "");
         const bool hurt = gnome->isUnconscious() || health(gnome) < 50;
-        row.cells.push_back(squad ? cell("lead", name, 160, hurt ? G::Warn : leads ? G::On : G::Button) : cell("", name, 160, G::Label));
-        row.cells.push_back(cell("move", squad ? squad->name : QString("No squad"), 120, squad ? G::Button : G::Off));
-        row.cells.push_back(squad ? cell("role", SquadPost::roleName(post.role), 110) : blank(110));
-        row.cells.push_back(squad ? cell("row", post.back ? "Back" : "Front", 70) : blank(70));
-        row.cells.push_back(cell("weapon", weapon(kit.weapon), 110, kit.weapon == "None" ? G::Off : short_ && Gear::missing(game, gnome).contains(kit.weapon) ? G::Warn : G::On));
-        row.cells.push_back(cell("armor", armor(kit.armor), 110, kit.armor == "None" ? G::Off : short_ ? G::Warn : G::On));
-        row.cells.push_back(squad ? cell("missile", "Missile", 80, knows(gnome, false) ? G::On : G::Off) : blank(80));
-        row.cells.push_back(squad ? cell("heal", "Heals", 70, knows(gnome, true) ? G::On : G::Off) : blank(70));
+        row.cells.push_back(squad ? cell("lead", name, 140, hurt ? G::Warn : leads ? G::On : G::Button) : cell("", name, 140, G::Label));
+        row.cells.push_back(cell("move", squad ? squad->name : QString("No squad"), 100, squad ? G::Button : G::Off));
+        row.cells.push_back(squad ? cell("role", SquadPost::roleName(post.role), 105) : blank(105));
+        row.cells.push_back(squad ? cell("row", post.back ? "Back" : "Front", 60) : blank(60));
+        row.cells.push_back(cell("weapon", weapon(kit.weapon), 100, kit.weapon == "None" ? G::Off : short_ && Gear::missing(game, gnome).contains(kit.weapon) ? G::Warn : G::On));
+        const bool bow = kit.weapon == "Crossbow";
+        row.cells.push_back(bow ? cell("sidearm", kit.sidearm == "None" ? QString("No sidearm") : weapon(kit.sidearm), 100, kit.sidearm == "None" ? G::Off : gnome->sidearm() ? G::On : G::Warn) : blank(100));
+        row.cells.push_back(cell("armor", armor(kit.armor), 100, kit.armor == "None" ? G::Off : short_ ? G::Warn : G::On));
+        row.cells.push_back(squad ? cell("missile", "Missile", 70, knows(gnome, false) ? G::On : G::Off) : blank(70));
+        row.cells.push_back(squad ? cell("heal", "Heals", 60, knows(gnome, true) ? G::On : G::Off) : blank(60));
         const auto* beast = squad ? CombatControls::beastOf(game, id) : nullptr;
-        row.cells.push_back(beast ? cell("yak", "Yak", 60, beast->combatState()->guardedID == id ? G::On : G::Off) : blank(60));
+        row.cells.push_back(beast ? cell("yak", "Yak", 50, beast->combatState()->guardedID == id ? G::On : G::Off) : blank(50));
         row.cells.push_back(squad ? cell("rules", open == id ? "Hide" : "Rules", 60, open == id ? G::On : G::Button) : blank(60));
         out.push_back(row);
         if (!squad || open != id) return;
@@ -314,12 +317,20 @@ private:
             if (to) squad = to;
             return gnome->name() + (to ? " is now in " + mil->squad(to)->name + "." : QString(" is in no squad."));
         }
+        if (act == "sidearm") {
+            auto kit = Gear::kitOf(game, gnome);
+            // What is too heavy for him is passed over.
+            do kit.sidearm = turned(QList<QString>(Gear::sidearms()), kit.sidearm, step); while (Gear::tooHeavy(gnome, kit));
+            Gear::give(game, gnome, kit);
+            return Gear::status(game, gnome);
+        }
         if (act == "weapon" || act == "armor") {
             auto kit = Gear::kitOf(game, gnome);
             if (act == "weapon") kit.weapon = turned(QList<QString>(Gear::weapons()), kit.weapon, step);
             else kit.armor = turned(QList<QString>(Gear::armors()), kit.armor, step);
+            const bool lighter = Gear::tooHeavy(gnome, kit);
             Gear::give(game, gnome, kit);
-            return Gear::status(game, gnome);
+            return (lighter ? QString("That armor and sidearm are too heavy together, so the dagger comes along instead. ") : QString()) + Gear::status(game, gnome);
         }
         if (act == "lead") return repeat("combat_lead", 1);
         if (act == "role") return repeat("combat_role", step > 0 ? 1 : int(SquadRole::COUNT) - 1);

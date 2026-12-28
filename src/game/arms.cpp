@@ -33,6 +33,22 @@ const char* const Bolt     = "CrossbowBolt";
 constexpr int CheckEvery = 60, AfterNothing = 300;
 } // namespace
 
+const QMap<QString, Combat::Sidearm>& Combat::sidearms()
+{
+	// Weight counts against Strength together with the armor. A dagger is always light enough.
+	static const QMap<QString, Sidearm> all { { "Dagger", { 0, 14, 0, DT_PIERCING } }, { "Sword", { 3, 20, 0, DT_SLASH } }, { "HandAxe", { 3, 20, 0, DT_SLASH } }, { "Hammer", { 4, 20, 25, DT_BLUNT } } };
+	return all;
+}
+
+/// @brief What a uniform with a crossbow has beside it. Uniforms from before there was a choice get a dagger.
+QString Combat::sidearmOf( const Uniform* uniform )
+{
+	if ( !uniform || uniform->parts.value( "RightHandHeld" ).item != Crossbow ) return QString();
+	if ( !uniform->parts.contains( "Sidearm" ) ) return "Dagger";
+	const auto item = uniform->parts.value( "Sidearm" ).item;
+	return sidearms().contains( item ) ? item : QString();
+}
+
 bool Combat::canShoot( const Creature& shooter ) const
 {
 	return shooter.bolts() > 0;
@@ -101,6 +117,14 @@ void Gnome::dropBolts()
 	m_carriedBolts = 0;
 }
 
+void Gnome::dropSidearm()
+{
+	if ( !m_sidearm ) return;
+	if ( m_inventoryItems.removeOne( m_sidearm ) ) g->inv()->putDownItem( m_sidearm, m_position );
+	m_sidearm      = 0;
+	m_sidearmDrawn = false;
+}
+
 /// @brief Looks for the weapon of the uniform when duty calls, and for bolts whenever there is time.
 ///        Weapons in peace time are left to the uniform check, which runs between jobs.
 BT_RESULT Gnome::conditionNeedsArms( bool halt )
@@ -111,19 +135,23 @@ BT_RESULT Gnome::conditionNeedsArms( bool halt )
 	m_armsItem      = 0;
 	const auto* uniform = m_roleID ? g->mil()->uniform( m_roleID ) : nullptr;
 	const auto wanted   = uniform ? uniform->parts.value( "RightHandHeld" ) : UniformItem();
+	const bool urgent   = g->tactics()->onDuty( m_id );
 	if ( m_carriedBolts && wanted.item != Crossbow ) dropBolts();
+	const auto side = Combat::sidearmOf( uniform );
+	if ( m_sidearm && g->inv()->itemSID( m_sidearm ) != side ) dropSidearm();
+	const bool lacksSide = !m_sidearm && !side.isEmpty() && !urgent;
 	if ( wanted.item.isEmpty() || wanted.item == "none" ) return BT_RESULT::FAILURE;
 
-	const bool urgent = g->tactics()->onDuty( m_id );
 	if ( m_job && !urgent ) return BT_RESULT::FAILURE;
 	const auto& held = m_equipment.rightHandHeld;
 	if ( held.item != wanted.item || ( wanted.material != "any" && held.material != wanted.material ) )
 	{
 		if ( urgent ) m_armsItem = g->inv()->getClosestItem( m_position, true, wanted.item, wanted.material );
 	}
-	else if ( held.item == Crossbow && m_carriedBolts < ( urgent ? 5 : Combat::BoltsCarried ) )
+	else if ( held.item == Crossbow && ( m_carriedBolts < ( urgent ? 5 : Combat::BoltsCarried ) || lacksSide ) )
 	{
-		m_armsItem = g->inv()->getClosestItem( m_position, true, Bolt, "any" );
+		if ( m_carriedBolts < ( urgent ? 5 : Combat::BoltsCarried ) ) m_armsItem = g->inv()->getClosestItem( m_position, true, Bolt, "any" );
+		if ( !m_armsItem && lacksSide ) m_armsItem = g->inv()->getClosestItem( m_position, true, side, "any" );
 	}
 	else
 	{
@@ -159,7 +187,7 @@ BT_RESULT Gnome::actionArmUp( bool halt )
 	}
 	if ( inv->itemSID( m_armsItem ) == Bolt )
 	{
-		for ( auto item : inv->getClosestItems( m_position, true, QString( Bolt ), QString( "any" ), Combat::BoltsCarried ) )
+		for ( auto item : inv->getClosestItems( m_position, true, QString( Bolt ), QString( "any" ), 5 * Combat::BoltsCarried ) )
 		{
 			if ( m_carriedBolts >= Combat::BoltsCarried ) break;
 			if ( inv->getItemPos( item ) != m_position ) continue;
@@ -167,6 +195,13 @@ BT_RESULT Gnome::actionArmUp( bool halt )
 			m_inventoryItems.append( item );
 			++m_carriedBolts;
 		}
+		return stop( BT_RESULT::SUCCESS, 1 );
+	}
+	if ( m_equipment.rightHandHeld.item == Crossbow && inv->itemSID( m_armsItem ) != Crossbow )
+	{
+		inv->pickUpItem( m_armsItem, m_id );
+		m_inventoryItems.append( m_armsItem );
+		m_sidearm = m_armsItem;
 		return stop( BT_RESULT::SUCCESS, 1 );
 	}
 	auto& held = m_equipment.rightHandHeld;
@@ -187,11 +222,16 @@ void Gnome::armNow()
 	const auto* uniform = g->mil()->uniform( m_roleID );
 	if ( !uniform ) return;
 	const auto weapon = uniform->parts.value( "RightHandHeld" ).item;
-	for ( const QString& sid : { weapon, QString( weapon == Crossbow ? Bolt : "" ) } )
+	for ( const QString& sid : { weapon, QString( weapon == Crossbow ? Bolt : "" ), Combat::sidearmOf( uniform ) } )
 	{
-		if ( sid.isEmpty() ) continue;
-		m_armsItem = g->inv()->getClosestItem( m_position, true, sid, "any" );
-		if ( m_armsItem && g->inv()->getItemPos( m_armsItem ) == m_position ) actionArmUp( false );
+		if ( sid.isEmpty() || ( sid != weapon && m_equipment.rightHandHeld.item != Crossbow ) ) continue;
+		for ( auto item : g->inv()->getClosestItems( m_position, true, sid, QString( "any" ), 50 ) )
+		{
+			if ( g->inv()->getItemPos( item ) != m_position || g->inv()->isHeldBy( item ) ) continue;
+			m_armsItem = item;
+			actionArmUp( false );
+			break;
+		}
 	}
 	m_armsItem = 0;
 }

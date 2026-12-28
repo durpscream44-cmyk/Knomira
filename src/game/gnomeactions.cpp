@@ -1613,6 +1613,8 @@ BT_RESULT Gnome::actionCheckUniform( bool halt = false )
 							m_carriedFood     = 0;
 							m_carriedBandages = 0;
 							m_carriedBolts    = 0;
+							m_sidearm         = 0;
+							m_sidearmDrawn    = false;
 						}
 					}
 					success = true;
@@ -2429,7 +2431,15 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 		m_facing = getFacing( m_position, creature->getPos() );
 
 		const bool close = Combat::adjacent( m_position, creature->getPos() );
-		if ( g->combat()->tryCast( *this, *creature ) || g->combat()->tryShoot( *this, *creature ) || !close || bolts() )
+		// With an enemy in reach an archer lets go of the crossbow and draws his other weapon.
+		const bool stab = close && m_sidearm && m_equipment.rightHandHeld.item == "Crossbow";
+		if ( stab != m_sidearmDrawn )
+		{
+			m_sidearmDrawn      = stab;
+			m_globalCooldown    = qMax( m_globalCooldown, Combat::DrawTicks );
+			m_rightHandCooldown = qMin( m_rightHandCooldown, stab ? 0 : Combat::ShotInterval );
+		}
+		if ( g->combat()->tryCast( *this, *creature ) || ( !stab && g->combat()->tryShoot( *this, *creature ) ) || !close || ( bolts() && !stab ) )
 		{
 			// A caster or shooter without a target in reach holds until the next cast or shot.
 			return BT_RESULT::RUNNING;
@@ -2454,9 +2464,20 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 				swing.interval   = qMax( 5, 20 - swing.skill );
 				// Heavy weapons hit harder and slower: one tick for each point above a sword.
 				if ( armed && !offHand ) swing.interval += qMax( 0, g->inv()->attackValue( m_equipment.rightHandHeld.itemID ) - 10 );
+				if ( !offHand && ( held == "Hammer" || held == "Warhammer" ) ) swing.stagger = held == "Hammer" ? 25 : 35;
+				if ( stab )
+				{
+					const auto side = Combat::sidearms().value( g->inv()->itemSID( m_sidearm ) );
+					swing.type     = side.type;
+					swing.stagger  = side.stagger;
+					swing.skill    = getSkillLevel( "Melee" );
+					swing.damage   = g->inv()->attackValue( m_sidearm ) + qMax( 0, attribute( "Str" ) );
+					swing.interval = qMax( 5, side.interval - swing.skill );
+				}
 				swing.recovery   = 5;
-				swing.verb       = armed ? " attacks " : " punches ";
+				swing.verb       = stab ? " strikes " : armed ? " attacks " : " punches ";
 				const auto status = g->combat()->request( swing ).status;
+				g->combat()->stats.stabs += stab && status == AttackStatus::COMMITTED;
 				if ( status == AttackStatus::NO_TARGET || status == AttackStatus::NOT_HOSTILE )
 				{
 					// Killed this tick or never a legal target. Look for another one.

@@ -164,6 +164,47 @@ static int breath( const CombatState& state )
 	return state.fallBack == CombatState::FallBack::NO ? 3 : 15;
 }
 
+bool Combat::pinned( const Creature& creature )
+{
+	return GameState::tick < creature.m_pinnedUntil;
+}
+
+bool Combat::weakened( const Creature& creature )
+{
+	return GameState::tick < creature.m_weakUntil;
+}
+
+/// @brief Side effects of a blow that hurt. All of them are over within a few seconds.
+void Combat::hinder( const AttackRequest& request, Creature& target, const AttackResult& result )
+{
+	if ( !result.hit || result.killed || result.damage <= 0 ) return;
+	const auto note = [&]( const QString& text ) { Global::logger().log( LogType::COMBAT, target.name() + text, target.id() ); };
+	if ( request.slot == AttackSlot::SHOT && limbShots && rand() % 100 < LimbChance )
+	{
+		const auto part = result.part;
+		const bool leg  = part == CP_LEFT_LEG || part == CP_RIGHT_LEG || part == CP_LEFT_FOOT || part == CP_RIGHT_FOOT;
+		const bool arm  = part == CP_LEFT_ARM || part == CP_RIGHT_ARM || part == CP_LEFT_HAND || part == CP_RIGHT_HAND;
+		if ( leg && GameState::tick >= target.m_pinnedUntil + PinPause )
+		{
+			target.m_pinnedUntil = GameState::tick + PinTicks;
+			++stats.pins;
+			note( " is pinned by a bolt in the leg." );
+		}
+		else if ( leg || arm )
+		{
+			target.m_weakUntil = GameState::tick + WeakTicks;
+			++stats.weakened;
+			note( " can hardly strike back." );
+		}
+	}
+	if ( request.stagger && rand() % 100 < request.stagger )
+	{
+		target.m_globalCooldown = qMax( 0, target.m_globalCooldown ) + StaggerTicks;
+		++stats.staggers;
+		note( " staggers." );
+	}
+}
+
 AttackResult Combat::request( const AttackRequest& request )
 {
 	++stats.requests;
@@ -272,7 +313,14 @@ AttackResult Combat::request( const AttackRequest& request )
 
 	result.targetID = target->id();
 	const auto height = request.lowOnly ? AH_LOW : attacker->m_anatomy.randomAttackHeight();
-	target->attack( request.type, height, skill, request.damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : shot ? ShotPenetration : 0 );
+	int damage = request.damage;
+	if ( !spell && !shot && weakened( *attacker ) )
+	{
+		damage                = ( damage + 1 ) / 2;
+		attacker->m_weakUntil = 0;
+	}
+	target->attack( request.type, height, skill, damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : shot ? ShotPenetration : 0 );
+	hinder( request, *target, result );
 	if ( shot )
 	{
 		++stats.shots;

@@ -33,6 +33,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Backpack, cart, animals that pull carts | done (T144) |
 | Hauling on the way to other work, one trip for all ingredients | done (T145) |
 | Quarry, mining reserves | done (T146), mining cart is open |
+| Archers: second weapon, limb shots. Hammers stagger | done (T147) |
 | Large workshops, resource screen, adviser | open |
 | Farm zones shown on the map | done (T136) |
 | Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |

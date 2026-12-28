@@ -21,10 +21,21 @@ struct Gear {
     static QStringList pieces() { return {"HeadArmor","ChestArmor","ArmArmor","HandArmor","LegArmor","FootArmor","RightHandHeld"}; }
 
     struct Kit {
-        QString weapon = "None", armor = "None";
+        QString weapon = "None", armor = "None", sidearm = "Dagger";   // the sidearm only beside a crossbow
         bool operator==(const Kit&) const = default;
-        QString name() const { return "Gear: " + weapon + ", " + armor; }
+        QString name() const { return "Gear: " + weapon + (weapon == "Crossbow" && sidearm != "Dagger" ? (sidearm == "None" ? QString(" alone") : " and " + sidearm) : QString()) + ", " + armor; }
     };
+
+    static QStringList sidearms() { return {"Dagger","Sword","HandAxe","Hammer","None"}; }
+
+    // Strength carries the armor and the sidearm. A dagger always goes.
+    static int weight(const Kit& kit) {
+        static const QMap<QString,int> armor{{"Leather",1},{"Bone",2},{"Chainmail",3},{"Plate",4},{"HeavyPlate",5}};
+        return armor.value(kit.armor) + Combat::sidearms().value(kit.sidearm).weight;
+    }
+    static bool tooHeavy(Gnome* gnome, const Kit& kit) {
+        return kit.weapon == "Crossbow" && Combat::sidearms().value(kit.sidearm).weight && weight(kit) > gnome->attribute("Str");
+    }
 
     static bool makes() { return !GameState::colonyPlan.value("GearByHand").toBool(); }
     static void setMakes(bool on) { GameState::colonyPlan.insert("GearByHand",!on); }
@@ -34,12 +45,14 @@ struct Gear {
         Kit kit;
         if (const auto* uniform = gnome->roleID() ? game->mil()->uniform(gnome->roleID()) : nullptr) {
             if (const auto type = uniform->parts.value("RightHandHeld").type; weapons().contains(type)) kit.weapon = type;
+            if (uniform->parts.contains("Sidearm")) if (const auto type = uniform->parts.value("Sidearm").type; sidearms().contains(type)) kit.sidearm = type;
             if (const auto type = uniform->parts.value("ChestArmor").type; armors().contains(type)) kit.armor = type;
         }
         return kit;
     }
 
-    static void give(Game* game, Gnome* gnome, const Kit& kit) {
+    static void give(Game* game, Gnome* gnome, Kit kit) {
+        if (kit.weapon != "Crossbow" || tooHeavy(gnome,kit)) kit.sidearm = "Dagger";
         if (kit == Kit()) { gnome->setRole(0); return; }
         unsigned int id = 0;
         for (const auto& role : game->mil()->roles()) if (role.name == kit.name()) id = role.id;
@@ -57,6 +70,7 @@ struct Gear {
                 if (const auto type = slot == "RightHandHeld" ? kit.weapon : kit.armor; known.contains(slot + type))
                     game->mil()->setArmorType(id,slot,type,"any");
         }
+        if (kit.weapon == "Crossbow") game->mil()->setArmorType(id,"Sidearm",kit.sidearm,"any");
         gnome->setRole(id);
     }
 
@@ -94,7 +108,10 @@ struct Gear {
             if (item.isEmpty() || item == "none") continue;
             if (worn.getSlot(Global::creaturePartLookUp.value(slot)).item != item) ++out[item];
             // The crossbow comes first, its bolts after that.
-            else if (item == "Crossbow" && gnome->carriedBolts() < Combat::BoltsCarried) out["CrossbowBolt"] += Combat::BoltsCarried - gnome->carriedBolts();
+            else if (item == "Crossbow") {
+                if (gnome->carriedBolts() < Combat::BoltsCarried) out["CrossbowBolt"] += Combat::BoltsCarried - gnome->carriedBolts();
+                if (const auto side = Combat::sidearmOf(uniform); !side.isEmpty() && !gnome->sidearm()) ++out[side];
+            }
         }
         return out;
     }
@@ -107,7 +124,7 @@ struct Gear {
         for (auto it = need.begin(); it != need.end(); ++it)
             parts << (it.value() > 1 ? QString::number(it.value()) + " " : QString()) + S::s("$ItemName_" + it.key()) + (game->inv()->itemCount(it.key(),"any") ? "" : " (none in stock)");
         QString out = gnome->name() + (parts.isEmpty() ? " wears everything." : " still needs: " + parts.join(", ") + ".");
-        if (kit.weapon == "Crossbow") out += QString(" %1 bolts.").arg(gnome->carriedBolts());
+        if (kit.weapon == "Crossbow") out += QString(" %1 bolts%2.").arg(gnome->carriedBolts()).arg(gnome->sidearm() ? " and a " + S::s("$ItemName_" + game->inv()->itemSID(gnome->sidearm())) : QString());
         return out;
     }
 

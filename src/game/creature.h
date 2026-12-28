@@ -445,6 +445,8 @@ protected:
 	QScopedPointer<BT_Node> m_behaviorTree;
 
 	std::unique_ptr<CombatState> m_combat; // null for ordinary units
+	quint64 m_pinnedUntil = 0; // a bolt in the leg, too short to be worth saving
+	quint64 m_weakUntil   = 0; // a bolt in the arm
 
 	void applyBlow( DamageType dt, AnatomyHeight da, AnatomySide ds, int strength, int penetration, AttackResult* result );
 
