@@ -998,6 +998,7 @@ public:
             chartDrawn_ = 0;
             squadsMessage_ = stores_.act(game,limits_,key,act,step);
             if (squadsMessage_ == "jobs") { CloseSquads(); OpenJobs(); return; }
+            if (squadsMessage_ == "goto") { const auto at = ResourceBoard::place(game,key); CloseSquads(); GoTo(at); return; }
             RefreshSquads();
             pendingSquadsScroll_ = !squadsHover_;
             requestUpdate();

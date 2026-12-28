@@ -1335,6 +1335,13 @@ bool Workshop::growBed( const QString& type, const Position& pos, int rotation, 
 	return true;
 }
 
+bool Workshop::hasJob( unsigned int jobID ) const
+{
+	for ( const auto& own : { m_job.toStrongRef(), m_fishingJob.toStrongRef() } )
+		if ( own && own->id() == jobID ) return true;
+	return false;
+}
+
 bool Workshop::regrowing() const
 {
 	return growsThings() && GameState::tick < m_properties.regrown;

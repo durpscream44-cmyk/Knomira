@@ -30,6 +30,7 @@
 #include "../base/position.h"
 #include "../base/util.h"
 #include "../game/itemhistory.h"
+#include "../game/producers.h"
 #include "../game/stockpilemanager.h"
 #include "../game/world.h"
 #include "../gfx/sprite.h"
@@ -440,6 +441,7 @@ void Inventory::addObject( Item& object, const QString& itemID, const QString& m
 	}
 
 	m_itemHistory->plusItem( itemID, materialID );
+	if ( auto* producers = g->producers() ) producers->made( itemID );
 
 	m_itemsChanged = true;
 

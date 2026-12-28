@@ -438,3 +438,10 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Who pulls**: new rule "If nobody is pulling the squad's cart, pull the cart", part of the Medic's list. Without such a member the last of the back row pulls in quiet times, nobody during a fight. Needs Squad rules.
 - He lets go when an enemy is within 2 tiles or when his rules give him something else to do, such as bandaging. The cart stays, the others restock there with the same rule as at a pack animal. If there is no way for wheels he leaves it for an hour.
 - Saved. If the squad or the cart is gone, the load lies on the ground. `squad_raid_test` "Hand carts".
+
+## T154: Numbers for every workshop and field
+
+- `Producers` looks at each workshop and field every 100 ticks (working, waiting for a worker, output full, material missing, resting, idle, paused) and counts what comes out of it, for twelve full days and today. Items belong to the workshop or field whose job created them (`Producers::Scope` around a task). Saved.
+- **Resource screen**: Goods, Workshops, Fields at the bottom. A line shows what is made a day, the share of time at work (fields: planted tiles) and what holds it up. From 15 percent of the time it turns red and moves to the top. The name jumps to the place on the map, what it makes goes on the chart, the last cell gives all shares.
+- Fields below four tiles share one line for each crop, a colony easily has forty bushes. A market stall, training ground and waste disposal make nothing and are not listed.
+- **Bug fixed**: when a squad errand or duty ended on the road, the rest of the route was kept and tried again later from elsewhere. It was always thrown away, now it is no longer kept.

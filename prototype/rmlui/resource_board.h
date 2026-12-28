@@ -5,16 +5,18 @@
 #include "chart_data.h"
 #include "squad_rows.h"
 #include "../../src/base/config.h"
+#include "../../src/game/producers.h"
 
 struct ResourceBoard {
     using Cell = SquadRows::Cell;
     using Row = SquadRows::Row;
     enum View { Stock, Made, Used, Views };
     enum Range { Season, Year, All, Ranges };
+    enum List { Goods, Shops, Fields, Lists };
     static constexpr int MostTips = 2;
 
     QStringList shown{"food", "drink"};     // position is the color, empty places are free colors
-    int view = Stock, range = Year, filter = 0;
+    int view = Stock, range = Year, filter = 0, list = Goods;
     Adviser adviser;
     ColonyWorkOrders* orders = nullptr;    // food and drink targets, set by the host
 
@@ -24,7 +26,7 @@ struct ResourceBoard {
     static std::string text(const QString& in) { return in.toHtmlEscaped().toStdString(); }
     static Cell cell(const char* act, const QString& label, int width, SquadRows::Style style = SquadRows::Button) { return {act, text(label), width, style}; }
 
-    void save() const { GameState::colonyPlan.insert("Resources",QVariantMap{{"Shown",shown},{"View",view},{"Range",range},{"Filter",filter}}); }
+    void save() const { GameState::colonyPlan.insert("Resources",QVariantMap{{"Shown",shown},{"View",view},{"Range",range},{"Filter",filter},{"List",list}}); }
     void restore() {
         auto* kept = orders;
         *this = {};
@@ -36,6 +38,7 @@ struct ResourceBoard {
         view = qBound(0,in.value("View").toInt(),int(Views) - 1);
         range = qBound(0,in.value("Range").toInt(),int(Ranges) - 1);
         filter = qBound(0,in.value("Filter").toInt(),int(filters().size()) - 1);
+        list = qBound(0,in.value("List").toInt(),int(Lists) - 1);
     }
 
     static const QStringList& members(const QString& id) {
@@ -112,6 +115,111 @@ struct ResourceBoard {
         return days > 48 ? QString("Steady") : QString("%1 %2 left").arg(days).arg(days == 1 ? "day" : "days");
     }
 
+    // One line for each workshop or field, whatever is held up most on top.
+    struct Maker { std::string key; QString name, made, main, busy, remark; bool held = false; int trouble = 0; double perDay = 0; };
+    static constexpr int HeldAt = 15;      // percent of the time
+    static constexpr double Known = .5;    // days until the numbers mean something
+    static QString amounts(const Producers::Report& report) {
+        QList<QPair<int,QString>> parts;
+        for (auto it = report.made.begin(); it != report.made.end(); ++it) parts << qMakePair(it.value(),it.key());
+        std::sort(parts.begin(),parts.end(),[](const auto& a, const auto& b) { return a.first > b.first; });
+        QStringList out;
+        for (const auto& [count, item] : parts.mid(0,2)) out << QString("%1 %2").arg(Adviser::name(item),amount(count / report.days));
+        if (parts.size() > 2) out << QString("%1 more").arg(parts.size() - 2);
+        return out.join(", ");
+    }
+    static QString crop(const QString& plant) {
+        auto out = S::s("$MaterialName_" + plant);
+        if (!out.isEmpty()) out[0] = out[0].toUpper();
+        return out;
+    }
+    // Berries and trees often stand on fields of one tile. Those share a line for each crop.
+    static constexpr int Small = 4;
+    static QList<QPair<QString,QList<Farm*>>> fields(Game* game) {
+        auto farms = game->fm()->allFarms().values();
+        std::sort(farms.begin(),farms.end(),[](Farm* a, Farm* b) { return a->id() < b->id(); });
+        QList<QPair<QString,QList<Farm*>>> out;
+        QMap<QString,QList<Farm*>> small;
+        for (auto* farm : farms)
+            if (farm->countTiles() < Small) small[farm->plantType()] << farm;
+            else out << qMakePair("field:" + QString::number(farm->id()),QList<Farm*>{farm});
+        for (auto it = small.begin(); it != small.end(); ++it) out << qMakePair("small:" + it.key(),it.value());
+        return out;
+    }
+    static Producers::Report report(Game* game, const std::string& rowKey) {
+        const auto key = QString::fromStdString(rowKey);
+        if (!key.startsWith("small:")) return game->producers()->report(key.section(':',1).toUInt());
+        Producers::Report out;
+        for (const auto& [name, farms] : fields(game)) if (name == key) for (auto* farm : farms) out.add(game->producers()->report(farm->id()));
+        return out;
+    }
+    static void judge(Maker& maker, const Producers::Report& report, bool field) {
+        using P = Producers;
+        if (report.days < Known) { maker.made = maker.remark = "No full day yet"; return; }
+        maker.made = report.made.isEmpty() ? QString("Nothing") : amounts(report);
+        maker.main = report.main();
+        maker.perDay = report.total() / report.days;
+        P::State worst = P::NO_WORKER;
+        for (auto state : {P::FULL,P::NO_MATERIAL}) if (report.percent(state) > report.percent(worst)) worst = state;
+        maker.trouble = report.percent(worst);
+        // A field that stands empty may just be waiting for spring.
+        maker.held = maker.trouble >= HeldAt && !(field && worst == P::NO_MATERIAL);
+        if (maker.trouble >= HeldAt)
+            maker.remark = QString(worst == P::FULL ? "Output full %1% of the time" : worst == P::NO_WORKER ? field ? "Waits for a farmer %1% of the time" : "Waits for a worker %1% of the time"
+                : field ? "Stands empty %1% of the time" : "Lacks material %1% of the time").arg(maker.trouble);
+        else if (!field && report.percent(P::WORKING) >= 85) { maker.remark = "Busy all day, at its limit"; maker.trouble = HeldAt; }
+        else if (report.percent(P::PAUSED) >= 50) maker.remark = "Paused";
+        else if (!field && report.percent(P::IDLE) >= 85) maker.remark = "Hardly anything ordered";
+        else if (report.percent(P::RESTING) >= 50) maker.remark = field ? "Nothing, it grows" : "Rests between batches";
+        else maker.remark = "Nothing, it keeps up";
+        if (!maker.held && maker.trouble < HeldAt) maker.trouble = 0;
+    }
+    QList<Maker> makers(Game* game) const {
+        QList<Maker> out;
+        if (list == Shops)
+            for (auto* shop : game->wsm()->workshops()) {
+                if (shop->type() == "MarketStall" || shop->type() == "MeleeTraining" || shop->type() == "WasteDisposal") continue;   // they make nothing
+                const auto report = game->producers()->report(shop->id());
+                auto name = shop->name();
+                if (!name.isEmpty()) name[0] = name[0].toUpper();
+                Maker maker{"shop:" + std::to_string(shop->id()),name};
+                judge(maker,report,false);
+                maker.busy = QString("%1%").arg(report.percent(Producers::WORKING));
+                out << maker;
+            }
+        else
+            for (const auto& [key, farms] : fields(game)) {
+                Maker maker{key.toStdString(),crop(farms.first()->plantType())};
+                if (key.startsWith("small:")) maker.name += QString(", %1 small").arg(farms.size());
+                judge(maker,report(game,maker.key),true);
+                int plots = 0, tilled = 0, planted = 0, ready = 0, all = 0, green = 0;
+                bool ending = true;
+                for (auto* farm : farms) { farm->getInfo(plots,tilled,planted,ready); all += plots; green += planted; ending &= farm->runningOut(); }
+                maker.busy = QString("%1 of %2").arg(green).arg(all);
+                if (ending) { maker.remark = "Is being given up"; maker.held = false; maker.trouble = 0; }
+                out << maker;
+            }
+        // Several of one kind get numbers, in the order they were built.
+        QMap<QString,int> count, turn;
+        for (const auto& maker : out) ++count[maker.name];
+        for (auto& maker : out) if (count.value(maker.name) > 1) { const auto name = maker.name; maker.name += " " + QString::number(++turn[name]); }
+        std::stable_sort(out.begin(),out.end(),[](const Maker& a, const Maker& b) {
+            if (a.held != b.held) return a.held;
+            if (a.trouble != b.trouble) return a.trouble > b.trouble;
+            return a.perDay != b.perDay ? a.perDay > b.perDay : a.name < b.name;
+        });
+        return out;
+    }
+    // Where a line of the list is on the map.
+    static Position place(Game* game, const std::string& rowKey) {
+        const auto key = QString::fromStdString(rowKey);
+        const auto id = key.section(':',1).toUInt();
+        if (key.startsWith("shop:")) { auto* shop = game->wsm()->workshop(id); return shop ? shop->outputPos() : Position(); }
+        if (key.startsWith("small:")) { for (const auto& [name, farms] : fields(game)) if (name == key) return farms.first()->pos(); return {}; }
+        if (key.startsWith("field:")) { auto* farm = game->fm()->getFarm(id); return farm ? farm->pos() : Position(); }
+        return {};
+    }
+
     std::vector<Row> rows(Game* game, const ItemLimits& limits, int foodMinimum, int drinkMinimum) {
         using G = SquadRows;
         std::vector<Row> out;
@@ -123,6 +231,21 @@ struct ResourceBoard {
         for (int i = 0; i < qMin(MostTips,int(adviser.tips.size())); ++i) {
             const auto& tip = adviser.tips.at(i);
             out.push_back({"tip:" + tip.key.toStdString(),G::Top,"rule",{cell("",tip.text,750,G::Label),tip.act == Adviser::None ? cell("","",100,G::Label) : cell("tip",tip.button,100),cell("tip_away","Not now",100)}});
+        }
+        const auto foot = [&] {
+            out.push_back({"foot",G::Foot,"foot",{pick("list_goods","Goods",130,list == Goods),pick("list_shops","Workshops",150,list == Shops),pick("list_fields","Fields",130,list == Fields),cell("","",60,G::Label),
+                cell("clear","Clear the chart",190),cell("close","Close (Esc)",160)}});
+        };
+        if (list != Goods) {
+            out.push_back({"heading",G::Top,"head",{cell("",list == Shops ? "Workshop" : "Field",215,G::Label),cell("",list == Shops ? "Made a day" : "Harvested a day",325,G::Label),cell("",list == Shops ? "Working" : "Planted",100,G::Label),cell("","What holds it up",310,G::Label)}});
+            const auto all = makers(game);
+            for (const auto& maker : all)
+                out.push_back({maker.key,G::Body,"member",{cell("goto",maker.name,215),
+                    maker.main.isEmpty() ? cell("",maker.made,325,G::Label) : cell("show_made",maker.made,325,shown.contains(maker.main) ? G::Style(G::Line0 + shown.indexOf(maker.main)) : G::Off),
+                    cell("",maker.busy,100,G::Label),cell("remark",maker.remark,310,maker.held ? G::Warn : G::Off)}});
+            if (all.isEmpty()) out.push_back({"none",G::Body,"info",{cell("",list == Shops ? "No workshops yet." : "No fields yet.",950,G::Label)}});
+            foot();
+            return out;
         }
         out.push_back({"heading",G::Top,"head",{cell("filter","List: " + filters().at(filter),250),cell("","In stock",85,G::Label),cell("","Made a day",95,G::Label),cell("","Used a day",95,G::Label),cell("","Outlook",140,G::Label),cell("","Keep at least",150,G::Label),cell("","Counted in",110,G::Label)}});
         for (const auto& good : goods(game,limits,foodMinimum,drinkMinimum)) {
@@ -136,7 +259,7 @@ struct ResourceBoard {
                 good.settable ? cell("limit",good.minimum ? good.target : QString("No target"),150,low ? G::Warn : good.minimum ? G::On : G::Off) : cell("",good.minimum ? good.target : QString(),150,G::Label),
                 good.settable && good.minimum ? cell("unit",good.unit,110) : cell("","",110,G::Label)}});
         }
-        out.push_back({"foot",G::Foot,"foot",{cell("clear","Clear the chart",190),cell("close","Close (Esc)",160)}});
+        foot();
         return out;
     }
 
@@ -144,6 +267,20 @@ struct ResourceBoard {
         const auto id = QString::fromStdString(rowKey).section(':',1);
         if (act.rfind("tip",0) == 0)
             for (const auto& tip : adviser.tips) if (tip.key == id) return act == "tip_away" ? "Hides this advice for a season. " + tip.text : tip.text;
+        if (act == "goto") return "Closes this screen and shows it on the map.";
+        if (act == "remark" || act == "show_made") {
+            const auto report = this->report(game,rowKey);
+            using P = Producers;
+            const bool field = rowKey.rfind("shop:",0) != 0;
+            QStringList parts;
+            const QStringList names = field ? QStringList{"worked on","waiting for a farmer","","empty","growing","","paused"} : QStringList{"working","waiting for a worker","output full","material missing","resting","nothing ordered","paused"};
+            for (int i = 0; i < P::STATES; ++i) if (const int part = report.percent(P::State(i)); part && !names.at(i).isEmpty()) parts << QString("%1 %2%").arg(names.at(i)).arg(part);
+            if (parts.isEmpty()) return "Nothing seen yet.";
+            return QString(act == "show_made" ? "Click to draw it on the chart. " : "") + QString("Last %1 days: ").arg(amount(report.days)) + parts.join(", ") + ".";
+        }
+        if (act == "list_goods") return "Every kind of goods, with stock and targets.";
+        if (act == "list_shops") return "What each workshop makes and what holds it up. The ones with trouble come first.";
+        if (act == "list_fields") return "What each field gives and what holds it up.";
         if (act == "show") return shown.contains(id) ? "Click to take it off the chart." : "Click to draw it on the chart, at most eight at once.";
         if (act == "limit" && (id == "food" || id == "drink")) return QString("Kitchens, distilleries and fields work towards this. Click for more, right-click for less.%1").arg(orders && !orders->enabled ? " Food orders are off, so nothing happens yet." : "");
         if (act == "unit") return id == "food" || id == "drink" ? "Automatic follows the settlers and the season. Click for a fixed number or for days, two meals and one drink a day for everyone."
@@ -163,6 +300,13 @@ struct ResourceBoard {
         const auto id = QString::fromStdString(rowKey).section(':',1);
         cachedHour_ = 0;
         QString answer;
+        if (act == "goto") return "goto";
+        if (act == "remark") return hint(game,rowKey,act);
+        if (act == "show_made") {
+            const auto item = report(game,rowKey).main();
+            return item.isEmpty() ? QString() : this->act(game,limits,"good:" + item.toStdString(),"show",step);
+        }
+        if (act == "list_goods" || act == "list_shops" || act == "list_fields") { list = act == "list_goods" ? Goods : act == "list_shops" ? Shops : Fields; save(); return {}; }
         if (act == "food_orders" && orders) { orders->toggle(); return orders->enabled ? "The colony looks after food and drink itself." : "Food and drink are left to you."; }
         if ((act == "limit" || act == "unit") && (id == "food" || id == "drink")) {
             if (!orders) return {};

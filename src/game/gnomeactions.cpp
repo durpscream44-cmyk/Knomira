@@ -49,6 +49,7 @@
 #include "../gui/strings.h"
 #include "game.h"
 #include "packs.h"
+#include "producers.h"
 #include "gnome.h"
 #include "gnomemanager.h"
 
@@ -1979,7 +1980,12 @@ BT_RESULT Gnome::actionWork( bool halt )
 
 	if ( m_taskFunctions.contains( taskName ) )
 	{
-		if ( !m_taskFunctions[taskName]() )
+		bool done;
+		{
+			const Producers::Scope source( g->producers(), m_job.data() );
+			done = m_taskFunctions[taskName]();
+		}
+		if ( !done )
 		{
 			return BT_RESULT::FAILURE;
 		}

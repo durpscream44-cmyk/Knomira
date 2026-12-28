@@ -457,6 +457,13 @@ void Farm::getInfo( int& numPlots, int& tilled, int& planted, int& cropReady )
 	}
 }
 
+void Farm::getJobs( int& open, int& worked ) const
+{
+	open = worked = 0;
+	for ( const auto& gf : m_fields )
+		if ( const auto job = gf.job.toStrongRef() ) ++( job->isWorked() ? worked : open );
+}
+
 /** @brief Returns the total number of tiles in this farm.
  *  @return Tile count. */
 int Farm::countTiles()

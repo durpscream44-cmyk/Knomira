@@ -109,6 +109,9 @@ public:
 
 	void getInfo( int& numPlots, int& tilled, int& planted, int& ready );
 
+	/** @brief Jobs on this field that wait for someone and that someone is at. */
+	void getJobs( int& open, int& worked ) const;
+
 	void setPlantType( QString plantID );
 	void setHarvest( bool harvest );
 	/** @brief A field that runs out is still harvested, but neither tilled nor planted again. */
@@ -119,6 +122,7 @@ public:
 
 	bool canDelete();
 	int countTiles();
+	Position pos() const { return m_properties.firstPos; }
 
 private:
 	FarmProperties m_properties;

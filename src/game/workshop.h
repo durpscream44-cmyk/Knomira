@@ -308,6 +308,9 @@ public:
 	bool hasCraftJob( const QString& itemSID, const QString& materialSID );
 
 	int numJobs() { return m_jobList.size(); }
+	/** @brief What is waiting for a worker or being worked on. */
+	QSharedPointer<Job> currentJob() const { const auto job = m_job.toStrongRef(); return job ? job : m_fishingJob.toStrongRef(); }
+	bool hasJob( unsigned int jobID ) const;
 
 private:
 	//only access through workshop manager

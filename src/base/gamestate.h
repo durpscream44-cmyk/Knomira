@@ -58,6 +58,7 @@ public:
 
 	static int alarm;
 	static unsigned int alarmRoomID;
+	static QVariantMap producers;  // what workshops and fields made
 	static QVariantMap colonyPlan; // player targets and gates, absent in older saves
 
 	// Experimental combat, saved per colony and off by default.

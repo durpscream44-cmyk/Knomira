@@ -35,7 +35,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Quarry, mining reserves | done (T146) |
 | Archers: second weapon, limb shots. Hammers stagger | done (T147) |
 | Hammers go through armor, raiders wear some from year 3 | done (T149) |
-| Resource screen and adviser | done (T148), numbers per workshop or farm are open |
+| Resource screen and adviser | done (T148), numbers for each workshop and field (T154) |
 | Farmstead, tree nursery, lumber camp: use up leftovers | done (T150), a farmstead in place of spare fields (T151) |
 | Farm zones shown on the map | done (T136) |
 | Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |

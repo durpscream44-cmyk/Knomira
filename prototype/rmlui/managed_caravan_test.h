@@ -6,6 +6,7 @@
 #include "gather_manager.h"
 #include "../../src/game/militarymanager.h"
 #include "../../src/game/creaturemanager.h"
+#include "resource_board.h"
 
 // Only existing player orders. No item creation, simulated need resets, profession
 // overrides or changes to clock speed. The deadline includes construction time.
@@ -305,6 +306,17 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 if (!shelter.gates.isEmpty()) raids ? shelter.toggleAutomatic() : shelter.toggle(game);
             }
             if (qEnvironmentVariableIntValue("KNOMIRA_HAUL_GEAR") && now >= packNote) { packNote = now + 14400 * 12; int bags = 0; for (auto* g : game->gm()->gnomes()) bags += g->wearsBackpack(); std::printf("Packs %llu carters %d handed out %llu backpacks %d\n",(unsigned long long)now,game->packs()->carters(),(unsigned long long)game->packs()->handedOut,bags); }
+            if (now % (14400 * 12) < 60) {
+                static quint64 noted = 0;
+                if (noted / 14400 != now / 14400) {
+                    noted = now;
+                    ResourceBoard screen;
+                    for (int list : {ResourceBoard::Shops, ResourceBoard::Fields}) {
+                        screen.list = list;
+                        for (const auto& maker : screen.makers(game)) std::printf("Maker %llu %s | %s | %s | %s\n",(unsigned long long)now,qPrintable(maker.name),qPrintable(maker.made),qPrintable(maker.busy),qPrintable(maker.remark));
+                    }
+                }
+            }
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);
             if (shelter.active() && !wasActive) ++raidClosings;

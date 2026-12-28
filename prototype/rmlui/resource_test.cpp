@@ -263,6 +263,59 @@ int main(int argc, char** argv) {
             list.save(); board.save();
         }
 
+        // What each workshop makes and what holds it up.
+        {
+            using P = Producers;
+            auto* producers = game->producers();
+            make("Plank", "Pine", 60);
+            const auto item = ItemLimits::outputOf("WoodStatue");
+            const int had = last(qPrintable(item)).total;
+            for (int i = 0; i < 3; ++i) require(WorkshopOrder::queue(carver, game->inv(), "WoodStatue", {}, false) == WorkshopOrder::Result::Queued, "Could not order statues");
+            advance(manager, 3);
+            require(producers->look(*carver) == P::NO_WORKER || producers->look(*carver) == P::WORKING, "An order is not seen");
+            for (int i = 0; i < 400 && last(qPrintable(item)).total < had + 3; ++i) {
+                for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100);
+                advance(manager, 50);
+            }
+            make(qPrintable(item), "Pine", 2);   // from somewhere else
+            auto report = producers->report(carver->id());
+            std::printf("Carver: %d made, looks %d, working %d%%, no worker %d%%, idle %d%%\n", report.made.value(item), report.looks, report.percent(P::WORKING), report.percent(P::NO_WORKER), report.percent(P::IDLE));
+            require(report.made.value(item) == 3 && report.main() == item && report.seen[P::WORKING] > 0, "The statues are not counted for their workshop");
+            advance(manager, 5);
+            require(producers->look(*carver) == P::IDLE, "A workshop without orders is not idle");
+            auto out = carver->outputPos();
+            QList<unsigned int> pile;
+            for (int i = 0; i < 20; ++i) pile << game->inv()->createItem(out, "Statuette", "Pine");
+            require(producers->look(*carver) == P::FULL, "A full output is not seen");
+            for (int i = 0; i < 50; ++i) advance(manager, 100);
+            for (auto id : pile) if (game->inv()->itemExists(id)) game->inv()->destroyObject(id);
+            while (producers->report(carver->id()).days < .6) advance(manager, 100);
+            ResourceBoard screen;
+            screen.act(game, limits, "foot", "list_shops", 1);
+            const auto all = screen.makers(game);
+            require(all.size() == game->wsm()->workshops().size() && all.first().key == "shop:" + std::to_string(carver->id()) && all.first().held && all.first().remark.contains("Output full"), "The workshop in trouble is not on top");
+            for (const auto& row : screen.rows(game, limits, 80, 80)) {
+                int width = 0;
+                for (const auto& cell : row.cells) width += cell.width;
+                require(width <= SquadRows::Units, "A row of workshops is too wide");
+                if (row.key.rfind("shop:", 0) == 0) std::printf("Shop %s | %s | %s | %s\n", row.cells[0].text.c_str(), row.cells[1].text.c_str(), row.cells[2].text.c_str(), row.cells[3].text.c_str());
+            }
+            const auto key = "shop:" + std::to_string(carver->id());
+            std::printf("%s\n", qPrintable(screen.act(game, limits, key, "remark", 1)));
+            require(screen.act(game, limits, key, "goto", 1) == "goto" && ResourceBoard::place(game, key) == carver->outputPos(), "Cannot go there");
+            screen.act(game, limits, key, "show_made", 1);
+            require(screen.shown.contains(item), "What it makes is not drawn");
+            screen.act(game, limits, "foot", "list_fields", 1);
+            require(screen.list == ResourceBoard::Fields && screen.rows(game, limits, 80, 80).size() >= 3, "No list of fields");
+            // Gives the numbers back exactly.
+            GameState::producers = producers->serialize();
+            const auto kept = producers->report(carver->id());
+            producers->init();
+            report = producers->report(carver->id());
+            require(report.made == kept.made && report.seen == kept.seen, "The numbers of a workshop are not saved");
+            board.save();
+        }
+
         // A target that stays short, with its reason.
         limits.restocking.insert("Plank");
         limits.notes["Plank"] = "Waiting for an idle workshop.";
