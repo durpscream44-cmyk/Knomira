@@ -295,15 +295,15 @@ int main(int argc, char** argv) {
             const int vegetables = int(game->inv()->itemCount("Vegetable", "Potato"));
             for (int i = 0; i < 12 && fm->countFarms() == 6; ++i) pass(12);
             std::printf("Given up: %d farms left, %d potatoes more, %.2f of the need\n", fm->countFarms(), int(game->inv()->itemCount("Vegetable", "Potato")) - vegetables, sum());
-            require(fm->countFarms() <= 5 && fm->countFarms() >= 4, "The field was never cleared");
-            for (int i = 0; i < 12; ++i) { GameState::tick += 2 * FarmManager::DayTicks; pass(12); }
+            require(fm->countFarms() == 5, "The field was never cleared");
+            for (int i = 0; i < 12; ++i) { GameState::tick += FarmManager::ShrinkDays * FarmManager::DayTicks; pass(12); }
             std::printf("In the end: %d farms, %.2f of the need, %d leaving\n", fm->countFarms(), sum(), leaving());
-            require(enough() && !enough(1.6) && fm->countFarms() == 3 && fm->getFarm(players), "Gave up too much, too little or the player's field");
+            require(enough(1 + FarmManager::Reserve) && !enough(1.6) && fm->countFarms() == 4 && fm->getFarm(players), "Gave up too much, too little or the player's field");
 
             // The player wants more than needed: planted again without a shortage.
             const int less = plots();
             calm.addZone(drawn);
-            for (int i = 0; i < 60; ++i) { Position spot = home; game->inv()->createItem(spot, "Seed", "Potato"); }
+            for (int i = 0; i < 60; ++i) { Position spot = home; game->inv()->createItem(spot, "Seed", i % 3 ? "Potato" : "Strawberry"); }
             calm.adjustSurplus(1); calm.adjustSurplus(1);
             pass(3);
             std::printf("Surplus: %d plots before, %d now, %s\n", less, plots(), qPrintable(calm.status));
@@ -325,7 +325,7 @@ int main(int argc, char** argv) {
             require(saved.swap && !saved.surplus, "The new switches are not saved");
             for (int i = 0; i < 40 && !shop(); ++i) pass(3);
             require(shop(), "No farmstead was built");
-            for (int i = 0; i < 14; ++i) { GameState::tick += 2 * FarmManager::DayTicks; pass(12); }
+            for (int i = 0; i < 14; ++i) { GameState::tick += FarmManager::ShrinkDays * FarmManager::DayTicks; pass(12); }
             std::printf("Farmstead stands: %d plots before, %d after, fields cover %.2f\n", then, plots(), sum());
             require(plots() < then && !enough() && fm->getFarm(players), "The farmstead replaces nothing");
         }

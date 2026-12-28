@@ -39,7 +39,9 @@ struct FarmManager {
     bool swap = false;                        // may build a farmstead in place of fields that are not needed
     int surplus = 0;                          // percent the player wants on top of what the colony needs
     int waitHours = 12;
-    static constexpr int EnoughDays = 12;     // without a shortage, before fields are given up
+    static constexpr int EnoughDays = 48;     // a whole year with its winter and no shortage, before fields are given up
+    static constexpr int ShrinkDays = 6;      // between two of them
+    static constexpr double Reserve = .25;    // what has to be left on top of the need, for raids and bad harvests
     static constexpr double Real = .8;        // below this share of the target it is a shortage
     static constexpr int SwapSeeds = 100;     // spare seeds that make a farmstead worth building
     QSet<unsigned int> zone;                  // tiles the player drew
@@ -339,7 +341,7 @@ private:
         }
     }
 
-    // After a season without a shortage, own fields beyond the need are given up one at a time, after their harvest.
+    // After a year without a shortage, own fields beyond the need are given up one at a time, after their harvest.
     // Fields of the player are counted, but never touched.
     void shrink(Game* game, int settlers, const ColonyShelter& shelter) {
         const quint64 now = GameState::tick;
@@ -354,7 +356,9 @@ private:
         }
         if (!enoughSince) { enoughSince = now; save(); }
         if (now - enoughSince < quint64(EnoughDays) * DayTicks || now < nextShrink) return;
-        nextShrink = now + 2 * DayTicks;
+        // In spring and summer there is time to notice a mistake.
+        if (GameState::seasonString != "Spring" && GameState::seasonString != "Summer") return;
+        nextShrink = now + ShrinkDays * DayTicks;
         // More was planted once than the plan says. Take that back first, slowly.
         if (extra > 0) { extra -= 25; enoughSince = now; save(); return; }
         if (swap && farmstead(game,shelter)) return;
@@ -371,7 +375,7 @@ private:
         for (auto* farm : mine) {
             auto rest = fields(game,farm);
             farmsteads(game,rest);
-            if (rest.enough(settlers,target())) { weakest = farm; break; }
+            if (rest.enough(settlers,target() + Reserve)) { weakest = farm; break; }
         }
         if (!weakest) return;
         weakest->setRunningOut(true);
