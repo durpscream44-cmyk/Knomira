@@ -750,7 +750,12 @@ BT_RESULT Gnome::actionSquadDuty( bool halt )
 		return BT_RESULT::IDLE;
 	}
 	const auto to = g->tactics()->station( *this );
-	if ( to.isZero() ) return BT_RESULT::FAILURE;
+	if ( to.isZero() )
+	{
+		// The rest of the way would be walked later, from somewhere else.
+		m_currentPath.clear();
+		return BT_RESULT::FAILURE;
+	}
 	if ( m_position == to )
 	{
 		m_currentPath.clear();
