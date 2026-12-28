@@ -227,7 +227,18 @@ protected:
 	BT_RESULT actionCollectMore( bool halt );
 	BT_RESULT actionDeliverMore( bool halt );
 	/** @brief A haul that lies on the way to this job, 0 if there is none. */
+	/** @brief Where a job takes him first: to the tool, the material or the workplace. */
+	Position firstStop( Job& job );
 	unsigned int haulOnTheWay( Job& job );
+	unsigned int pickOnTheWay( Job& job );
+	unsigned int pickNext();
+	static bool isPicking( const Job& job );
+	static constexpr int MostPicked  = 10; // crops before he looks for the most important work again
+	static constexpr int PickReach   = 8;  // tiles to the next one
+	static constexpr int PickDetour  = 4;  // tiles
+	static constexpr int MostErrands = 3;  // before the job he set out for
+	int m_picked  = 0; // in a row
+	int m_errands = 0; // before the job he set out for
 	/** @brief Things he can carry for a site or a workshop at once. */
 	int handLoad() const;
 	BT_RESULT actionEquipTool( bool halt );

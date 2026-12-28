@@ -307,6 +307,27 @@ int main(int argc, char** argv) {
             require(screen.shown.contains(item), "What it makes is not drawn");
             screen.act(game, limits, "foot", "list_fields", 1);
             require(screen.list == ResourceBoard::Fields && screen.rows(game, limits, 80, 80).size() >= 3, "No list of fields");
+            // The adviser speaks up once it has lasted for days.
+            const auto waits = [&](int days, P::State state) {
+                QVariantList seen;
+                for (int i = 0; i < P::STATES; ++i) seen << (i == state ? 60 : i == P::WORKING ? 84 : 0);
+                QVariantList list;
+                for (int i = 0; i < days; ++i) list << QVariantMap{{"Made", QVariantMap{{item, 2}}}, {"Seen", seen}};
+                GameState::producers = {{QString::number(carver->id()), list}};
+                producers->init();
+                adviser.hidden.clear();
+                adviser.update(game, limits, workers, true);
+                return tip("slow:shop:" + QString::number(carver->id()));
+            };
+            GameState::producers = producers->serialize();
+            const auto before = GameState::producers;
+            require(waits(2, P::NO_WORKER) < 0, "Advice after two days already");
+            const int at = waits(5, P::NO_WORKER);
+            require(at >= 0 && adviser.tips.at(at).act == Adviser::Jobs && adviser.tips.at(at).text.contains("42%"), "No advice for a workshop without workers");
+            std::printf("Tip: %s\n", qPrintable(adviser.tips.at(at).text));
+            require(waits(5, P::NO_MATERIAL) >= 0 && waits(5, P::FULL) < 0 && waits(5, P::IDLE) < 0, "Wrong advice for a workshop that is held up");
+            GameState::producers = before;
+            producers->init();
             // Gives the numbers back exactly.
             GameState::producers = producers->serialize();
             const auto kept = producers->report(carver->id());

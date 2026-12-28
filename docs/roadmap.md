@@ -32,6 +32,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Hauling: nearest item, loads for several fields, gear only when it pays | done (T135) |
 | Backpack, cart, animals that pull carts | done (T144), mining cart (T153) |
 | Hauling on the way to other work, one trip for all ingredients | done (T145) |
+| Picking ripe crops in a row and on the way to other work | done (T155) |
 | Quarry, mining reserves | done (T146) |
 | Archers: second weapon, limb shots. Hammers stagger | done (T147) |
 | Hammers go through armor, raiders wear some from year 3 | done (T149) |

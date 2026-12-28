@@ -65,6 +65,7 @@ BT_RESULT Gnome::actionFinishJob( bool halt )
 		log( "actionFinishJob" );
 	Q_UNUSED( halt ); // action takes only one tick, halt has no effect
 	//job is finished
+	m_picked = m_job && isPicking( *m_job ) ? m_picked + 1 : 0;
 	cleanUpJob( true );
 
 	return BT_RESULT::SUCCESS;
@@ -620,13 +621,31 @@ BT_RESULT Gnome::actionGetJob( bool halt )
 		m_jobID        = job && !job->isCanceled() && !job->isAborted() ? next : 0;
 		if ( job && !m_jobID ) g->jm()->giveBackJob( next );
 		if ( !m_jobID ) m_jobID = g->jm()->getJob( m_skillPriorities, m_id, m_position );
+		// One more crop, or what he picked, if it still is on his way.
+		else if ( const auto errand = ++m_errands < MostErrands ? pickOnTheWay( *job ) : 0; errand || m_errands <= MostErrands )
+		{
+			if ( const auto load = errand ? errand : haulOnTheWay( *job ) )
+			{
+				if ( !errand ) m_errands = MostErrands;
+				m_nextJobID    = m_jobID;
+				m_nextJobSince = GameState::tick;
+				m_jobID        = load;
+			}
+		}
+	}
+	else if ( const auto crop = pickNext() )
+	{
+		m_jobID = crop;
 	}
 	else
 	{
+		m_errands      = 0;
 		m_jobID        = g->jm()->getJob( m_skillPriorities, m_id, m_position );
 		const auto job = m_jobID ? g->jm()->getJob( m_jobID ) : nullptr;
-		if ( const auto errand = job ? haulOnTheWay( *job ) : 0 )
+		const auto pick = job ? pickOnTheWay( *job ) : 0;
+		if ( const auto errand = pick ? pick : job ? haulOnTheWay( *job ) : 0 )
 		{
+			if ( !pick ) m_errands = MostErrands;
 			g->jm()->setJobBeingWorked( m_jobID, false );
 			job->setIsWorked( true );
 			job->setWorkedBy( m_id );
@@ -3164,16 +3183,55 @@ BT_RESULT Gnome::actionDeliverMore( bool halt )
 	return BT_RESULT::FAILURE;
 }
 
+/// @brief The work this settler does.
+static QStringList activeSkills( const QStringList& all, const QMap<QString, QVariant>& active )
+{
+	QStringList out;
+	for ( const auto& skill : all )
+		if ( active.value( skill, true ).toBool() ) out << skill;
+	return out;
+}
+
+bool Gnome::isPicking( const Job& job )
+{
+	return job.type() == "Harvest" || job.type() == "HarvestTree";
+}
+
+/// @brief After a crop the next ripe one close by, before anything else, but not for ever.
+unsigned int Gnome::pickNext()
+{
+	if ( !m_picked || m_picked >= MostPicked || g->jm()->hurried() ) return 0;
+	return g->jm()->ripeOnTheWay( m_position, m_position, 2 * PickReach, activeSkills( m_skillPriorities, m_skillActive ) );
+}
+
+/// @brief A ripe crop beside the way to where the job begins.
+unsigned int Gnome::pickOnTheWay( Job& job )
+{
+	if ( job.priority() >= JobManager::Urgent - 1 || isPicking( job ) ) return 0;
+	const auto to = firstStop( job );
+	return to.isZero() ? 0 : g->jm()->ripeOnTheWay( m_position, to, PickDetour, activeSkills( m_skillPriorities, m_skillActive ) );
+}
+
 /// @brief Something loose that belongs into a pile and lies on the way to where the job begins.
 unsigned int Gnome::haulOnTheWay( Job& job )
 {
 	if ( !wantsBackpack() || job.priority() >= JobManager::Urgent || job.requiredSkill() == "Hauling" || job.requiredSkill().isEmpty() ) return 0;
-	// Where he walks first: to the tool, to the first ingredient or to the workplace.
+	const auto to = firstStop( job );
+	return to.isZero() ? 0 : g->spm()->haulOnTheWay( m_position, to, wearsBackpack() ? Stockpile::PackLoad : 0 );
+}
+
+/// @brief Where he walks first: to the tool, to the first ingredient or load, or to the workplace.
+Position Gnome::firstStop( Job& job )
+{
 	Position to;
 	const auto tool = job.requiredTool();
 	if ( !tool.type.isEmpty() && m_equipment.rightHandHeld.item != tool.type )
 	{
 		if ( const auto item = g->inv()->getClosestItem( m_position, true, tool.type ) ) to = g->inv()->getItemPos( item );
+	}
+	else if ( !job.itemsToHaul().isEmpty() )
+	{
+		to = g->inv()->getItemPos( job.itemsToHaul().first() );
 	}
 	else if ( !job.requiredItems().isEmpty() && job.itemsRequired() == 0 )
 	{
@@ -3185,5 +3243,5 @@ unsigned int Gnome::haulOnTheWay( Job& job )
 		for ( const auto& at : job.possibleWorkPositions() )
 			if ( to.isZero() || m_position.distSquare( at ) < m_position.distSquare( to ) ) to = at;
 	}
-	return to.isZero() ? 0 : g->spm()->haulOnTheWay( m_position, to, wearsBackpack() ? Stockpile::PackLoad : 0 );
+	return to;
 }

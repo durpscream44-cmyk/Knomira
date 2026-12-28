@@ -90,6 +90,12 @@ public:
 	//QSharedPointer<Job> getJob( QVariantList& profs, Position& pos );
 	//QSharedPointer<Job> getJob( unsigned int jobID );
 
+	/** @brief A ripe crop or fruit tree on the way from one place to another, within @p detour tiles. Zero if none. */
+	unsigned int ripeOnTheWay( const Position& from, const Position& to, int detour, const QStringList& skills );
+	/** @brief True while an emergency or a hurried order waits for someone. */
+	bool hurried() const;
+	bool harvestTrips = true; // settlers pick several at once and along their way
+
 	static constexpr int Urgent = 9;
 	unsigned int getJob( QStringList profs, unsigned int gnomeID, Position& pos );
 	QSharedPointer<Job> getJob( unsigned int jobID );

@@ -2,6 +2,7 @@
 // Nothing happens without the player, unless he lets it place orders for surplus goods.
 #pragma once
 #include "item_limits.h"
+#include "makers.h"
 #include "worker_coverage.h"
 #include "../../src/game/itemhistory.h"
 #include "../../src/gui/strings.h"
@@ -64,6 +65,7 @@ struct Adviser {
         tips.clear();
         below(game,limits);
         full(game);
+        slow(game);
         empty(game,limits);
         surplus(game,limits);
         if (const auto text = workers.text(); !text.isEmpty()) tips << Tip{"jobs",text,"Jobs",Jobs};
@@ -125,6 +127,36 @@ private:
         for (auto* shop : game->wsm()->workshops())
             if (auto out = shop->outputPos(); game->inv()->countItemsAtPos(out) >= 20)
                 tips << Tip{"full:" + QString::number(shop->id()),QString("%1 has stopped: its output is full. Make room in a stockpile or get more haulers.").arg(shop->name())};
+    }
+
+    // What has been held up for days: the worst workshop, the worst field and a workshop at its limit.
+    static constexpr int SlowDays = 3, SlowShop = 25, SlowField = 30;   // percent
+    void slow(Game* game) {
+        for (const auto& maker : Makers::all(game,true)) {
+            if (maker.days < SlowDays || !maker.held || maker.trouble < SlowShop || maker.why == Producers::FULL) continue;   // full() tells about that
+            const bool worker = maker.why == Producers::NO_WORKER;
+            QString text = QString(worker ? "%1 waits for a worker %2% of the time. Give more settlers that work." : "%1 lacks material %2% of the time.").arg(maker.name).arg(maker.trouble);
+            if (const auto what = worker ? QString() : lacking(game,maker.key); !what.isEmpty()) text += " Missing now: " + what + ".";
+            tips << Tip{"slow:" + QString::fromStdString(maker.key),text,worker ? "Jobs" : "",worker ? Jobs : None};
+            break;
+        }
+        for (const auto& maker : Makers::all(game,true)) {
+            if (maker.days < SlowDays || !maker.limit) continue;
+            tips << Tip{"limit:" + QString::fromStdString(maker.key),QString("%1 is busy all day. If you need more of it, build a second one.").arg(maker.name)};
+            break;
+        }
+        for (const auto& maker : Makers::all(game,false)) {
+            if (maker.days < SlowDays || !maker.held || maker.trouble < SlowField) continue;
+            tips << Tip{"slow:" + QString::fromStdString(maker.key),QString("%1: ripe crops or open work wait for a farmer %2% of the time. Let more settlers farm, or plant less.").arg(maker.name).arg(maker.trouble),"Jobs",Jobs};
+            break;
+        }
+    }
+    static QString lacking(Game* game, const std::string& key) {
+        auto* shop = game->wsm()->workshop(QString::fromStdString(key).section(':',1).toUInt());
+        if (!shop) return {};
+        for (const auto& job : shop->jobList())
+            if (!job.paused) for (const auto& need : job.requiredItems) if (need.avail < need.amount) return name(need.itemSID);
+        return {};
     }
 
     // Goods that run out within days and that nobody has set a target for.

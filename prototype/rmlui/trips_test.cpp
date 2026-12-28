@@ -116,13 +116,15 @@ int main(int argc, char** argv) {
         QObject::connect(connector, &EventConnector::signalHeartbeat,
                          connector, &EventConnector::onHeartbeatResponse);
         // The same work each time: what a settler can carry at once and take along decides how long it takes.
-        enum Kind { Walls, Craft, Errands };
+        enum Kind { Walls, Craft, Errands, CropsAndTrees, CropsAndLogs };
         enum Trouble { None, Canceled, Reloaded, Interrupted };
-        struct Scene { const char* name; Kind kind; bool bags = false; Trouble trouble = None; };
+        struct Scene { const char* name; Kind kind; bool bags = false; Trouble trouble = None; bool apart = false; };
         for (const Scene scene : {Scene{"walls", Walls}, Scene{"walls, backpacks", Walls, true}, Scene{"cart from 12 parts", Craft}, Scene{"cart, backpack", Craft, true},
                                   Scene{"errands", Errands}, Scene{"errands, backpack", Errands, true}, Scene{"walls, canceled", Walls, false, Canceled},
-                                  Scene{"walls, saved", Walls, false, Reloaded}, Scene{"errands, saved", Errands, false, Reloaded}, Scene{"errands, thirsty", Errands, false, Interrupted}}) {
-            double ticks = 0, along = 0;
+                                  Scene{"walls, saved", Walls, false, Reloaded}, Scene{"errands, saved", Errands, false, Reloaded}, Scene{"errands, thirsty", Errands, false, Interrupted},
+                                  Scene{"trees and crops, apart", CropsAndTrees, false, None, true}, Scene{"trees and crops", CropsAndTrees}, Scene{"logs and crops, apart", CropsAndLogs, false, None, true}, Scene{"logs and crops", CropsAndLogs},
+                                  Scene{"crops, saved", CropsAndLogs, false, Reloaded}, Scene{"crops, thirsty", CropsAndLogs, false, Interrupted}}) {
+            double ticks = 0, along = 0, waited = 0;
             for (const int seed : {120531, 120532, 120533}) {
                 const int crew = scene.kind == Walls ? 5 : 1;
                 configureEmbarkWorld(Global::newGameSettings, crew);
@@ -185,7 +187,9 @@ int main(int argc, char** argv) {
                     require(inv->getClosestItem(home, true, "Plank", "Pine"), "No planks");
                     made->addJob("Cart", int(CraftMode::CraftNumber), 2, {"Pine", "Pine"});
                 } else {
-                    skills({"Woodcutting", "Hauling"});
+                    const bool crops = scene.kind != Errands;
+                    game->jm()->harvestTrips = !scene.apart;
+                    skills(crops ? QStringList{"Woodcutting", "Hauling", "Farming"} : QStringList{"Woodcutting", "Hauling"});
                     auto corner = open(9, 9, home);
                     Global::sel->setAction("CreateStockpile");
                     Global::sel->updateSelection(corner, false, false);
@@ -205,9 +209,24 @@ int main(int argc, char** argv) {
                     QList<Position> stems;
                     for (auto& plant : game->w()->plants()) if (plant.isTree() && !plant.plantID().contains("Orange")) stems.append(plant.getPos());
                     std::sort(stems.begin(), stems.end(), [&](const Position& a, const Position& b) { const auto da = home.distSquare(a), db = home.distSquare(b); return da != db ? da < db : a.toInt() < b.toInt(); });
+                    if (scene.kind == CropsAndLogs) felled = 8;
                     for (const auto& at : stems) if (felled < 8 && game->jm()->addJob("FellTree", at, 0)) { sites.append(at); ++felled; }
                     require(felled == 8, "Too few trees");
-                    while (goods.size() < 24) { const Position any(home.x - 18 + std::rand() % 37, home.y - 18 + std::rand() % 37, home.z); if (free(any)) goods.append(inv->createItem(any, "RawWood", "OrangeWood")); }
+                    if (crops) {
+                        // Ripe onions in small groups all around.
+                        for (int groups = 0; groups < 8;) {
+                            const Position any(home.x - 18 + std::rand() % 37, home.y - 18 + std::rand() % 37, home.z);
+                            const QList<Position> group{any, Position(any.x + 2, any.y, any.z), Position(any.x, any.y + 2, any.z)};
+                            if (!std::all_of(group.begin(), group.end(), free)) continue;
+                            for (auto at : group) {
+                                game->w()->addPlant(Plant(at, "Onion", true, game));
+                                require(game->jm()->addJob("Harvest", at, 0, true), "Could not order a harvest");
+                                sites.append(at);
+                            }
+                            ++groups;
+                        }
+                    }
+                    while (scene.kind != CropsAndTrees && goods.size() < 24) { const Position any(home.x - 18 + std::rand() % 37, home.y - 18 + std::rand() % 37, home.z); if (free(any)) goods.append(inv->createItem(any, "RawWood", "OrangeWood")); }
                 }
 
                 const auto stored = [&] { int n = 0; for (auto id : goods) n += inv->isInStockpile(id) != 0; return n; };
@@ -263,6 +282,7 @@ int main(int argc, char** argv) {
                 while (!done() && GameState::tick - start < 60000) {
                     feed();
                     advance(manager, 20);
+                    if (scene.kind >= CropsAndTrees) waited += 20. * std::count_if(sites.end() - 24, sites.end(), [&](const Position& at) { return !game->jm()->getJobAtPos(at).isNull(); }) / 24 / 3;
                     if (before < 0 && !ordered()) before = stored();
                 }
                 if (!done()) std::printf("Trips stuck: %s, seed %d, %d orders, %d of %d stored, %d carts\n", scene.name, seed, ordered(), stored(), int(goods.size()), int(inv->itemCountWithInJob("Cart", "any")) - carts);
@@ -287,7 +307,7 @@ int main(int argc, char** argv) {
                 for (const auto& job : game->jm()->allJobs()) require(job->type() != "HaulToSite", "A delivery was left over");
                 connector->onEndGame();
             }
-            std::printf("Trips %-22s %6.0f ticks%s\n", scene.name, ticks, scene.kind == Errands ? qPrintable(QString(", %1 logs stored on the way").arg(along, 0, 'f', 1)) : "");
+            std::printf("Trips %-22s %6.0f ticks%s\n", scene.name, ticks, scene.kind == Errands ? qPrintable(QString(", %1 logs stored on the way").arg(along, 0, 'f', 1)) : scene.kind >= CropsAndTrees ? qPrintable(QString(", a crop waits %1").arg(waited, 0, 'f', 0)) : "");
             std::fflush(stdout);
         }
         Global::cfg = nullptr;

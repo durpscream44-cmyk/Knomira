@@ -586,6 +586,38 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 	return findJob( skills, gnomePos, 0 );
 }
 
+bool JobManager::hurried() const
+{
+	for ( auto type = m_jobsPerType.cbegin(); type != m_jobsPerType.cend(); ++type )
+		for ( int prio = Urgent - 1; prio <= Urgent; ++prio )
+			for ( auto id : type->values( prio ) )
+				if ( const auto job = m_jobList.value( id ); job && !job->isWorked() ) return true;
+	return false;
+}
+
+unsigned int JobManager::ripeOnTheWay( const Position& from, const Position& to, int detour, const QStringList& skills )
+{
+	if ( !harvestTrips ) return 0;
+	const auto way = []( const Position& a, const Position& b ) { return qMax( abs( a.x - b.x ), abs( a.y - b.y ) ) + 3 * abs( a.z - b.z ); };
+	QList<QPair<int, unsigned int>> near;
+	for ( const auto& [type, skill] : { std::pair( "Harvest", "Farming" ), std::pair( "HarvestTree", "Horticulture" ) } )
+	{
+		if ( !skills.contains( skill ) ) continue;
+		for ( auto id : m_jobsPerType.value( type ) )
+		{
+			const auto job = m_jobList.value( id );
+			if ( !job || job->isWorked() || job->isCanceled() ) continue;
+			const int extra = way( from, job->pos() ) + way( job->pos(), to ) - way( from, to );
+			if ( extra <= detour ) near.append( { extra, id } );
+		}
+	}
+	std::sort( near.begin(), near.end() );
+	const auto region = g->w()->regionMap().regionID( from );
+	for ( const auto& [extra, id] : near )
+		if ( isReachable( id, region ) ) return id;
+	return 0;
+}
+
 unsigned int JobManager::findJob( const QStringList& skills, Position& gnomePos, int lowest )
 {
 	for ( auto skillID : skills )

@@ -445,3 +445,10 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Resource screen**: Goods, Workshops, Fields at the bottom. A line shows what is made a day, the share of time at work (fields: planted tiles) and what holds it up. From 15 percent of the time it turns red and moves to the top. The name jumps to the place on the map, what it makes goes on the chart, the last cell gives all shares.
 - Fields below four tiles share one line for each crop, a colony easily has forty bushes. A market stall, training ground and waste disposal make nothing and are not listed.
 - **Bug fixed**: when a squad errand or duty ended on the road, the rest of the route was kept and tried again later from elsewhere. It was always thrown away, now it is no longer kept.
+
+## T155: Picking crops along the way, advice for what falls behind
+
+- **In a row** (`Gnome::pickNext`): after a crop or fruit tree a settler takes the next ripe one within 8 tiles, at most ten, then he looks for the most important work again. Not while an urgent job waits.
+- **On the way** (`pickOnTheWay`, `JobManager::ripeOnTheWay`): whoever farms and sets out for other work, hauling included, picks up to three crops that cost him no more than 4 extra tiles. After that he may take loose goods along, as before. Urgent orders come first. Settlers with Farming (or Horticulture) switched off never do.
+- `trips_test`, one settler, 24 ripe onions in groups of three, 15 worlds each with and without: with eight trees to fell 4940 instead of 5511 ticks, with 24 logs to haul 5145 instead of 6069. A crop waits 1961 instead of 3666 and 2624 instead of 4540 ticks. A detour of 2 or 7 tiles was no better. `JobManager::harvestTrips` switches it off for comparison.
+- **Adviser** (`Adviser::slow`): after three days, names the workshop that waits most for a worker (25 percent) or lacks material, with what is missing, a workshop that is busy all day, and the field that waits most for a farmer (30 percent). "Jobs" opens the jobs screen, "Not now" hides it for a season. The numbers come from `makers.h`, shared with the resource screen.
