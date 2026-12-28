@@ -40,6 +40,7 @@ struct FarmManager {
     int surplus = 0;                          // percent the player wants on top of what the colony needs
     int waitHours = 12;
     static constexpr int EnoughDays = 12;     // without a shortage, before fields are given up
+    static constexpr double Real = .8;        // below this share of the target it is a shortage
     static constexpr int SwapSeeds = 100;     // spare seeds that make a farmstead worth building
     QSet<unsigned int> zone;                  // tiles the player drew
     QSet<unsigned int> own;                   // farms this manager made
@@ -224,6 +225,9 @@ struct FarmManager {
 
         const auto have = ColonyWorkOrders::stock(game->inv(),ColonyShelter::base(game));
         const bool isShort = have.food < needs.foodMinimum(settlers) || have.drink < needs.drinkMinimum(settlers);
+        // Stock dips a little below its target all the time while orders refill it. Only a real gap counts as a shortage here.
+        const auto gap = [](int stock, int minimum) { return stock < Real * minimum; };
+        const bool lacking = gap(have.food,needs.foodMinimum(settlers)) || gap(have.drink,needs.drinkMinimum(settlers));
         if (!isShort) {
             shortSince = 0;
             needsPlayer = false;
@@ -237,9 +241,10 @@ struct FarmManager {
             }
             return;
         }
-        enoughSince = 0;
+        if (lacking) enoughSince = 0;
+        else shrink(game,settlers,shelter);
         // Fields on their way out are wanted again.
-        for (auto* farm : game->fm()->allFarms())
+        if (lacking) for (auto* farm : game->fm()->allFarms())
             if (farm->runningOut() && own.contains(farm->id())) { farm->setRunningOut(false); note("Food or drink is short. A field that was given up is planted again."); }
         if (!shortSince) { shortSince = GameState::tick; save(); }
         if (replanted) return;
@@ -457,7 +462,7 @@ private:
         if (!missingTiles(game,*c)) {
             // Enough fields on paper. Give them time to carry, then plan for more.
             if (!grownTick) grownTick = now;
-            if (now - grownTick < 4 * DayTicks || extra >= 200) { status = "Food or drink is short. The planted fields have to ripen."; return; }
+            if (now - grownTick < 4 * DayTicks || extra >= 200 || enoughSince) { status = "Food or drink is short. The planted fields have to ripen."; return; }
             extra += 25;
             grownTick = now;
         }
