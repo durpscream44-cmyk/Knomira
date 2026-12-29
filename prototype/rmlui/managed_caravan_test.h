@@ -327,7 +327,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 static TradeBoard market;
                 static const ItemLimits none;
                 market.sells = true;
-                if (const auto sold = market.update(game,none,game->tactics()->raidAlert()); !sold.isEmpty()) std::printf("Market %llu %s Credit %d, %d unsold\n",(unsigned long long)now,qPrintable(sold),game->trade()->credit(),Handicraft::unsold(game));
+                if (const auto sold = market.update(game,none,gathering,game->tactics()->raidAlert()); !sold.isEmpty()) std::printf("Market %llu %s Credit %d, %d unsold\n",(unsigned long long)now,qPrintable(sold),game->trade()->credit(),Handicraft::unsold(game));
             }
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);

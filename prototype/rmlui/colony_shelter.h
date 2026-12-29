@@ -182,6 +182,12 @@ struct ColonyShelter {
     // Everything a settler at home can reach without a gate.
     QSet<unsigned int> sheltered(Game* game, bool& leak) const { return inside(game, home(game), leak); }
 
+    // Always the same tile of the dorm, to measure distances from. Zero without a dorm.
+    static Position anchor(Game* game) {
+        auto* room = homeRoom(game);
+        return room && !room->getFields().isEmpty() ? room->getFields().first()->pos : Position();
+    }
+
     // Where the colony is: its dorm, or a settler while there is none. Zero without either.
     static Position base(Game* game) {
         if (const auto dorm = home(game); !dorm.isZero()) return dorm;

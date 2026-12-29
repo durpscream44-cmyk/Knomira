@@ -65,14 +65,20 @@ struct MineManager {
     static void adjustKeep(Game* game, int step) { for (auto* shop : quarries(game)) shop->setKeep((shop->keep() / 10 + step) * 10); }
 
     // Gets some of an item under way. False if there is no quarry and no reserve that has it.
-    bool supply(Game* game, const QString& item, int amount, QString& detail) {
+    // With whenFree only settlers without other work go, and the status line stays as it is.
+    bool supply(Game* game, const QString& item, int amount, QString& detail, bool whenFree = false) {
         if (!game || amount <= 0 || !mineable(item)) return false;
         const int level = pick(game);
         int slow = 0;   // stone the quarries bring within a day
         if (item == "RawStone") for (auto* shop : quarries(game)) {
             if (Global::util->requiredToolLevelByFloorMaterial(shop->pos()) > level) continue;
-            shop->ask();
+            shop->ask(whenFree);
             slow += Workshop::QuarryPerDay;
+        }
+        if (whenFree) {
+            if (slow) return true;   // a quarry never runs out, a reserve does
+            bool hard = false;
+            return !danger && dig(game,item,amount,level,hard,true);
         }
         if (slow) detail = status = "The quarry is breaking stone.";
         if (amount <= slow) return true;
@@ -94,7 +100,7 @@ private:
     }
 
     // Marks tiles until enough is on its way. Returns whether anything is.
-    bool dig(Game* game, const QString& item, int amount, int level, bool& hard) {
+    bool dig(Game* game, const QString& item, int amount, int level, bool& hard, bool whenFree = false) {
         const auto from = ColonyShelter::base(game);
         if (from.isZero()) return false;
         struct Pick { Position at; bool sure; int cost; };
@@ -107,7 +113,10 @@ private:
             if (!solid(tile)) continue;
             // Every wall gives its own material, and what is embedded in it on top.
             const int yield = gives(type(tile.wallMaterial),item) + gives(type(tile.embeddedMaterial),item);
-            if (const auto job = game->jm()->getJobAtPos(at); !job.isNull()) { if (job->type() == "Mine") { coming += yield; ++open; } continue; }
+            if (const auto job = game->jm()->getJobAtPos(at); !job.isNull()) {
+                if (job->type() == "Mine") { coming += yield; ++open; if (!whenFree) game->jm()->promote(job); }
+                continue;
+            }
             if ((quint64)tile.flags & (quint64)TileFlag::TF_NOPASS || !allowed(game,at,from)) continue;
             if (Global::util->requiredToolLevelByWallMaterial(at) > level) { hard = true; continue; }
             picks.append({at,yield > 0,abs(at.x - from.x) + abs(at.y - from.y) + 3 * abs(at.z - from.z)});
@@ -115,13 +124,14 @@ private:
         std::sort(picks.begin(),picks.end(),[](const Pick& a, const Pick& b) { return a.sure != b.sure ? a.sure : a.cost != b.cost ? a.cost < b.cost : a.at.toInt() < b.at.toInt(); });
         int marked = 0;
         for (const auto& pick : std::as_const(picks)) {
-            if (coming >= amount || open >= (pick.sure ? MaxOpen : Prospect)) break;
+            if (coming >= amount || open >= (whenFree ? 3 : pick.sure ? MaxOpen : Prospect)) break;
             // Ore hides behind the face of the rock. Stone does not.
             if (!pick.sure && item != "RawOre" && item != "RawCoal" && item != "RawGem") break;
             if (!game->jm()->addJob("Mine",pick.at,0)) continue;
+            if (whenFree) game->jm()->whenFree(game->jm()->getJobAtPos(pick.at));
             coming += pick.sure; ++open; ++marked;
         }
-        if (marked) Global::logger().log(LogType::COLONY,QString("Mining %1 in the reserve for %2.").arg(marked == 1 ? QString("a tile") : QString("%1 tiles").arg(marked)).arg(name(item)),0);
+        if (marked && !whenFree) Global::logger().log(LogType::COLONY,QString("Mining %1 in the reserve for %2.").arg(marked == 1 ? QString("a tile") : QString("%1 tiles").arg(marked)).arg(name(item)),0);
         return open;
     }
 

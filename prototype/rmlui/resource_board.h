@@ -224,7 +224,7 @@ struct ResourceBoard {
             return item.isEmpty() ? QString() : this->act(game,limits,"good:" + item.toStdString(),"show",step);
         }
         if (act == "list_trade") { list = Trading; save(); return {}; }
-        if (const auto name = QString::fromStdString(std::string(act)); name.startsWith("trade_") || name.startsWith("buy_") || name.startsWith("sell_")) return trade.act(game,limits,QString::fromStdString(rowKey),name);
+        if (const auto name = QString::fromStdString(std::string(act)); name.startsWith("trade_") || name.startsWith("buy_") || name.startsWith("sell_")) return trade.act(game,limits,QString::fromStdString(rowKey),name,step < 0 ? -1 : 1);
         if (act == "list_goods" || act == "list_shops" || act == "list_fields") { list = act == "list_goods" ? Goods : act == "list_shops" ? Shops : Fields; save(); return {}; }
         if (act == "food_orders" && orders) { orders->toggle(); return orders->enabled ? "The colony looks after food and drink itself." : "Food and drink are left to you."; }
         if ((act == "limit" || act == "unit") && (id == "food" || id == "drink")) {

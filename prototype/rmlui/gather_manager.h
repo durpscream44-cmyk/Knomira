@@ -46,12 +46,28 @@ struct GatherManager {
 
     static bool gatherable(const QString& item) { return sources().contains(item); }
 
+    // Wild trees near the dorm that can be felled and bear no fruit. What a player means by his forest.
+    // Zero without a dorm: settlers walk about, so there would be no fixed place to count from.
+    static int forest(Game* game) {
+        const auto home = game ? ColonyShelter::anchor(game) : Position();
+        if (home.isZero()) return 0;
+        int standing = 0;
+        for (auto& plant : game->w()->plants()) {
+            const auto at = plant.getPos();
+            standing += plant.matureWood() && !plant.isFruitTree() && near(at,home) && !(game->w()->getTile(at).flags & (TileFlag::TF_GROVE + TileFlag::TF_FARM));
+        }
+        return standing;
+    }
+    static bool near(const Position& at, const Position& home) { return abs(at.x - home.x) <= Radius && abs(at.y - home.y) <= Radius && abs(at.z - home.z) <= 5; }
+
     // Marks enough plants for the missing amount. Returns false if nothing near home gives the item.
     // Runs only while something is short, so looking at every plant is cheap enough.
-    bool gather(Game* game, const QString& item, int missing, bool spareFruitTrees, QString& detail) const {
+    bool gather(Game* game, const QString& item, int missing, bool spareFruitTrees, QString& detail, int most = MaxOpen, bool whenFree = false) const {
         if (!enabled || danger || !game || missing <= 0 || !gatherable(item)) return false;
         const auto home = ColonyShelter::base(game);
         if (home.isZero()) return false;
+        const auto dorm = ColonyShelter::anchor(game);
+        const auto middle = dorm.isZero() ? home : dorm;
         const auto& from = sources()[item];
         struct Pick { Position at; Source source; int cost; };
         QList<Pick> picks;
@@ -63,9 +79,14 @@ struct GatherManager {
             const auto source = from.constFind(plant.plantID());
             if (source == from.constEnd() || (source->fell ? !plant.matureWood() : !plant.harvestable())) continue;
             const auto at = plant.getPos();
-            if (abs(at.x - home.x) > Radius || abs(at.y - home.y) > Radius || abs(at.z - home.z) > 5) continue;
+            if (!near(at,middle)) continue;
             if (game->w()->getTile(at).flags & (TileFlag::TF_GROVE + TileFlag::TF_FARM + TileFlag::TF_NOPASS)) continue;
-            if (!game->jm()->getJobAtPos(at).isNull()) { coming += source->yield; ++open; continue; }
+            if (const auto job = game->jm()->getJobAtPos(at); !job.isNull()) {
+                coming += source->yield;
+                ++open;
+                if (!whenFree) game->jm()->promote(job);   // needed now, not some day
+                continue;
+            }
             const bool fruit = source->fell && plant.isFruitTree();
             if (fruit && spareFruitTrees) continue;
             picks.append({at,*source,abs(at.x - home.x) + abs(at.y - home.y) + 3*abs(at.z - home.z) + (fruit ? 1000 : 0)});
@@ -74,15 +95,16 @@ struct GatherManager {
         int marked = 0;
         bool felling = false;
         for (const auto& pick : picks) {
-            if (coming >= missing || open >= MaxOpen) break;
+            if (coming >= missing || open >= most) break;
             if (!reachable(game,home,pick.at)) continue;
             const auto job = pick.source.fell ? "FellTree" : plants[pick.at.toInt()].isTree() ? "HarvestTree" : "Harvest";
             if (!game->jm()->addJob(job,pick.at,0)) continue;
+            if (whenFree) game->jm()->whenFree(game->jm()->getJobAtPos(pick.at));
             coming += pick.source.yield;
             felling |= pick.source.fell;
             ++open; ++marked;
         }
-        if (marked) Global::logger().log(LogType::COLONY,QString("%1 %2 near home for %3.")
+        if (marked && !whenFree) Global::logger().log(LogType::COLONY,QString("%1 %2 near home for %3.")
             .arg(felling ? "Felling" : "Picking").arg(marked == 1 ? (felling ? "a tree" : "a plant") : QString::number(marked) + (felling ? " trees" : " plants")).arg(item),0);
         if (!open) return false;
         detail = "Gathering " + item + " near home.";

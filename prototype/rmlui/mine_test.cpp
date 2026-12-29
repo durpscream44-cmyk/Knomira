@@ -208,7 +208,13 @@ int main(int argc, char** argv) {
         run(28800);
         std::printf("Mine quarry: %d stone at a limit of 15\n", stone());
         require(stone() == 15 && !working(), "The quarry did not stop at its limit");
+        // Asked only for idle hands, the job waits below all others until stone is needed.
+        quarry->ask(true);
+        advance(manager, 3);
+        require(quarry->currentJob() && quarry->currentJob()->priority() == Job::Spare, "Stone for the market goes before other work");
         quarry->ask();
+        advance(manager, 3);
+        require(quarry->currentJob() && quarry->currentJob()->priority() == 0, "Stone that is needed waits for idle hands");
         run(3000);
         require(stone() > 15 && stone() <= 21, "The quarry does not work when asked");
         GameState::colonyPlan.insert("MiningReserve", QVariantList{});

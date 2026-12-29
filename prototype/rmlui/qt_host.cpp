@@ -857,7 +857,7 @@ public:
                 coverage_ = WorkerCoverage::check(game, work_);
             }
             stores_.adviser.update(game, limits_, coverage_);
-            if (const auto sold = stores_.trade.update(game,limits_,game->tactics()->raidAlert()); !sold.isEmpty()) Global::logger().log(LogType::COLONY,sold,0);
+            if (const auto sold = stores_.trade.update(game,limits_,gather_,game->tactics()->raidAlert()); !sold.isEmpty()) Global::logger().log(LogType::COLONY,sold,0);
             if (const auto alert = alerts_.update(game, fields_, coverage_); alert && alerts_.pause) {
                 SetSimulationPaused(true);
                 GoTo(alert->at);

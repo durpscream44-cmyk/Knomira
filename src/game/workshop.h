@@ -106,6 +106,7 @@ struct WorkshopProperties
 	QString bed;            // the stone a quarry stands on
 	quint64 regrown  = 0;  // when the beds of a farmstead, nursery or lumber camp are ready again
 	int keep         = 40; // a quarry works while there is less of its stone than this
+	quint64 freeUntil = 0; // settlers without other work may break stone. Not saved, it is asked for again and again.
 	quint64 askedFor = 0;  // or until this tick, because the colony needs stone now
 
 	bool showMaterials    = true;
@@ -195,7 +196,8 @@ public:
 	int keep() const { return m_properties.keep; }
 	void setKeep( int items ) { m_properties.keep = qBound( 0, items, 990 ); }
 	/** @brief Lets a quarry work beyond what it keeps, for a day. */
-	void ask();
+	void ask( bool whenFree = false );
+	bool quarryNeeded() const;
 	bool quarryWanted() const;
 	QSharedPointer<Job> createFishButcherJob();
 

@@ -1,6 +1,7 @@
 // Goods for the market, made from what is left over by settlers who have nothing else to do.
 // Every kind of work still comes first: these orders wait until somebody finds no other job.
 #pragma once
+#include "gather_manager.h"
 #include "item_limits.h"
 #include "workshop_orders.h"
 #include "../../src/game/gnomemanager.h"
@@ -11,13 +12,23 @@ struct Handicraft {
     static constexpr int Patience = 1200;   // ticks an order may lie there before it makes room again
     static constexpr int Unsold = 20;       // of one kind in the stores, then something else
     static constexpr int AllUnsold = 60;
+    static constexpr int MostExtra = 200, MostTrees = 300;
 
     bool active = true;
+    int extra = 40;                         // logs and stones to gather beyond the reserve, 0 for none
+    int trees = 50;                         // that stay standing near home
+    int standing = -1;                      // at the last look
     quint64 nextLook = 0;
     QMap<unsigned int,quint64> waiting;     // own orders and since when
 
-    void save() const { GameState::colonyPlan.insert("Handicraft",QVariantMap{{"Active",active}}); }
-    void restore() { *this = {}; active = GameState::colonyPlan.value("Handicraft").toMap().value("Active",true).toBool(); }
+    void save() const { GameState::colonyPlan.insert("Handicraft",QVariantMap{{"Active",active},{"Extra",extra},{"Trees",trees}}); }
+    void restore() {
+        *this = {};
+        const auto in = GameState::colonyPlan.value("Handicraft").toMap();
+        active = in.value("Active",true).toBool();
+        extra = qBound(0,in.value("Extra",extra).toInt(),MostExtra);
+        trees = qBound(0,in.value("Trees",trees).toInt(),MostTrees);
+    }
 
     // What stays for the colony, whatever else is planned with it.
     static int reserve(const ItemLimits& limits, const QString& item) {
@@ -79,13 +90,45 @@ struct Handicraft {
         return false;
     }
 
-    void update(Game* game, const ItemLimits& limits, bool raid) {
+    // Logs or stones a bench could turn into something for the market, directly or by way of planks and blocks.
+    static bool useful(Game* game, const QString& raw) {
+        if (wanted(game,raw)) return true;
+        for (auto* shop : game->wsm()->workshops())
+            for (const auto& id : shop->crafts())
+                for (const auto& in : DB::selectRows("Crafts_Components",id))
+                    if (in.value("ItemID").toString() == raw && wanted(game,ItemLimits::outputOf(id))) return true;
+        return false;
+    }
+
+    // Free hands fetch what the benches could use, but the forest keeps its trees.
+    void gather(Game* game, const ItemLimits& limits, const GatherManager& gathering, int idle) {
+        standing = GatherManager::forest(game);
+        if (!extra || idle <= 0 || ColonyShelter::anchor(game).isZero() || !gathering.enabled || gathering.danger) return;
+        QString detail;
+        const auto missing = [&](const QString& raw) { return reserve(limits,raw) + extra - int(game->inv()->itemCount(raw,"any")); };
+        if (const int logs = missing("RawWood"); logs > 0 && standing > trees && useful(game,"RawWood"))
+            gathering.gather(game,"RawWood",logs,true,detail,qMin(idle,qMin(3,standing - trees)),true);
+        if (const int stones = missing("RawStone"); stones > 0 && gathering.mines && useful(game,"RawStone"))
+            gathering.mines->supply(game,"RawStone",stones,detail,true);
+    }
+    // Takes back what nobody has started: raiders came, or it is no longer wanted.
+    static void recall(Game* game) {
+        QList<unsigned int> ids;
+        for (const auto& job : game->jm()->allJobs())
+            if (job && job->priority() == Job::Spare && !job->isWorked() && (job->type() == "FellTree" || job->type() == "Mine")) ids << job->id();
+        for (auto id : ids) game->jm()->deleteJob(id);
+    }
+
+    void update(Game* game, const ItemLimits& limits, const GatherManager& gathering, bool raid) {
         if (!game || GameState::tick < nextLook) return;
         nextLook = GameState::tick + Every;
         clear(game,raid || !active);
-        if (!active || raid || unsold(game) >= AllUnsold) return;
+        if (!active || raid || gathering.danger || !extra || (standing >= 0 && standing <= trees)) recall(game);
+        if (!active || raid) return;
         int idle = 0;
         for (auto* gnome : game->gm()->gnomes()) idle += !gnome->isDead() && gnome->spends() == Producers::IDLE;
+        gather(game,limits,gathering,idle);
+        if (unsold(game) >= AllUnsold) return;
         for (auto* shop : game->wsm()->workshops()) {
             if (idle <= 0) return;
             if (!shop->active() || !shop->jobList().isEmpty() || shop->crafts().isEmpty()) continue;

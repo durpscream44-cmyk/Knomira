@@ -45,6 +45,11 @@ struct TradeBoard {
         out.push_back({"trade",G::Top,"head",{cell("","Trade goods are what the colony has no use for: statues, rings, dolls.",440,G::Label),
             cell("trade_crafts",QString("Make them in free time: ") + (crafts.active ? "ON" : "OFF"),270,crafts.active ? G::On : G::Off),
             cell("trade_sells",QString("Sell them for me: ") + (sells ? "ON" : "OFF"),240,sells ? G::On : G::Off)}});
+        const bool dorm = !ColonyShelter::anchor(game).isZero();
+        const int standing = crafts.standing < 0 ? GatherManager::forest(game) : crafts.standing;
+        out.push_back({"trade",G::Top,"head",{cell("","In free time they also fetch logs and stone for the benches.",440,G::Label),
+            cell("trade_extra",crafts.extra ? QString("Extra in store: %1").arg(crafts.extra) : QString("Extra in store: none"),220,crafts.active && crafts.extra ? G::On : G::Off),
+            cell("trade_trees",QString("Trees to leave: %1 (").arg(crafts.trees) + (dorm ? QString("now %1)").arg(standing) : QString("no dorm yet)")),290,standing > crafts.trees ? G::On : G::Warn)}});
         auto* merchant = trade->merchant();
         if (merchant) {
             out.push_back({"wares",G::Body,"head",{cell("","He sells",410,G::Label),cell("","Price",100,G::Label),cell("","Has",100,G::Label),cell("","",340,G::Label)}});
@@ -79,6 +84,8 @@ struct TradeBoard {
 
     static QString hint(const QString& act) {
         if (act == "trade_crafts") return "Settlers with nothing else to do make trade goods from material that is left over.";
+        if (act == "trade_extra") return "Logs and stones to gather beyond the reserve of 30 or your target. Stone comes from a quarry or a mining reserve only.";
+        if (act == "trade_trees") return "Free settlers stop felling when this many grown trees are left within 30 tiles of the dorm. Without a dorm nobody gathers. Fruit trees and groves are never touched.";
         if (act == "trade_sells") return "Every merchant is offered all trade goods as soon as he is at the stall. The credit is yours.";
         if (act.startsWith("buy_")) return "Paid from your credit. It is put down at the market stall.";
         if (act == "sell_all") return "Down to the target you set for it, or all of it without one.";
@@ -86,9 +93,19 @@ struct TradeBoard {
         return {};
     }
 
-    QString act(Game* game, const ItemLimits& limits, const QString& rowKey, const QString& act) {
+    QString act(Game* game, const ItemLimits& limits, const QString& rowKey, const QString& act, int step = 1) {
         auto* trade = game->trade();
         if (act == "trade_crafts") { crafts.active = !crafts.active; crafts.nextLook = 0; save(); return crafts.active ? "Free settlers make trade goods from what is left over." : "No trade goods in free time."; }
+        if (act == "trade_extra") {
+            crafts.extra = (crafts.extra + 20 * step + Handicraft::MostExtra + 20) % (Handicraft::MostExtra + 20);
+            crafts.nextLook = 0; save();
+            return crafts.extra ? QString("Free settlers gather up to %1 extra logs and stones.").arg(crafts.extra) : QString("Nobody gathers for the benches.");
+        }
+        if (act == "trade_trees") {
+            crafts.trees = qBound(0,crafts.trees + 10 * step,Handicraft::MostTrees);
+            crafts.nextLook = 0; save();
+            return QString("At least %1 trees near home stay standing, unless you need wood for something else.").arg(crafts.trees);
+        }
         if (act == "trade_sells") { sells = !sells; served = 0; save(); return sells ? "Trade goods are sold to every merchant." : "You sell yourself."; }
         if (!trade->merchant()) return "There is no merchant at the stall.";
         if (act.startsWith("buy_")) {
@@ -112,9 +129,9 @@ struct TradeBoard {
     }
 
     // Returns what happened, for the log.
-    QString update(Game* game, const ItemLimits& limits, bool raid) {
+    QString update(Game* game, const ItemLimits& limits, const GatherManager& gathering, bool raid) {
         if (!game) return {};
-        crafts.update(game,limits,raid);
+        crafts.update(game,limits,gathering,raid);
         const auto* merchant = game->trade()->merchant();
         if (!merchant || !sells || served == merchant->id()) return {};
         served = merchant->id();

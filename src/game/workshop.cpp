@@ -513,7 +513,12 @@ void Workshop::onTick( quint64 tick )
 	if ( m_properties.type == "Quarry" )
 	{
 		const auto job = m_job.toStrongRef();
-		if ( !job && quarryWanted() && outputTileFree() ) m_job = createQuarryJob();
+		if ( !job && quarryWanted() && outputTileFree() )
+		{
+			m_job = createQuarryJob();
+			if ( !quarryNeeded() ) g->jm()->whenFree( m_job.toStrongRef() );
+		}
+		else if ( job && quarryNeeded() ) g->jm()->promote( job );
 		else if ( job && !job->isWorked() && !quarryWanted() ) g->jm()->deleteJob( job->id() );
 	}
 
@@ -1367,12 +1372,18 @@ bool Workshop::growingSeason()
 	return GameState::seasonString != "Winter";
 }
 
-void Workshop::ask()
+void Workshop::ask( bool whenFree )
 {
-	m_properties.askedFor = GameState::tick + Global::util->ticksPerDay;
+	if ( whenFree ) m_properties.freeUntil = GameState::tick + 900;
+	else m_properties.askedFor = GameState::tick + Global::util->ticksPerDay;
 }
 
 bool Workshop::quarryWanted() const
+{
+	return quarryNeeded() || GameState::tick < m_properties.freeUntil;
+}
+
+bool Workshop::quarryNeeded() const
 {
 	return GameState::tick < m_properties.askedFor || (int)g->inv()->itemCount( "RawStone", m_properties.bed ) < m_properties.keep;
 }

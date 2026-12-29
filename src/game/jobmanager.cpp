@@ -1407,6 +1407,15 @@ void JobManager::whenFree( const QSharedPointer<Job>& job )
 	}
 }
 
+void JobManager::promote( const QSharedPointer<Job>& job )
+{
+	if ( !job ) return;
+	auto ids = job->haulSubJobs();
+	ids.append( job->id() );
+	for ( auto id : ids )
+		if ( const auto one = m_jobList.value( id ); one && one->priority() == Job::Spare ) movePrio( one, 1 );
+}
+
 void JobManager::hurry( const QSharedPointer<Job>& job )
 {
 	if ( !job ) return;

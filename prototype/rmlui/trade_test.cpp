@@ -109,6 +109,9 @@ int main(int argc, char** argv) {
             return nullptr;
         };
         ItemLimits limits;
+        GatherManager gathering;
+        MineManager mines;
+        gathering.mines = &mines;
         ResourceBoard screen;
         screen.act(game, limits, "foot", "list_trade", 1);
         require(screen.list == ResourceBoard::Trading && TradeBoard::status(game).startsWith("No market stall") && !game->trade()->arrive(), "A merchant without a stall");
@@ -204,8 +207,8 @@ int main(int argc, char** argv) {
         require(trade->merchant(), "He is not at the stall after loading");
 
         // Selling by itself: all that is made for sale, once for each merchant.
-        std::printf("%s\n", qPrintable(screen.trade.update(game, limits, false)));
-        require(trade->credit() == credit + 5 * 25 + 2 * 150 && screen.trade.update(game, limits, false).isEmpty(), "The trade goods were not sold");
+        std::printf("%s\n", qPrintable(screen.trade.update(game, limits, gathering, false)));
+        require(trade->credit() == credit + 5 * 25 + 2 * 150 && screen.trade.update(game, limits, gathering, false).isEmpty(), "The trade goods were not sold");
 
         // He leaves, the stall is free, and the next one comes by himself.
         trade->visitor()->setLeavesOn(GameState::tick);
@@ -237,7 +240,7 @@ int main(int argc, char** argv) {
         int lowest = start;
         bool spare = false;
         for (int i = 0; i < 400 && planks() >= Handicraft::reserve(limits, "Plank") + 1; ++i) {
-            crafts.update(game, limits, false);
+            crafts.update(game, limits, gathering, false);
             for (const auto& job : carver->jobList()) spare |= job.spare;
             if (const auto job = carver->currentJob()) require(job->priority() == Job::Spare, "Work for the market goes before other work");
             run(50);
@@ -246,13 +249,13 @@ int main(int argc, char** argv) {
         std::printf("Free time: %d planks became %d, %d pieces for the market\n", start, lowest, Handicraft::unsold(game) - sold);
         require(spare && Handicraft::unsold(game) > sold + 2 && lowest >= Handicraft::reserve(limits, "Plank"), "Nothing was made, or too much was used");
 
-        require(!trade->goods().isEmpty() && std::any_of(trade->goods().begin(), trade->goods().end(), [](const Trade::Good& good) { return good.trade; }), "Goods on the bench cannot be sold");
+        require(until([&] { const auto all = trade->goods(); return std::any_of(all.begin(), all.end(), [](const Trade::Good& good) { return good.trade; }); }, 3000), "Goods on the bench cannot be sold");
 
         // Any other work goes first, and a real order pushes it aside.
         for (int i = 0; i < 20; ++i) inv->createItem(home, "Plank", "Pine");
         run(100);
         crafts.nextLook = 0;
-        require(until([&] { crafts.nextLook = 0; crafts.update(game, limits, false); return !carver->jobList().isEmpty(); }, 2000), "No new order");
+        require(until([&] { crafts.nextLook = 0; crafts.update(game, limits, gathering, false); return !carver->jobList().isEmpty(); }, 2000), "No new order");
         const auto own = WorkshopOrder::queue(carver, inv, "PuzzleBox", {}, false);
         require(own == WorkshopOrder::Result::Queued, "Could not order a box");
         crafts.clear(game, false);
@@ -265,8 +268,72 @@ int main(int argc, char** argv) {
         require(until([&] { return carver->jobList().isEmpty(); }, 6000), "The box was never made");
         run(600);
         crafts.nextLook = 0;
-        crafts.update(game, limits, false);
+        crafts.update(game, limits, gathering, false);
         require(carver->jobList().isEmpty(), "Switched off, but still ordering");
+
+        // Free settlers fetch logs, but the forest keeps its trees.
+        crafts.active = true;
+        crafts.gather(game, limits, gathering, 5);
+        require(!crafts.standing, "Without a dorm there is no place to count trees from");
+        QList<QPair<Position, bool>> floor;
+        for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) if (const Position at(home.x + x, home.y + y, home.z); world->isWalkableGnome(at)) floor.append({at, true});
+        require(!floor.isEmpty(), "No floor for a dorm");
+        game->rm()->addRoom(floor.first().first, floor, RoomType::Dorm);
+        const auto base = ColonyShelter::base(game);
+        for (int planted = 0, r = 6; r < 25 && planted < 14; ++r) for (int i = 0; i < 8 * r && planted < 14; i += 3) {
+            const int side = i / (2 * r), along = i % (2 * r) - r;
+            Position at(base.x + (side == 0 ? along : side == 1 ? r : side == 2 ? -along : -r), base.y + (side == 0 ? -r : side == 1 ? along : side == 2 ? r : -along), base.z);
+            if (at.x < 3 || at.y < 3 || at.x > Global::dimX - 4 || at.y > Global::dimY - 4 || !world->isWalkableGnome(at) || world->plants().contains(at.toInt()) || game->wsm()->workshopAt(at) || game->spm()->getStockpileAtPos(at)) continue;
+            world->plantTree(at, "PineTree", true);
+            ++planted;
+        }
+        const int forest = GatherManager::forest(game);
+        require(forest >= 10, "No forest for the test");
+        for (auto id : inv->getClosestItems(base, true, QString("RawWood"), QString("any"), 1000)) inv->destroyObject(id);
+        const auto marked = [&](const char* type, int priority) { int count = 0; for (const auto& job : game->jm()->allJobs()) count += job->type() == type && job->priority() == priority; return count; };
+        crafts.trees = forest;
+        crafts.nextLook = 0;
+        crafts.update(game, limits, gathering, false);
+        require(!marked("FellTree", Job::Spare), "The last trees are felled");
+        // No bench here saws logs, so nobody needs them.
+        crafts.trees = forest - 4;
+        crafts.gather(game, limits, gathering, 5);
+        require(!marked("FellTree", Job::Spare), "Logs for nobody");
+        auto* saw = shop("Sawmill");
+        require(saw && Handicraft::useful(game, "RawWood"), "Logs are of no use with a sawmill");
+        crafts.gather(game, limits, gathering, 5);
+        const int first = marked("FellTree", Job::Spare);
+        require(first > 0 && first <= 3, "Nobody is sent for logs, or everyone is");
+        // Somebody needs wood after all: the same trees become ordinary work.
+        QString why;
+        gathering.gather(game, "RawWood", 200, false, why);
+        require(!marked("FellTree", Job::Spare) && marked("FellTree", 0) >= first, "Wood that is needed waits for idle hands");
+        QList<unsigned int> wrong;
+        for (const auto& job : game->jm()->allJobs()) if (job->type() == "FellTree") wrong << job->id();
+        for (auto id : wrong) game->jm()->deleteJob(id);
+        crafts.gather(game, limits, gathering, 5);
+        require(marked("FellTree", Job::Spare) > 0, "Nobody is sent again");
+        Handicraft::recall(game);
+        require(!marked("FellTree", Job::Spare), "Nobody is called back");
+        for (int i = 0; i < 400 && GatherManager::forest(game) > crafts.trees; ++i) { crafts.update(game, limits, gathering, false); run(50); }
+        for (int i = 0; i < 60; ++i) { crafts.update(game, limits, gathering, false); run(50); }
+        std::printf("Forest: %d trees, %d to leave, %d left, %d logs\n", forest, crafts.trees, GatherManager::forest(game), int(inv->itemCount("RawWood", "any")));
+        require(GatherManager::forest(game) == crafts.trees, "Too many trees felled, or too few");
+        // The limits, as buttons.
+        require(screen.act(game, limits, "trade", "trade_trees", 1).contains(QString::number(crafts.trees)) && crafts.trees == forest + 6, "The tree limit does not move");
+        crafts.extra = Handicraft::MostExtra;
+        require(screen.act(game, limits, "trade", "trade_extra", 1).startsWith("Nobody") && !crafts.extra, "Gathering cannot be switched off");
+        Handicraft again;
+        again.restore();
+        require(!again.extra && again.trees == crafts.trees, "The limits are not saved");
+        crafts.active = false;
+
+        // A quarry works for them too, and goes back to ordinary work when stone is needed.
+        {
+            auto* carve = shop("Stonecarver");
+            auto* cut = shop("Stonecutter");
+            require(carve && cut && Handicraft::useful(game, "RawStone") && !Handicraft::useful(game, "RawSoil"), "Stone is of no use with a stonecarver");
+        }
 
         // Every recipe for the market can be ordered somewhere and has a value.
         for (const auto& item : Trade::tradeGoods()) {
