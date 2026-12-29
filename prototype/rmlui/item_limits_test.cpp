@@ -342,7 +342,10 @@ std::fflush(stdout); }
                 for (auto& item : inv->allItems()) if (const auto id = item.itemSID(); Cooking::eats(id) || Cooking::drinks(id) || id == "Grain" || id == "Flour" || id == "Meat" || id == "Egg") ids << item.id();
                 for (auto id : ids) inv->destroyObject(id);
             };
-            const auto give = [&](const char* item, const char* material, int n) { for (int i = 0; i < n; ++i) inv->createItem(where, QString(item), QString(material)); };
+            // Not on the output of a workshop, which would count as full.
+            Position spot = where;
+            for (auto* g : game->gm()->gnomes()) if (spot == Position(kitchen->outputPos()) || spot == Position(distillery->outputPos())) spot = g->getPos();
+            const auto give = [&](const char* item, const char* material, int n) { for (int i = 0; i < n; ++i) inv->createItem(spot, QString(item), QString(material)); };
             const auto all = [&](const char* item) { return int(inv->itemCount(QString(item), "any")); };
             const auto look = [&](const QMap<QString,int>& kept = {}) { orders.nextCheck = 0; orders.update(game, kept); };
             const auto passes = [&](auto done, int rounds) { for (int i = 0; i < rounds && !done(); ++i) { look(); for (auto* g : game->gm()->gnomes()) { g->addNeed("Hunger", 100); g->addNeed("Thirst", 100); g->addNeed("Sleep", 100); } advance(manager, 60); } return bool(done()); };
@@ -377,7 +380,8 @@ std::fflush(stdout); }
             // An amount the player wants to keep is kept.
             orders.needs.mealSetting = 50;
             look({{"Flour", 100}});
-            require(kitchen->jobList().isEmpty() || !std::any_of(kitchen->jobList().first().requiredItems.begin(), kitchen->jobList().first().requiredItems.end(), [](const auto& need) { return need.itemSID == "Flour"; }), "Used flour the player keeps");
+            const auto kept = kitchen->jobList();
+            for (const auto& job : kept) for (const auto& need : job.requiredItems) require(need.itemSID != "Flour", "Used flour the player keeps");
             // Berries become wine when there is no fruit, and the choice is saved.
             wipe();
             while (!kitchen->jobList().isEmpty()) kitchen->cancelJob(kitchen->jobList().first().id);

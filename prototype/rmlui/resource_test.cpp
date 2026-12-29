@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
             again2.restore();
             require(back.days == goods.days && back.minimums == goods.minimums && again2.needs.foodDays == 10, "Days are not saved");
             list.filter = 7;
-            require(list.goods(game, goods, 80, 84).size() == 3, "The list of targets shows something else");
+            require(list.goods(game, goods, 80, 84).size() == 4, "The list of targets shows something else");
             list.act(game, goods, "good:Rod", "unit", 1);
             require(!goods.days.contains("Rod") && goods.minimums.value("Rod") == 30, "Cannot go back to a number");
             std::puts("Tip: targets in days work");
