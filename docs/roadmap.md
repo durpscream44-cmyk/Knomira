@@ -44,6 +44,10 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Trade screen for merchants | done (T157) |
 | Goods for the market in free time | done (T158) |
 | Gathering for the market in free time | done (T159) |
+| The wild forest grows back | done (T160) |
+| Any dish from what is there, meals in free time | done (T160) |
+| Festivals and parties | open, next |
+| Caravans the player sends out, neighboring kingdoms, more kinds of raids | open |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
 | Crossbows and equipment | done (T140) |
 | Build menu for everything, emergencies first | done (T141) |

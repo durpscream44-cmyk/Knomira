@@ -29,7 +29,7 @@ public:
 	void onTick( bool dayChanged );
 	QVariantMap serialize() const;
 
-	/** @brief One day of sprouting. Returns the number of new saplings. */
+	/** @brief One day of sprouting. Saplings with no room left for their crown die. Returns the number of new ones. */
 	int sprout();
 	/** @brief Whether a wild tree could take root here. */
 	bool canRoot( const Position& pos ) const;

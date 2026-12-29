@@ -354,9 +354,14 @@ std::fflush(stdout); }
             require(passes([&] { return all("Sausage") >= 4; }, 400), "The meat was never cooked");
             // Food short, but turning two pieces into one does not help.
             wipe();
-            give("Vegetable", "Potato", 6);
+            give("Fruit", "Apple", 6);
             look();
             require(kitchen->jobList().isEmpty(), "Cooked food away while it was short");
+            // A colony that lives on fruit alone has something to cook as well.
+            wipe();
+            orders.needs.foodSetting = 10; orders.needs.mealSetting = 4;
+            give("Fruit", "Strawberry", 100);
+            require(passes([&] { return all("FruitPreserve") >= 4; }, 600), "Fruit is never cooked");
             // Enough to eat: with free hands, up to the number of meals.
             orders.needs.foodSetting = 10; orders.needs.mealSetting = 5;
             wipe();

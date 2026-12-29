@@ -121,6 +121,15 @@ bool Forest::canRoot( const Position& pos ) const
 
 int Forest::sprout()
 {
+	// Under the crown of another tree a sapling would stay small for ever.
+	QList<Position> crowded;
+	for ( auto& plant : g->w()->plants() )
+	{
+		const auto pos = plant.getPos();
+		if ( plant.isTree() && !plant.matureWood() && !( g->w()->getTile( pos ).flags & TileFlag::TF_GROVE ) && !Plant::testLayoutMulti( plant.plantID(), pos, g ) ) crowded.append( pos );
+	}
+	for ( const auto& pos : crowded ) g->w()->removePlant( pos );
+
 	const auto now = standing();
 	int born       = 0;
 	for ( auto one = m_full.begin(); one != m_full.end(); ++one )

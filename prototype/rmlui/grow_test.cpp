@@ -309,6 +309,16 @@ int main(int argc, char** argv) {
                 if (const Position by(at.x + x, at.y + y, at.z); by.valid())
                     require(!(world->getTileFlag(by) & (TileFlag::TF_WORKSHOP + TileFlag::TF_STOCKPILE + TileFlag::TF_ROOM + TileFlag::TF_FARM)), "A tree too close to the colony");
         }
+        // One whose crown has no room dies.
+        {
+            Position small;
+            for (auto& plant : world->plants()) if (plant.isTree()) { small = plant.getPos(); break; }
+            Position over(small.x, small.y, small.z + 1);
+            world->setTileFlag(over, TileFlag::TF_OCCUPIED);
+            forest->sprout();
+            require(!world->plants().contains(small.toInt()), "A crowded sapling lives on");
+            world->clearTileFlag(over, TileFlag::TF_OCCUPIED);
+        }
         const int young = wild(false);
         run(3000);
         require(!count("Vegetable", "Potato") && farm->jobList().size() == 1, "Grows in winter");
