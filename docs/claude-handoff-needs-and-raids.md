@@ -468,7 +468,7 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Merchants** (`Trade`): they used to come only by an invitation this build has no screen for. With a market stall one now comes after two days and then every ten days, give or take three, stays two days and never sets out during a raid alert. Wood, ore, animals, seeds, and a new one with goods of all kinds (bars, cloth, bandages, coal, gems, leather, dye).
 - **Trade list**: Resources (N), Trade. Buying and selling happen at once and go through a credit that stays for the next merchant. He can spend 1500 on a visit, 500 more each year, and what you buy he can spend again. His prices are always above what he pays himself. "Sell all" stops at your target. "Sell them for me" sells all trade goods to every merchant.
 - Sold are free pieces in stockpiles, trade goods also from the output of a workshop. Bought goods lie at the stall. The arrival is in the alert list without stopping the game.
-- Fixed: a merchant whose stall was taken down crashed the game when he wanted to leave or go there.
+- Fixed: a merchant whose stall was taken down would have crashed the game when he wanted to leave or go there.
 - `trade_test`.
 
 ## T158: Goods for the market in free time
