@@ -392,6 +392,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     // With 2 there is no material to start with, with 3 nobody fetches any in free time either.
                     if (qEnvironmentVariableIntValue("KNOMIRA_MARKET")) {
                         const auto from = tiles.first();
+                        const auto ground = shelter.homeGround(game);   // clear of the gates
                         for (const QString type : {"MarketStall","Woodcarver","Stonecarver","Stonecutter","Bonecarver","Sawmill","Quarry"}) {
                             bool built = false;
                             const int low = type == "Quarry" ? -4 : -2, high = type == "Quarry" ? 5 : 3;
@@ -401,7 +402,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                                 bool clear = true;
                                 for (int y = low; clear && y <= high; ++y) for (int x = low; clear && x <= high; ++x) {
                                     Position tile(middle.x + x,middle.y + y,middle.z);
-                                    clear = game->w()->isWalkableGnome(tile) && !game->w()->plants().contains(tile.toInt()) && !game->wsm()->workshopAt(tile) && !game->spm()->getStockpileAtPos(tile) && !game->fm()->getFarmAtPos(tile) && !game->inv()->countItemsAtPos(tile);
+                                    clear = ground.contains(tile.toInt()) && game->w()->isWalkableGnome(tile) && !game->w()->plants().contains(tile.toInt()) && !game->wsm()->workshopAt(tile) && !game->spm()->getStockpileAtPos(tile) && !game->fm()->getFarmAtPos(tile) && !game->inv()->countItemsAtPos(tile);
                                 }
                                 // A quarry needs bare rock, which few homes stand on.
                                 if (clear && type == "Quarry") for (int y = low; y <= high; ++y) for (int x = low; x <= high; ++x) {
@@ -419,7 +420,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                             QList<QPair<Position,bool>> room;
                             for (int r = 3; r < 30 && room.size() < 64; ++r) for (int dy = -r; dy <= r && room.size() < 64; ++dy) for (int dx = -r; dx <= r && room.size() < 64; ++dx) {
                                 Position at(from.x + dx,from.y + dy,from.z);
-                                if (qMax(abs(dx),abs(dy)) != r || !game->w()->isWalkableGnome(at) || game->w()->plants().contains(at.toInt()) || game->wsm()->workshopAt(at) || game->spm()->getStockpileAtPos(at) || game->fm()->getFarmAtPos(at)) continue;
+                                if (qMax(abs(dx),abs(dy)) != r || !ground.contains(at.toInt()) || !game->w()->isWalkableGnome(at) || game->w()->plants().contains(at.toInt()) || game->wsm()->workshopAt(at) || game->spm()->getStockpileAtPos(at) || game->fm()->getFarmAtPos(at)) continue;
                                 room.append({at,true});
                             }
                             if (!room.isEmpty()) {

@@ -115,6 +115,20 @@ static void raidCycle(GameManager& manager, Room* dorm, Position corner) {
 
     ColonyShelter shelter;
     shelter.toggleGate(game, gate);
+    {
+        // A stockpile laid over the gate later gives the tile back, with whatever lies on it. Anything else is reported.
+        game->spm()->addStockpile(gate, {{gate, true}});
+        require(game->spm()->getStockpileAtPos(gate), "No stockpile on the gate");
+        for (int i = 0; i < 3; ++i) game->inv()->createItem(gate, "RawWood", "Pine");
+        shelter.clearGates(game);
+        require(!game->spm()->getStockpileAtPos(gate) && !(game->w()->getTile(gate).flags & TileFlag::TF_STOCKPILE) && shelter.obstructed.isEmpty() && shelter.status.startsWith("Took the gate"), "A stockpile lies on the gate");
+        game->w()->setTileFlag(gate, TileFlag::TF_NOPASS);
+        shelter.clearGates(game);
+        require(shelter.obstructed.size() == 1 && shelter.status.contains("cannot be closed"), "A blocked gate is not reported");
+        game->w()->clearTileFlag(gate, TileFlag::TF_NOPASS);
+        shelter.clearGates(game);
+        require(shelter.obstructed.isEmpty(), "The gate is still reported");
+    }
     for (int i = 0; i < 100 && game->w()->plants().contains(gate.toInt()); ++i) { feed(); advance(manager, 60); }
     require(!game->w()->plants().contains(gate.toInt()), "The bush in the gate was not removed");
     require(shelter.gates.size() == 1 && shelter.check(game).isEmpty(), "Walled dorm is not a valid shelter");

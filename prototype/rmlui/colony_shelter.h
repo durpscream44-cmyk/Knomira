@@ -18,6 +18,8 @@
 #include "../../src/game/room.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/squadtactics.h"
+#include "../../src/game/stockpile.h"
+#include "../../src/game/stockpilemanager.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/world.h"
 #include <QHash>
@@ -43,6 +45,7 @@ struct ColonyShelter {
     // Ground enclosed when the wall was last whole, used to find a new gap.
     QSet<unsigned int> area;
     quint64 nextPatrol = 0;
+    QSet<unsigned int> obstructed;   // gates with something on them no wall can be built over
 
     bool active() const { return phase != Phase::Open && phase != Phase::Opening; }
 
@@ -175,6 +178,22 @@ struct ColonyShelter {
         if (open > material(game, "Block").second && open > material(game, "Plank").second)
             return QString("Needs %1 matching blocks or planks to close the gates.").arg(open);
         return {};
+    }
+
+    // A pile, bench, field or room laid over a gate would keep it from closing. Better known before the raid.
+    void clearGates(Game* game) {
+        for (auto gate : gates) {
+            if (game->spm()->getStockpileAtPos(gate)) {
+                game->spm()->removeTile(gate);
+                say(QString("Took the gate at %1 %2 out of a stockpile. It could not have been closed.").arg(gate.x).arg(gate.y));
+            }
+            const bool stuck = game->w()->isWalkableGnome(gate) && (game->wsm()->workshopAt(gate) || game->rm()->getRoomAtPos(gate) || (game->w()->getTile(gate).flags & (TileFlag::TF_GROVE + TileFlag::TF_FARM + TileFlag::TF_NOPASS)));
+            if (!stuck) obstructed.remove(gate.toInt());
+            else if (!obstructed.contains(gate.toInt())) {
+                obstructed.insert(gate.toInt());
+                say(QString("The gate at %1 %2 cannot be closed: something was built or planted on it. Clear it, or raiders walk in.").arg(gate.x).arg(gate.y));
+            }
+        }
     }
 
     static Position homeTile(Game* game) { return home(game); }
@@ -327,6 +346,7 @@ private:
     void patrol(Game* game) {
         if (gates.isEmpty() || GameState::tick < nextPatrol) return;
         nextPatrol = GameState::tick + 600;
+        if (phase == Phase::Open) clearGates(game);
         const auto start = home(game);
         if (start.isZero()) return;
         const auto before = gates;
