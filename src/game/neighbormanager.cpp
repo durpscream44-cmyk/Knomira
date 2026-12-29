@@ -21,7 +21,11 @@
 #include "neighbormanager.h"
 #include "game.h"
 
+#include "overworld.h"
+#include "newgamesettings.h"
 #include "../base/gamestate.h"
+#include "../base/global.h"
+#include "../base/logger.h"
 #include "../base/util.h"
 #include "../game/eventmanager.h"
 #include "../gui/strings.h"
@@ -82,6 +86,7 @@ QVariantMap NeighborKingdom::serialize()
 	out.insert( "Military", (int)military );
 	out.insert( "NextRaid", nextRaid );
 	out.insert( "NextTrader", nextTrader );
+	out.insert( "Realm", realm );
 
 	return out;
 }
@@ -102,6 +107,7 @@ void NeighborKingdom::deserialize( QVariantMap in )
 	military        = (KingdomMilitary)in.value( "Military" ).toInt();
 	nextRaid        = in.value( "NextRaid" ).value<quint64>();
 	nextTrader      = in.value( "NextTrader" ).value<quint64>();
+	realm           = in.value( "Realm", -1 ).toInt();
 }
 
 /// @brief Serialises all kingdoms into a QVariantList.
@@ -165,6 +171,66 @@ void NeighborManager::addRandomKingdom( KingdomType type )
 	m_kingdoms.append( nk );
 }
 
+void NeighborManager::init()
+{
+	auto& world = *g->overworld();
+	const auto wanted = Overworld::chosen;
+	Overworld::chosen.clear();
+	// A colony from before there was a world gets one around it, the same each time until it is saved.
+	if ( !world.load( GameState::overworld ) && ( GameState::tick > 1 || !world.load( wanted ) ) )
+	{
+		Overworld::Settings settings;
+		settings.seed = quint32( qHash( GameState::kingdomName, size_t( 7 ) ) % 1000000 );
+		if ( GameState::tick <= 1 && Global::newGameSettings ) settings.seed = Global::newGameSettings->seed().toUInt();
+		world.generate( settings );
+	}
+	if ( !world.settled() )
+	{
+		const auto place = world.suggest();
+		world.settle( place.first, place.second, GameState::kingdomName );
+	}
+	adopt();
+}
+
+void NeighborManager::adopt()
+{
+	auto& world = *g->overworld();
+	if ( world.isEmpty() ) return;
+	const auto old = m_kingdoms;
+	m_kingdoms.clear();
+	QSet<unsigned int> taken;
+	int count[2] = { 0, 0 };
+	for ( const auto& near : world.neighbors() )
+	{
+		const auto& realm  = world.realms().at( near.realm );
+		const bool goblins = realm.folk == Overworld::Goblins;
+		if ( count[goblins] >= Near || ( goblins && GameState::peaceful ) ) continue;
+		++count[goblins];
+		NeighborKingdom nk;
+		const auto type = goblins ? KingdomType::GOBLIN : KingdomType::GNOME;
+		// The same kingdom as before, or for older saves any of its kind that belongs to no realm yet.
+		const NeighborKingdom* before = nullptr;
+		for ( const auto& one : old )
+			if ( one.realm == near.realm ) before = &one;
+		for ( const auto& one : old )
+			if ( !before && one.realm < 0 && one.type == type && !taken.contains( one.id ) ) before = &one;
+		if ( before ) nk = *before;
+		else nk.id = GameState::createID();
+		const bool known = nk.realm == near.realm;
+		nk.realm         = near.realm;
+		nk.name          = realm.name;
+		nk.type          = type;
+		nk.distance      = qBound( 24, near.hours, 400 );
+		nk.wealth        = KingdomWealth( near.wealth );
+		nk.military      = KingdomMilitary( near.military );
+		nk.economy       = KingdomEconomy( realm.craft );
+		if ( !known ) nk.attitude = realm.toPlayer;
+		if ( goblins && !nk.nextRaid ) nk.nextRaid = GameState::tick + 60 * Global::util->ticksPerDayRandomized( 10 );
+		taken.insert( nk.id );
+		m_kingdoms.append( nk );
+	}
+}
+
 /// @brief Per-tick update: triggers raid events for goblin kingdoms whose nextRaid tick has passed.
 /// @param tickNumber    Current game tick.
 /// @param seasonChanged Unused.
@@ -173,12 +239,26 @@ void NeighborManager::addRandomKingdom( KingdomType type )
 /// @param minuteChanged Unused.
 void NeighborManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayChanged, bool hourChanged, bool minuteChanged )
 {
+	// The world goes on: one step each season, and word of it reaches the colony.
+	if ( seasonChanged && !g->overworld()->isEmpty() )
+	{
+		const auto news = g->overworld()->step();
+		adopt();
+		QSet<int> known;
+		for ( const auto& kingdom : m_kingdoms ) known.insert( kingdom.realm );
+		for ( const auto& event : news )
+			if ( event.weight >= 3 || ( event.weight == 2 && ( known.contains( event.a ) || known.contains( event.b ) ) ) )
+				Global::logger().log( LogType::COLONY, "News from the world: " + event.text, 0 );
+	}
 	for ( auto& kingdom : m_kingdoms )
 	{
 		if ( kingdom.type == KingdomType::GOBLIN && GameState::tick >= kingdom.nextRaid )
 		{
 			g->m_eventManager->addRaidEvent( kingdom );
-			kingdom.nextRaid = GameState::tick + Global::util->ticksPerDayRandomized( 10 ) * Global::util->daysPerSeason * 4;
+			// As many raids a year as five kingdoms would send, however many there are.
+			int raiders = 0;
+			for ( const auto& one : m_kingdoms ) raiders += one.type == KingdomType::GOBLIN;
+			kingdom.nextRaid = GameState::tick + Global::util->ticksPerDayRandomized( 10 ) * Global::util->daysPerSeason * 4 * qBound( 1, raiders, Near ) / Near;
 		}
 	}
 }

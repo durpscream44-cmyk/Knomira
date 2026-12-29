@@ -76,6 +76,7 @@
 #include "work_priorities.h"
 #include "jobs_grid.h"
 #include "line_chart.h"
+#include "atlas.h"
 #include "resource_board.h"
 #include "grow_manager.h"
 #include "stockpile_defaults.h"
@@ -262,15 +263,17 @@ bool LoadFont() {
 
 constexpr std::array<const char*, 4> MenuButtonIds{"new_game", "load_game", "settings", "quit"};
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-constexpr std::array<const char*, 97> WorldButtonIds{
+constexpr std::array<const char*, 98> WorldButtonIds{
     "alert_goto", "alert_pause", "world_pause", "world_resume", "world_normal", "world_fast",
-    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "fields_swap", "fields_extra_less", "fields_extra_more", "grow_surplus", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
+    "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "fields_swap", "fields_extra_less", "fields_extra_more", "grow_surplus", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "atlas_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation", "cycle_pasture_animal",
     "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed",
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", 
     "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
-constexpr std::array<const char*, 5> EmbarkButtonIds{
-    "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back"};
+constexpr std::array<const char*, 15> EmbarkButtonIds{
+    "embark_start", "embark_settlers", "embark_name", "atlas_suggest", "embark_back", "embark_seed", "atlas_size", "atlas_kingdoms",
+    "atlas_people", "atlas_monsters", "atlas_years", "atlas_place", "atlas_realms", "atlas_legends", "atlas_history"};
+constexpr std::array<const char*, 6> AtlasButtonIds{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_home", "atlas_close"};
 constexpr std::array<const char*, 4> EmbarkNames{
     "Knomira Colony", "Cedar Hollow", "Amber Vale", "Stonebrook"};
 #endif
@@ -378,6 +381,7 @@ public:
         planGame_ = nullptr;
         CloseJobs();
         CloseSquads();
+        CloseAtlas();
         board_ = {};
         historyPage_ = 0;
         historyMode_ = 0;
@@ -722,6 +726,7 @@ public:
         if (game) label("haul_beasts",game->packs()->automatic ? "Animals pull carts ON" : "Animals pull carts OFF");
         if (jobsOpen_) RefreshJobs();
         if (squadsOpen_) RefreshSquads();
+        if (atlasOpen_ && atlasEvents_ != AtlasWorld().events().size()) RefreshAtlas();
         label("fields_swap",fields_.swap ? "Swap spare fields for a farmstead ON" : "Swap spare fields for a farmstead OFF");
         label("fields_extra",fields_.surplus ? "Fields grow " + std::to_string(fields_.surplus) + " percent more than needed." : std::string("Fields grow what the colony needs."));
         label("grow_surplus",grow_.enabled ? "Large workshops use leftovers ON" : "Large workshops use leftovers OFF");
@@ -893,6 +898,143 @@ public:
             if (element->GetInnerRML() != advice) element->SetInnerRML(advice);
     }
 
+    // ---- the world: chosen before there is a colony, looked at afterwards
+
+    const Overworld& AtlasWorld() const {
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        return atlasOpen_ && game ? *game->overworld() : atlas_.draft;
+    }
+
+    void OpenAtlas() {
+        auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!worldViewActive_ || !document_ || worldIoPending_ || !game || game->overworld()->isEmpty()) return;
+        if (jobsOpen_) CloseJobs();
+        if (squadsOpen_) CloseSquads();
+        atlasOpen_ = true;
+        atlasButton_ = 0;
+        atlas_.x = game->overworld()->homeX(); atlas_.y = game->overworld()->homeY();
+        atlas_.tab = Atlas::Place;
+        worldHudIndex_ = -1;
+        worldPointerPressed_ = false;
+        if (auto* screen = document_->GetElementById("atlas_screen")) screen->SetProperty("display","block");
+        RefreshAtlas();
+        FocusAtlas();
+    }
+
+    void CloseAtlas() {
+        if (!atlasOpen_) return;
+        atlasOpen_ = false;
+        if (document_)
+            if (auto* screen = document_->GetElementById("atlas_screen")) screen->SetProperty("display","none");
+        requestUpdate();
+    }
+
+    void FocusAtlas() {
+        if (auto* button = document_ ? document_->GetElementById(AtlasButtonIds[size_t(atlasButton_)]) : nullptr) button->Focus(true);
+        requestUpdate();
+    }
+
+    void RefreshAtlas(bool map = true) {
+        if (!document_ || !context_ || (!atlasOpen_ && !showingEmbark_)) return;
+        const auto& world = AtlasWorld();
+        if (world.isEmpty()) return;
+        const auto put = [&](const char* id, const std::string& text) { if (auto* e = document_->GetElementById(id)) if (e->GetInnerRML() != text) e->SetInnerRML(text); };
+        const auto show = [&](const char* id, const char* how) { if (auto* e = document_->GetElementById(id)) e->SetProperty("display",how); };
+        show("atlas_setup",atlasOpen_ ? "none" : "block");
+        show("atlas_view",atlasOpen_ ? "flex" : "none");
+        put("atlas_title",atlasOpen_ ? "The world, year " + std::to_string(world.year()) : "Choose a place in the world");
+        const auto window = context_->GetDimensions();
+        const float room = float(window.y) - 56.f - (atlasOpen_ ? 60.f : 102.f);
+        const float high = std::min(room,float(window.x) * .64f * float(world.height()) / float(world.width())), wide = high * float(world.width()) / float(world.height());
+        const auto size = [&](const char* id, float w, float h) { if (auto* e = document_->GetElementById(id)) { e->SetProperty("width",std::to_string(int(w)) + "px"); e->SetProperty("height",std::to_string(int(h)) + "px"); } };
+        size("atlas_box",wide,high);
+        size("atlas_side",float(window.x) - wide - 42.f,room);
+        if (auto* foot = document_->GetElementById("atlas_foot")) foot->SetProperty("top",std::to_string(window.y - (atlasOpen_ ? 50 : 92)) + "px");
+        atlasWindow_ = window;
+        if (map) {
+            if (auto* element = WorldMap::From(document_->GetElementById("atlas_map"))) element->Set(atlas_.picture(world));
+            std::string labels;
+            for (const auto& realm : world.realms()) {
+                if (realm.fell >= 0) continue;
+                const auto& seat = world.towns()[realm.capital];
+                labels += "<div class='atlas_label' style='left:" + std::to_string((seat.x + .5f) * 100.f / float(world.width())) + "%;top:" + std::to_string((seat.y + 1.4f) * 100.f / float(world.height())) + "%;'>" + EscapeRmlText(realm.people) + "</div>";
+            }
+            if (world.settled()) labels += "<div class='atlas_label' style='left:" + std::to_string((world.homeX() + .5f) * 100.f / float(world.width())) + "%;top:" + std::to_string((world.homeY() + 1.6f) * 100.f / float(world.height())) + "%;color:#ffd84a;'>" + EscapeRmlText(world.homeName()) + "</div>";
+            put("atlas_labels",labels);
+            atlasEvents_ = world.events().size();
+        }
+        put("atlas_text",atlas_.text(world));
+        static constexpr std::array<const char*, 4> tabs{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history"};
+        for (int i = 0; i < 4; ++i) if (auto* e = document_->GetElementById(tabs[size_t(i)])) e->SetClass("atlas_on",atlas_.tab == i);
+        if (!atlasOpen_) {
+            for (const char* id : {"embark_seed", "atlas_size", "atlas_kingdoms", "atlas_people", "atlas_monsters", "atlas_years"}) put(id,EscapeRmlText(atlas_.label(id)));
+            put("embark_name",std::string("Name: ") + EmbarkNames[size_t(embarkNameIndex_)]);
+            put("embark_settlers","Settlers: " + std::to_string(embarkSettlers_));
+            if (auto* start = document_->GetElementById("embark_start")) start->SetClass("atlas_no",!world.refusal(atlas_.x,atlas_.y).isEmpty());
+        }
+        requestUpdate();
+    }
+
+    void AtlasAct(const std::string& id) {
+        if (id == "atlas_open") { OpenAtlas(); return; }
+        if (!atlasOpen_ && !showingEmbark_) return;
+        if (id == "atlas_close") { CloseAtlas(); return; }
+        if (id == "atlas_home") { atlas_.x = AtlasWorld().homeX(); atlas_.y = AtlasWorld().homeY(); atlas_.tab = Atlas::Place; }
+        else if (id == "atlas_place") atlas_.tab = Atlas::Place;
+        else if (id == "atlas_realms") atlas_.tab = Atlas::Realms;
+        else if (id == "atlas_legends") atlas_.tab = Atlas::Legends;
+        else if (id == "atlas_history") atlas_.tab = Atlas::History;
+        else if (atlasOpen_) return;
+        else if (id == "atlas_suggest") atlas_.suggest();
+        else atlas_.change(QString::fromStdString(id));
+        RefreshAtlas();
+        if (auto* text = document_->GetElementById("atlas_text")) text->SetScrollTop(0.f);
+    }
+
+    void AtlasPick(int x, int y) {
+        if (!AtlasWorld().inside(x,y)) return;
+        atlas_.x = x; atlas_.y = y;
+        atlas_.tab = Atlas::Place;
+        RefreshAtlas();
+        if (auto* text = document_->GetElementById("atlas_text")) text->SetScrollTop(0.f);
+    }
+
+    // Moves the chosen place with Shift and the arrows. In the colony the screen also owns every other key.
+    bool AtlasKey(QKeyEvent* event) {
+        const int key = event->key();
+        const int dx = key == Qt::Key_Left ? -1 : key == Qt::Key_Right ? 1 : 0, dy = key == Qt::Key_Up ? -1 : key == Qt::Key_Down ? 1 : 0;
+        if ((event->modifiers() & Qt::ShiftModifier) && (dx || dy)) { AtlasPick(atlas_.x + dx,atlas_.y + dy); return true; }
+        if (!atlasOpen_) return false;
+        if (dx || dy || key == Qt::Key_Tab || key == Qt::Key_Backtab) AtlasMove(dx + dy < 0 || key == Qt::Key_Backtab ? -1 : 1);
+        else if (event->isAutoRepeat()) return true;
+        else if (key == Qt::Key_Escape || controls_.keyMatches("world_map",KnomiraInput::Profile::normalizeKey(key,int(event->modifiers() & ~Qt::KeypadModifier)))) CloseAtlas();
+        else if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space) AtlasAct(AtlasButtonIds[size_t(atlasButton_)]);
+        return true;
+    }
+
+    void AtlasMove(int direction) {
+        atlasButton_ = (atlasButton_ + direction + int(AtlasButtonIds.size())) % int(AtlasButtonIds.size());
+        FocusAtlas();
+    }
+
+    // The right stick moves the chosen place.
+    void AtlasStick(const QSet<QString>& held, qint64 now) {
+        const int direction = held.contains("RSUp") ? 1 : held.contains("RSDown") ? 2 : held.contains("RSLeft") ? 3 : held.contains("RSRight") ? 4 : 0;
+        if (direction && (direction != atlasStick_ || now >= atlasStickMs_)) {
+            atlasStickMs_ = now + (direction == atlasStick_ ? 70 : 260);
+            AtlasPick(atlas_.x + (direction == 4) - (direction == 3),atlas_.y + (direction == 2) - (direction == 1));
+        }
+        atlasStick_ = direction;
+    }
+
+    void AtlasPad(const QSet<QString>& held, const QSet<QString>& pressed, qint64 now) {
+        AtlasStick(held,now);
+        const auto on = [&](const char* a, const char* b, const char* c, const char* d) { return held.contains(a) || held.contains(b) || held.contains(c) || held.contains(d); };
+        if (const int direction = Repeat(on("DPadUp","LSUp","DPadLeft","LSLeft") ? -1 : on("DPadDown","LSDown","DPadRight","LSRight") ? 1 : 0,now)) AtlasMove(direction);
+        if (pressed.contains("A")) AtlasAct(AtlasButtonIds[size_t(atlasButton_)]);
+        else if (pressed.contains("B")) CloseAtlas();
+    }
+
     // Draws a defend position (1) or patrol area (2) on the map, for the squad chosen on the squad screen.
     void DrawPlace(int kind) {
         if (failed_ || !worldViewActive_ || !Global::sel) return;
@@ -912,6 +1054,7 @@ public:
         auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
         if (!worldViewActive_ || !document_ || worldIoPending_ || !game || game->gm()->gnomes().isEmpty()) return;
         if (jobsOpen_) CloseJobs();
+        CloseAtlas();
         RestorePlans(game);
         squadsOpen_ = true;
         showsResources_ = resources;
@@ -1628,7 +1771,7 @@ public:
                 main->SetProperty("display", "block");
             if (auto* browser = document_->GetElementById("save_browser"))
                 browser->SetProperty("display", "none");
-            if (auto* embark = document_->GetElementById("embark_panel"))
+            if (auto* embark = document_->GetElementById("atlas_screen"))
                 embark->SetProperty("display", "none");
             if (auto* confirm = document_->GetElementById("exit_confirm"))
                 confirm->SetProperty("display", "none");
@@ -1815,7 +1958,7 @@ public:
         if (document_) {
             if (auto* menu = document_->GetElementById("screen"))
                 menu->SetProperty("display", "none");
-            if (auto* panel = document_->GetElementById("embark_panel")) panel->SetProperty("display", "none");
+            if (auto* panel = document_->GetElementById("atlas_screen")) panel->SetProperty("display", "none");
             if (auto* hud = document_->GetElementById("world_hud")) {
                 hud->SetProperty("display", "block");
                 hud->SetScrollTop(0.f);
@@ -2045,32 +2188,21 @@ public:
     }
 
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-    void RefreshEmbarkSetup() {
-        if (!document_) return;
-        if (auto* button = document_->GetElementById("embark_name"))
-            button->SetInnerRML("Colony name: " + std::string(EmbarkNames[size_t(embarkNameIndex_)]));
-        if (auto* button = document_->GetElementById("embark_seed"))
-            button->SetInnerRML("World seed: " + embarkSeed_.toStdString() + " (select to randomize)");
-        if (auto* button = document_->GetElementById("embark_settlers"))
-            button->SetInnerRML("Starting settlers: " + std::to_string(embarkSettlers_));
-        requestUpdate();
-    }
-
     void ShowEmbarkSetup() {
         if (!document_) return;
         showingEmbark_ = true;
         if (auto* menu = document_->GetElementById("menu_panel")) menu->SetProperty("display", "none");
-        if (auto* panel = document_->GetElementById("embark_panel")) panel->SetProperty("display", "block");
-        RefreshEmbarkSetup();
+        if (auto* panel = document_->GetElementById("atlas_screen")) panel->SetProperty("display", "block");
+        if (atlas_.draft.isEmpty() || atlas_.draft.settled()) atlas_.make();
+        RefreshAtlas();
         selectedButton_ = 0;
         FocusSelected();
     }
 
     void ChangeEmbarkOption(const std::string& id) {
         if (id == "embark_name") embarkNameIndex_ = (embarkNameIndex_ + 1) % int(EmbarkNames.size());
-        else if (id == "embark_seed") embarkSeed_ = QString::number(QRandomGenerator::global()->bounded(100000, 1000000));
         else if (id == "embark_settlers") embarkSettlers_ = embarkSettlers_ == KnomiraShellEngineProbe::MaxSettlers ? 1 : embarkSettlers_ + 1;
-        RefreshEmbarkSetup();
+        RefreshAtlas(false);
     }
 #endif
 
@@ -2099,14 +2231,23 @@ public:
                     hasRequestedCenter = true;
                 });
         }
-        const bool started = engineProbe_ && engineProbe_->startNewGame(
-            &error, QString::fromLatin1(EmbarkNames[size_t(embarkNameIndex_)]), embarkSeed_, embarkSettlers_);
+        // The colony gets a copy, so that a start that fails can be tried again.
+        auto world = atlas_.draft;
+        const auto colony = QString::fromLatin1(EmbarkNames[size_t(embarkNameIndex_)]);
+        if (!world.isEmpty()) {
+            if (!world.refusal(atlas_.x,atlas_.y).isEmpty()) return;   // the panel says why
+            world.settle(atlas_.x,atlas_.y,colony);
+        }
+        // Another place is another map, in the same world.
+        const auto seed = QString::number((quint64(atlas_.settings.seed) + quint64(qMax(0,atlas_.x)) * 1000003u + quint64(qMax(0,atlas_.y)) * 7919u) % 1000000000u);
+        const bool started = engineProbe_ && engineProbe_->startNewGame(&error, colony, seed, embarkSettlers_, &world);
         if (centerCapture)
             QObject::disconnect(centerCapture);
         if (!started) {
 #else
         if (!engineProbe_ || !engineProbe_->startNewGame(&error)) {
 #endif
+            BackToMenu();   // the message is below the menu
             SetStatusText(QStringLiteral("Test New Game unavailable: ") + error);
             return;
         }
@@ -2567,6 +2708,16 @@ protected:
         pendingScrollToFocus_ = false; // Never auto-scroll under a mouse click.
 #endif
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if ((atlasOpen_ || showingEmbark_) && document_ && event->button() == Qt::LeftButton) {
+            const float scale = float(devicePixelRatio());
+            int x = 0, y = 0;
+            auto* map = WorldMap::From(document_->GetElementById("atlas_map"));
+            if (map && map->Cell({float(event->position().x()) * scale,float(event->position().y()) * scale},x,y)) {
+                AtlasPick(x,y);
+                event->accept();
+                return;
+            }
+        }
         if (squadsOpen_ && context_ && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
             int r = 0, c = 0;
             if (SquadsTarget(event->position(),r,c) && SquadGrid::Usable(grid_.At(r,c))) {
@@ -2942,6 +3093,10 @@ protected:
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         // The only in-world UI is the test HUD. Do not navigate/activate
         // controls belonging to the now-hidden main menu.
+        if ((showingEmbark_ || (worldViewActive_ && atlasOpen_)) && AtlasKey(event)) {
+            event->accept();
+            return;
+        }
         if (worldViewActive_ && squadsOpen_) {
             SquadsKey(event);
             event->accept();
@@ -2985,6 +3140,7 @@ protected:
                 else if (on("jobs")) OpenJobs();
                 else if (on("squads")) OpenSquads();
                 else if (on("resources")) OpenResources();
+                else if (on("world_map")) OpenAtlas();
             }
             UpdateProbeRenderParams();
             RefreshWorldCameraStatus();
@@ -3104,7 +3260,7 @@ private:
         if (!context_) return false;
         for (Rml::Element* element = context_->GetElementAtPoint(position);
              element; element = element->GetParentNode()) {
-            if (element->GetId() == "world_hud" || element->GetId() == "jobs_screen" || element->GetId() == "squads_screen") return true;
+            if (element->GetId() == "world_hud" || element->GetId() == "jobs_screen" || element->GetId() == "squads_screen" || element->GetId() == "atlas_screen") return true;
         }
 #else
         Q_UNUSED(position);
@@ -3311,9 +3467,13 @@ private:
             if (worldIoPending_) return;
             if (jobsOpen_) JobsPad(held, justPressed, now);
             else if (squadsOpen_) SquadsPad(held, justPressed, now);
+            else if (atlasOpen_) AtlasPad(held, justPressed, now);
             else WorldPad(input, held, justPressed, now, seconds);
             return;
         }
+#endif
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if (showingEmbark_) AtlasStick(held, now);
 #endif
         const auto on = [&](const char* action, const QSet<QString>& tokens) { return controls_.padMatches(action,tokens); };
 #else
@@ -3460,6 +3620,7 @@ private:
         if (on("jobs")) OpenJobs();
         else if (on("squads")) OpenSquads();
         else if (on("resources")) OpenResources();
+        else if (on("world_map")) OpenAtlas();
         else if (on("select_tile")) {
             if (worldHudIndex_ < 0) PadClick(Qt::LeftButton);
             else QMetaObject::invokeMethod(this, [this] {
@@ -3531,6 +3692,7 @@ private:
         rmlInitialised_ = true;
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
         LineChart::Register();
+        WorldMap::Register();
 #endif
         context_ = Rml::CreateContext("knomira-qt-host", Rml::Vector2i(1280, 800));
         if (!context_ || !LoadFont()) {
@@ -3584,11 +3746,12 @@ private:
             back->AddEventListener("click", &events_);
         for (const char* id : {"exit_cancel", "exit_yes",
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "fields_swap", "fields_extra_less", "fields_extra_more", "grow_surplus", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
+                               "exit_world_probe", "need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "fields_swap", "fields_extra_less", "fields_extra_more", "grow_surplus", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "atlas_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "toggle_mine_preview", "toggle_mine_designation", "toggle_tree_designation",
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
-                               "embark_name", "embark_seed", "embark_settlers", "embark_start", "embark_back",
+                               "embark_start", "embark_settlers", "embark_name", "atlas_suggest", "embark_back", "embark_seed", "atlas_size", "atlas_kingdoms",
+                               "atlas_people", "atlas_monsters", "atlas_years", "atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_home", "atlas_close",
                                
                                
                                
@@ -3620,6 +3783,9 @@ private:
             }
         }
         if (!context_ || !glContext_->makeCurrent(this)) return;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        if ((atlasOpen_ || showingEmbark_) && atlasWindow_ != context_->GetDimensions()) RefreshAtlas(false);
+#endif
         context_->Update();
 #ifdef KNOMIRA_GAME_SHELL
         // Layout must be computed before scrolling to a dynamically-generated
@@ -3734,7 +3900,12 @@ private:
     bool showingEmbark_ = false;
     int embarkNameIndex_ = 0;
     int embarkSettlers_ = KnomiraShellEngineProbe::DefaultSettlers;
-    QString embarkSeed_ = QStringLiteral("120531");
+    Atlas atlas_;
+    bool atlasOpen_ = false;
+    int atlasButton_ = 0, atlasStick_ = 0;
+    qint64 atlasStickMs_ = 0;
+    qsizetype atlasEvents_ = -1;
+    Rml::Vector2i atlasWindow_{0, 0};
 #endif
     bool swallowBindingMouseRelease_ = false;
 #endif
@@ -3963,8 +4134,10 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
 #endif
 #ifdef KNOMIRA_GAME_SHELL
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-    } else if (id == "embark_name" || id == "embark_seed" || id == "embark_settlers") {
+    } else if (id == "embark_name" || id == "embark_settlers") {
         window_->ChangeEmbarkOption(id);
+    } else if (id == "embark_seed" || id.rfind("atlas_", 0) == 0) {
+        window_->AtlasAct(id);
     } else if (id == "embark_start") {
         window_->QueueIsolatedColony();
     } else if (id == "embark_back") {

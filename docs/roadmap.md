@@ -47,7 +47,10 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | The wild forest grows back | done (T160) |
 | Any dish from what is there, meals in free time | done (T160) |
 | Festivals and parties | open, next |
-| Caravans the player sends out, neighboring kingdoms, more kinds of raids | open |
+| Generated world with kingdoms and history, choice of a place, world map | done (T161) |
+| Caravans the player sends to the towns of the world | open, next |
+| Legendary monsters and relics of the history in raids and loot | open |
+| Raids that fit the kingdom that sends them, wars that reach the colony | open |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
 | Crossbows and equipment | done (T140) |
 | Build menu for everything, emergencies first | done (T141) |

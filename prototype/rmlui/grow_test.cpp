@@ -30,6 +30,8 @@
 #include "../../src/game/monster.h"
 #include "../../src/game/packs.h"
 #include "../../src/game/forest.h"
+#include "../../src/game/overworld.h"
+#include "../../src/game/neighbormanager.h"
 #include "../../src/game/room.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/game.h"
@@ -276,6 +278,28 @@ int main(int argc, char** argv) {
         require(WorkshopOrder::queue(farm, inv, "GrowRoots", {}, false) == WorkshopOrder::Result::Queued, "Could not order by hand");
         const auto shopAt = farm->pos();
 
+        // The colony lies in a world. Its neighbors are the kingdoms of that world, and time passes for them too.
+        const auto lands = [&] {
+            QStringList names;
+            int goblins = 0;
+            for (const auto& kingdom : game->nm()->kingdoms()) {
+                require(kingdom.realm >= 0 && kingdom.name == game->overworld()->realms().at(kingdom.realm).name && kingdom.distance >= 24, "A neighbor that is not in the world");
+                goblins += kingdom.type == KingdomType::GOBLIN;
+                require(kingdom.type != KingdomType::GOBLIN || kingdom.nextRaid, "Goblins without plans");
+                names << kingdom.name;
+            }
+            require(!names.isEmpty() && (GameState::peaceful ? !goblins : goblins > 0 && goblins < names.size()), "The wrong neighbors");
+            return names;
+        };
+        require(game->overworld()->settled(), "The colony lies nowhere");
+        lands();
+        for (const bool peace : {false, true}) { GameState::peaceful = peace; game->nm()->adopt(); lands(); }
+        const int before = game->overworld()->year();
+        for (int i = 0; i < 40; ++i) game->nm()->onTick(GameState::tick, true, true, true, true);
+        require(game->overworld()->year() == before + 10, "The world stands still");
+        const auto neighbors = lands();
+        const auto known = game->overworld()->events().size();
+
         // The wild forest: felled to the last tree, it comes back by itself.
         const auto wild = [&](bool grown) {
             int trees = 0;
@@ -336,6 +360,7 @@ int main(int argc, char** argv) {
         world = game->w(); inv = game->inv();
         farm = game->wsm()->workshopAt(shopAt);
         require(game->forest()->full() == full && wild(false) == young, "The save forgets the forest");
+        require(lands() == neighbors && game->overworld()->events().size() == known && game->overworld()->year() == before + 10, "The save forgets the world");
         require(farm && farm->growsThings() && farm->jobList().size() == 1, "The farmstead forgot its order");
         GameState::seasonString = "Spring";
         for (int i = 0; i < 200 && !farm->jobList().isEmpty(); ++i) run(100);

@@ -135,6 +135,7 @@ void Profile::resetDefaults() {
     add("jobs", "Open jobs", "World", Qt::Key_J, 0, "Back", "", true);
     add("squads", "Open squads", "World", Qt::Key_U, 0, "RThumb", "", true);
     add("resources", "Open resources", "World", Qt::Key_N, 0, "LThumb", "", true);
+    add("world_map", "Open world map", "World", Qt::Key_M, 0, "", "", true);
     add("pointer_up", "Pointer up", "World", 0, 0, "RSUp", "", true);
     add("pointer_down", "Pointer down", "World", 0, 0, "RSDown", "", true);
     add("pointer_left", "Pointer left", "World", 0, 0, "RSLeft", "", true);

@@ -499,3 +499,14 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **In free time** (`ColonyWorkOrders::whenFree`): meals up to "Cooked meals" in the goods list (three days for everyone, or a number, 0 for none), and drinks up to one and a half times their target, from what can be spared. Different dishes in turn. Needs food orders switched on, which a new colony now starts with.
 - **Preserves**: fruit and vegetable preserve had recipes, names and pictures but no workshop. The kitchen makes them now, two jars from two fruit, or one from one vegetable, value 20.
 - `SpareOrders` in `workshop_orders.h` is shared by trade goods and cooking. Tests: `grow_test` (forest), `item_limits_test` (cooking).
+
+## T161: A generated world with a history
+
+- **Owner's wish (29 December)**: choose a place in a generated world with kingdoms, as in RimWorld, with a history behind it, as in Dwarf Fortress, but light on the CPU. Legends of that history are to come back as raids, monsters and loot. Neighbors grow, shrink and trade.
+- **`src/game/overworld.*`** has no ties to the running game. Land: height, rain, warmth and drainage from noise, in shares of the map, so no seed has to be thrown away. History: four steps a year on towns and kingdoms, not on single people. Towns grow, found others and are burned; kingdoms ally, fight, help their friends, split and fall; rulers die, are murdered and followed; monsters ravage and are slain or sealed; relics are made, stolen and lost. A 1000 year history on the largest map takes well under a second. The same settings give the same world.
+- **The same step goes on in play**, once each season (`NeighborManager::onTick`). News of the neighbors and great events go to the colony history.
+- **Neighbors** (`NeighborManager::adopt`) are now the five nearest gnome and the five nearest goblin kingdoms of that world, with their distance, wealth and strength. The number of raids a year is as before, shared among the goblin kingdoms there are. If one folk dies out, a new tribe comes. Raid size does not yet depend on the kingdom.
+- **New game** opens the world screen (`prototype/rmlui/atlas.h`, `world_map.h`): size, kingdoms, towns, monsters, years of history, a place, then start. The land sets how many trees and wild plants the colony map has. Rivers, hills and climate do not change the colony map yet. In the colony, M opens the same map.
+- **Older saves** get a world around them when loaded. Their goblin kingdoms keep their raid dates and take the names of the new ones.
+- Prepared for the next steps: `Beast` (sealed ones break free now and then), `Artifact` (with item and material of the game), `Overworld::travel` (hours on foot) for caravans.
+- Tests: `overworld_test` (also runs on Windows, needs no game content), `grow_test` (neighbors, saving), layout test (world screen).

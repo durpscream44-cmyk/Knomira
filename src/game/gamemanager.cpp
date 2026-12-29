@@ -279,6 +279,7 @@ void GameManager::postCreationInit()
 	m_game->producers()->init();
 	m_game->trade()->init();
 	m_game->forest()->init();
+	m_game->nm()->init();
 
 	m_eventConnector->aggregatorAgri()->init( m_game );
 	m_eventConnector->aggregatorCreatureInfo()->init( m_game );

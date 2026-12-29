@@ -84,6 +84,7 @@ struct NeighborKingdom
 	KingdomMilitary military = KingdomMilitary::AVERAGE;
 	quint64 nextRaid         = 0;
 	quint64 nextTrader       = 0;
+	int realm                = -1; // in the overworld
 
 	QVariantMap serialize();
 	void deserialize( QVariantMap in );
@@ -104,6 +105,11 @@ public:
 	~NeighborManager();
 
 	void addRandomKingdom( KingdomType type );
+
+	/** @brief Restores the world around the colony, takes the one the player chose, or makes one. */
+	void init();
+	/** @brief Brings the list in line with the world: the nearest friendly and the nearest hostile kingdoms. */
+	void adopt();
 
 	QVariantList serialize();
 	void deserialize( QVariantList in );
@@ -127,6 +133,7 @@ public:
 	void emissary( Mission* mission );
 
 private:
+	static constexpr int Near = 5; // kingdoms of each kind the colony deals with
 	QPointer<Game> g;
 
 	QList<NeighborKingdom> m_kingdoms;

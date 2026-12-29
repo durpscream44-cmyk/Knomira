@@ -56,6 +56,7 @@
 #include "../game/producers.h"
 #include "../game/trade.h"
 #include "../game/forest.h"
+#include "../game/overworld.h"
 #include "../game/object.h"
 #include "../game/plant.h"
 #include "../game/techtree.h"
@@ -129,6 +130,7 @@ Game::Game( QObject* parent ) :
 	m_producers.reset( new Producers( this ) );
 	m_trade.reset( new Trade( this ) );
 	m_forest.reset( new Forest( this ) );
+	m_overworld.reset( new Overworld );
 	m_gnomeManager		= new GnomeManager( this );
 	m_militaryManager	= new MilitaryManager( this );
 
@@ -640,6 +642,12 @@ TownBell* Game::bell()
 Trade* Game::trade()
 {
 	return m_trade.get();
+}
+
+/** @brief Access the kingdoms, towns and history around the colony. */
+Overworld* Game::overworld()
+{
+	return m_overworld.get();
 }
 
 /** @brief Access the wild forest that grows back. */

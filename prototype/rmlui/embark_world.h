@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../src/game/newgamesettings.h"
+#include "../../src/game/overworld.h"
 
 // Keep the disposable simulation comparisons on the playable world's settings.
 inline void configureEmbarkWorld(NewGameSettings* embark, int settlers) {
@@ -30,4 +31,19 @@ inline void configureEmbarkWorld(NewGameSettings* embark, int settlers) {
     pack("Workbench", 1, "Pine");
     pack("Sawblade", 1, "Iron");
     pack("Knife", 1, "Iron", "Pine");
+}
+
+// Trees and wild plants of the place chosen on the world map.
+inline void applyClimate(NewGameSettings* embark, Overworld::Land land) {
+    int trees = 45, plants = 60;
+    switch (land) {
+        case Overworld::Forest: trees = 75; plants = 50; break;
+        case Overworld::Swamp: trees = 62; plants = 70; break;
+        case Overworld::Hills: trees = 35; plants = 45; break;
+        case Overworld::Tundra: trees = 15; plants = 20; break;
+        case Overworld::Desert: trees = 5; plants = 12; break;
+        default: break;
+    }
+    embark->setTreeDensity(trees);
+    embark->setPlantDensity(plants);
 }

@@ -19,7 +19,7 @@
     button:focus { background-color: #576f65; border-color: #fff1b0; }
     button:focus-visible { background-color: #576f65; border-color: #fff1b0; }
     button:active { background-color: #6e836d; }
-    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #embark_panel, #save_import, #save_library { display: none; }
+    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #atlas_screen, #save_import, #save_library { display: none; }
     #exit_yes { border-color: #c88977; }
     #save_list { height: 265px; overflow-y: auto; margin-bottom: 12px;
                  background-color: #17252a; padding: 12px; }
@@ -237,6 +237,38 @@
     .squads_line6 { background-color: #968ceb; } .chart_color6 { color: #968ceb; }
     .squads_line7 { background-color: #dcdcdc; } .chart_color7 { color: #dcdcdc; }
     .squads_cell.squads_cursor { border-color: #fff1b0; }
+    /* The world: choosing a place for a new colony, and looking things up later. */
+    #atlas_screen { position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh; background-color: #16222a; }
+    #atlas_title { display: block; position: absolute; left: 14px; top: 8px; margin: 0px; font-size: 24px; color: #faf0d5; }
+    #atlas_help { display: block; position: absolute; right: 14px; top: 16px; margin: 0px; font-size: 14px; color: #a9b6b1; text-align: right; }
+    #atlas_box { display: block; position: absolute; left: 12px; top: 46px; width: 60vw; height: 50vh; border: 2px #bc9760; overflow: hidden; }
+    worldmap { display: block; width: 100%; height: 100%; }
+    .atlas_label { display: block; position: absolute; width: 120px; margin-left: -60px; text-align: center; font-size: 13px; line-height: 15px;
+                   color: #fff6df; font-effect: outline(2px #1a1614); white-space: nowrap; pointer-events: none; }
+    #atlas_side { display: block; position: absolute; right: 12px; top: 46px; width: 30vw; height: 60vh; }
+    #atlas_tabs { display: flex; flex-direction: row; width: 100%; height: 34px; }
+    #atlas_text { display: block; position: absolute; left: 0px; right: 0px; top: 40px; bottom: 0px; overflow-y: auto; padding: 6px 10px;
+                  background-color: #1d2b33; border: 1px #53666b; }
+    #atlas_text scrollbarvertical { width: 12px; }
+    #atlas_text scrollbarvertical slidertrack { width: 12px; background-color: #101b20; }
+    #atlas_text scrollbarvertical sliderbar { width: 12px; min-height: 30px; background-color: #bc9760; }
+    .atlas_head { display: block; font-size: 18px; color: #f4d395; margin: 8px 0px 4px 0px; }
+    .atlas_text, .atlas_great, .atlas_warn, .atlas_good { display: block; font-size: 14px; line-height: 19px; margin-bottom: 4px; color: #d9e0dc; }
+    .atlas_great { color: #fff1c9; }
+    .atlas_warn { color: #f0a088; }
+    .atlas_good { color: #a8d69a; }
+    .atlas_entry { display: block; position: relative; padding-left: 22px; margin: 0px 0px 8px 0px; }
+    .atlas_swatch { display: block; position: absolute; left: 0px; top: 3px; width: 14px; height: 14px; border: 1px #101010; }
+    .atlas_name { display: block; font-size: 15px; line-height: 20px; color: #faf0dd; }
+    .atlas_small { display: block; font-size: 13px; line-height: 17px; color: #b9c8c4; }
+    #atlas_foot { display: block; position: absolute; left: 12px; right: 12px; top: 90vh; height: 84px; }
+    .atlas_row { display: flex; flex-direction: row; position: absolute; left: 0px; right: 0px; top: 0px; height: 42px; }
+    #atlas_row2 { top: 42px; }
+    #atlas_screen button { display: block; flex: 1; width: auto; min-height: 0px; height: 34px; line-height: 20px; box-sizing: border-box; margin: 4px 3px 0px 3px; padding: 5px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; }
+    #atlas_tabs button { margin-top: 0px; }
+    #atlas_screen button.atlas_on { background-color: #3f6b4c; border-color: #e4bd78; }
+    #atlas_screen #embark_start { background-color: #5d7a45; }
+    #atlas_screen #embark_start.atlas_no { background-color: #4a3530; color: #b9a29c; }
     #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
 </head>
@@ -250,16 +282,6 @@
       <button id="load_game">Browse Existing Saves</button>
       <button id="settings">Settings / Controls</button>
       <button id="quit">Exit</button>
-    </div>
-    <div id="embark_panel" class="panel">
-      <p class="eyebrow">NEW COLONY</p>
-      <h2>Colony setup</h2>
-      <p>Beds, timber, blocks and kits for a kitchen, distillery and sawmill.</p>
-      <button id="embark_name">Colony name</button>
-      <button id="embark_seed">New world seed</button>
-      <button id="embark_settlers">Starting settlers</button>
-      <button id="embark_start">Start colony</button>
-      <button id="embark_back">Back to main menu</button>
     </div>
     <div id="save_browser" class="panel">
       <p class="eyebrow">ORIGINAL INGNOMIA SAVES</p>
@@ -530,6 +552,7 @@
     <p class="eyebrow">RESOURCES</p>
     <p id="resource_status">Nothing to report.</p>
     <button id="resources_open">Open resource screen (N)</button>
+    <button id="atlas_open">Open world map (M)</button>
     <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
   </div>
   <div id="jobs_screen">
@@ -555,6 +578,43 @@
       <div id="squads_body"></div>
       <p id="squads_detail"></p>
       <div id="squads_foot"></div>
+    </div>
+  </div>
+  <div id="atlas_screen">
+    <h2 id="atlas_title">Choose a place in the world</h2>
+    <p id="atlas_help">Click the map, or Shift and the arrow keys, or the right stick.</p>
+    <div id="atlas_box"><worldmap id="atlas_map"/><div id="atlas_labels"></div></div>
+    <div id="atlas_side">
+      <div id="atlas_tabs">
+        <button id="atlas_place">Place</button>
+        <button id="atlas_realms">Kingdoms</button>
+        <button id="atlas_legends">Legends</button>
+        <button id="atlas_history">History</button>
+      </div>
+      <div id="atlas_text"></div>
+    </div>
+    <div id="atlas_foot">
+      <div id="atlas_setup">
+        <div class="atlas_row">
+          <button id="embark_seed">World</button>
+          <button id="atlas_size">Size</button>
+          <button id="atlas_kingdoms">Kingdoms</button>
+          <button id="atlas_people">Towns</button>
+          <button id="atlas_monsters">Monsters</button>
+          <button id="atlas_years">History</button>
+        </div>
+        <div id="atlas_row2" class="atlas_row">
+          <button id="embark_back">Back to main menu</button>
+          <button id="atlas_suggest">Suggest a place</button>
+          <button id="embark_name">Colony name</button>
+          <button id="embark_settlers">Starting settlers</button>
+          <button id="embark_start">Start colony</button>
+        </div>
+      </div>
+      <div id="atlas_view" class="atlas_row">
+        <button id="atlas_home">Back to my colony</button>
+        <button id="atlas_close">Close (M or Esc)</button>
+      </div>
     </div>
   </div>
 </body>

@@ -50,6 +50,7 @@ QVariantMap GameState::packs;
 QVariantMap GameState::producers;
 QVariantMap GameState::trade;
 QVariantMap GameState::forest;
+QVariantMap GameState::overworld;
 
 QVariantList GameState::neighbors; // neighbor manager
 
@@ -152,6 +153,7 @@ bool GameState::init()
 	producers.clear();
 	trade.clear();
 	forest.clear();
+	overworld.clear();
 	magicMissile = healingMagic = battleBeasts = beastGuard = exhaustion = squadRules = false;
 	spareTraining = SQUADS;
 
@@ -184,6 +186,7 @@ void GameState::serialize( QVariantMap& out )
 	out.insert( "producers", producers );
 	out.insert( "trade", trade );
 	out.insert( "forest", forest );
+	out.insert( "overworld", overworld );
 	out.insert( "neighbors", neighbors );
 
 	out.insert( "origin", origin.toString() );
@@ -329,6 +332,7 @@ void GameState::load( QVariantMap& vals )
 	producers = tmp.value( "producers" ).toMap();
 	trade     = tmp.value( "trade" ).toMap();
 	forest    = tmp.value( "forest" ).toMap();
+	overworld = tmp.value( "overworld" ).toMap();
 	neighbors = tmp.value( "neighbors" ).toList(); // neighbor manager
 
 	origin = Position( tmp.value( "origin" ) );

@@ -88,7 +88,7 @@ bool KnomiraShellEngineProbe::prepare(QString* error) {
 }
 
 bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colonyName,
-                                         const QString& colonySeed, int settlers) {
+                                         const QString& colonySeed, int settlers, const Overworld* world) {
     if (colonyName.trimmed().isEmpty() || colonyName.size() > 48 ||
         colonyName.contains('/') || colonyName.contains('\\') || colonyName.contains(':') ||
         colonyName == "." || colonyName == ".." || colonySeed.isEmpty() || colonySeed.size() > 12 ||
@@ -106,6 +106,11 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
     if (embark->kingdomName() != colonyName || embark->seed() != colonySeed)
         return fail(error, QStringLiteral("Test embark values could not be applied."));
     configureEmbarkWorld(embark, settlers);
+    Overworld::chosen.clear();
+    if (world && world->settled()) {
+        applyClimate(embark, world->land(world->homeX(), world->homeY()));
+        Overworld::chosen = world->serialize();
+    }
     manager_->eventConnector()->onStartNewGame();
     if (!manager_->game())
         return fail(error, QStringLiteral("Original engine did not create a test colony."));

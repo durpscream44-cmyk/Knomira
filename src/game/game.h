@@ -51,6 +51,7 @@ class Packs;
 class Producers;
 class Trade;
 class Forest;
+class Overworld;
 class EventManager;
 class MechanismManager;
 class FluidManager;
@@ -131,6 +132,7 @@ public:
 	Producers* producers();
 	Trade* trade();
 	Forest* forest();
+	Overworld* overworld();
 	EventManager* em();
 	MechanismManager* mcm();
 	FluidManager* flm();
@@ -151,6 +153,7 @@ private:
 	QScopedPointer<Producers> m_producers;
 	QScopedPointer<Trade> m_trade;
 	QScopedPointer<Forest> m_forest;
+	QScopedPointer<Overworld> m_overworld;
 
 	QPointer<QTimer> m_timer;
 	

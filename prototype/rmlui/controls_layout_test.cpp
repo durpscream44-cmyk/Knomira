@@ -10,6 +10,7 @@
 #include "jobs_grid.h"
 #include "squad_grid.h"
 #include "line_chart.h"
+#include "world_map.h"
 
 #include <cmath>
 
@@ -52,6 +53,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     LineChart::Register();
+    WorldMap::Register();
 
 #ifdef _WIN32
     if (!Rml::LoadFontFace("C:/Windows/Fonts/segoeui.ttf") &&
@@ -261,6 +263,46 @@ int main(int argc, char** argv) {
                             if (!chart || chart->GetBox().GetSize().x < size.x * .8f || chart->GetBox().GetSize().y < 60) { std::fprintf(stderr, "No room for the chart\n"); status = 23; }
                         }
                         // Lines stay inside, highest value on top.
+                        // The world screen: every button can be reached at every size, and the map answers clicks.
+                        element("squads_screen")->SetProperty("display", "none");
+                        element("atlas_screen")->SetProperty("display", "block");
+                        for (auto size : {Rml::Vector2i(1024, 600), Rml::Vector2i(1280, 720), Rml::Vector2i(1920, 1080)}) {
+                            context->SetDimensions(size);
+                            const float high = std::min(float(size.y) - 158.f, float(size.x) * .4f);
+                            element("atlas_box")->SetProperty("width", std::to_string(int(high * 1.6f)) + "px");
+                            element("atlas_box")->SetProperty("height", std::to_string(int(high)) + "px");
+                            element("atlas_side")->SetProperty("width", std::to_string(int(float(size.x) - high * 1.6f - 42.f)) + "px");
+                            element("atlas_side")->SetProperty("height", std::to_string(size.y - 158) + "px");
+                            element("atlas_foot")->SetProperty("top", std::to_string(size.y - 92) + "px");
+                            WorldPicture world;
+                            world.width = 64; world.height = 40; world.land.assign(64 * 40, 'f'); world.river.assign(64 * 40, true); world.owner.assign(64 * 40, 3);
+                            world.marks = {{5, 5, WorldPicture::Home, 1}, {9, 9, WorldPicture::Capital, 2}};
+                            auto* map = WorldMap::From(element("atlas_map"));
+                            if (!map || WorldMap::Build(world, {640, 400}).indices.size() < 64 * 40 * 6) { std::fprintf(stderr, "No world map\n"); status = 24; break; }
+                            map->Set(world);
+                            element("atlas_view")->SetProperty("display", "none");
+                            element("atlas_setup")->SetProperty("display", "block");
+                            context->Update();
+                            const auto reach = [&](const char* id) {
+                                auto* e = element(id);
+                                const auto at = e->GetAbsoluteOffset(Rml::BoxArea::Border) + Rml::Vector2f(e->GetOffsetWidth() / 2.f, e->GetOffsetHeight() / 2.f);
+                                if (context->GetElementAtPoint(at) != e || at.y + e->GetOffsetHeight() / 2.f > float(size.y) || right(e) > float(size.x)) {
+                                    std::fprintf(stderr, "%s unreachable at %.0f %.0f in %d x %d\n", id, at.x, at.y, size.x, size.y);
+                                    status = 24;
+                                }
+                            };
+                            for (const char* id : {"embark_start", "embark_settlers", "embark_name", "atlas_suggest", "embark_back", "embark_seed", "atlas_size", "atlas_kingdoms",
+                                                   "atlas_people", "atlas_monsters", "atlas_years", "atlas_place", "atlas_realms", "atlas_legends", "atlas_history"}) reach(id);
+                            int x = 0, y = 0;
+                            const auto corner = map->GetAbsoluteOffset(Rml::BoxArea::Content);
+                            const auto box = map->GetBox().GetSize(Rml::BoxArea::Content);
+                            if (!map->Cell(corner + box * .5f, x, y) || x != 32 || y != 20 || map->Cell(corner - Rml::Vector2f(3, 3), x, y)) { std::fprintf(stderr, "The map answers for %d %d\n", x, y); status = 24; }
+                            element("atlas_view")->SetProperty("display", "flex");
+                            element("atlas_setup")->SetProperty("display", "none");
+                            context->Update();
+                            reach("atlas_home"); reach("atlas_close");
+                        }
+                        element("atlas_screen")->SetProperty("display", "none");
                         const auto mesh = LineChart::Build({{{0, {{0, 0}, {1, 1}}}}, {}, {}, {}}, {200, 100});
                         for (const auto& v : mesh.vertices) if (v.position.x < -3 || v.position.x > 203 || v.position.y < -3 || v.position.y > 103) status = 24;
                         if (mesh.vertices.empty() || status == 24) { std::fprintf(stderr, "Chart lines leave the chart\n"); status = 24; }

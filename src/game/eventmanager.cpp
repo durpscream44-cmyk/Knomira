@@ -390,6 +390,7 @@ void EventManager::spawnGnome( Position location, int amount )
 void EventManager::spawnInvasion( Position location, int amount, QVariantMap data )
 {
 	QString type = data.value( "Species" ).toString();
+	if ( const auto from = data.value( "Kingdom" ).toString(); !from.isEmpty() ) Global::logger().log( LogType::RAID, "Raiders from " + from + " are here.", 0 );
 	for ( int i = 0; i < amount; ++i )
 	{
 		const auto uid = g->m_creatureManager->addCreature( CreatureType::MONSTER, type, location, Gender::MALE, true, false, 1 );
@@ -680,6 +681,7 @@ void EventManager::addRaidEvent( NeighborKingdom kingdom )
 	data.insert( "KingdomMilitary", (int)kingdom.military );
 	data.insert( "Amount", GameState::year + 1 ); //TODO amount depending on factors
 	data.insert( "Species", "Goblin" );
+	data.insert( "Kingdom", kingdom.name );
 	e.data = data;
 
 	m_eventList.append( e );

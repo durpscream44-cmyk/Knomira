@@ -134,6 +134,12 @@ jobs:
           & "build/rmlui-prototype/Debug/knomira_colony_needs_test.exe"
           if ($LASTEXITCODE -ne 0) { throw "Colony needs test failed." }
 
+      - name: Test generated worlds and their history
+        shell: pwsh
+        run: |
+          & "build/rmlui-prototype/Debug/knomira_overworld_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "World test failed." }
+
       # This checks the next migration boundary, without blocking working
       # shell artifacts when other engine headers still need refactoring.
       - name: Check Noesis-free engine and world header isolation
