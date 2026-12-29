@@ -296,8 +296,9 @@ std::fflush(stdout); }
         std::printf("Bread from Legendary flour quality %d, from ordinary flour %d\n", fineQuality, plainQuality);
         require(fineQuality >= 2, "Legendary part did not raise the result");
 
-        // Food and drink minimums: survive the switch, then drive the distillery.
+        // Food and drink minimums: survive the switch, then drive the distillery. No cooking in free time yet.
         ColonyWorkOrders orders;
+        orders.needs.mealSetting = 0;
         while (orders.needs.foodMinimum(10) > 0) orders.adjust(game, true, -1);
         const int drinks = ColonyWorkOrders::stock(inv).drink;
         while (orders.needs.drinkMinimum(10) > 0) orders.adjust(game, false, -1);
@@ -332,6 +333,61 @@ std::fflush(stdout); }
         for (int i = 0; i < 60 && int(inv->itemCount("Wine", "Strawberry")) <= cellar; ++i) { orders.nextCheck = 0; orders.update(game); advance(manager, 120); }
         require(int(inv->itemCount("Wine", "Strawberry")) > cellar, "An impossible order blocked the distillery");
         require(!kitchen->jobList().isEmpty() && kitchen->jobList().last().id == playerOrder, "A player order was withdrawn");
+
+        // Other dishes than bread. While food is short, whatever gives more to eat, meat first of all since nobody eats it raw.
+        {
+            for (auto* shop : {kitchen, distillery}) while (!shop->jobList().isEmpty()) shop->cancelJob(shop->jobList().first().id);
+            const auto wipe = [&] {
+                QList<unsigned int> ids;
+                for (auto& item : inv->allItems()) if (const auto id = item.itemSID(); Cooking::eats(id) || Cooking::drinks(id) || id == "Grain" || id == "Flour" || id == "Meat" || id == "Egg") ids << item.id();
+                for (auto id : ids) inv->destroyObject(id);
+            };
+            const auto give = [&](const char* item, const char* material, int n) { for (int i = 0; i < n; ++i) inv->createItem(where, QString(item), QString(material)); };
+            const auto all = [&](const char* item) { return int(inv->itemCount(QString(item), "any")); };
+            const auto look = [&](const QMap<QString,int>& kept = {}) { orders.nextCheck = 0; orders.update(game, kept); };
+            const auto passes = [&](auto done, int rounds) { for (int i = 0; i < rounds && !done(); ++i) { look(); for (auto* g : game->gm()->gnomes()) { g->addNeed("Hunger", 100); g->addNeed("Thirst", 100); g->addNeed("Sleep", 100); } advance(manager, 60); } return bool(done()); };
+            wipe();
+            orders.needs.foodSetting = 40; orders.needs.drinkSetting = 0; orders.needs.mealSetting = 0;
+            give("Meat", "Yak", 4);
+            look();
+            require(kitchen->jobList().size() == 1 && kitchen->jobList().first().craftID == "Sausage" && !kitchen->jobList().first().spare, "Raw meat lies about while food is short");
+            require(passes([&] { return all("Sausage") >= 4; }, 400), "The meat was never cooked");
+            // Food short, but turning two pieces into one does not help.
+            wipe();
+            give("Vegetable", "Potato", 6);
+            look();
+            require(kitchen->jobList().isEmpty(), "Cooked food away while it was short");
+            // Enough to eat: with free hands, up to the number of meals.
+            orders.needs.foodSetting = 10; orders.needs.mealSetting = 5;
+            wipe();
+            give("Vegetable", "Potato", 30); give("Flour", "Wheat", 30); give("Egg", "Chicken", 30);
+            require(passes([&] { return kitchen->jobList().size() == 1 && kitchen->jobList().first().spare; }, 60), "Nobody cooks in free time");
+            require(passes([&] { return Cooking::cooked(inv) >= 5; }, 600), "Free time gives no meals");
+            require(passes([&] { return kitchen->jobList().isEmpty(); }, 60), "Something is still ordered");
+            for (int i = 0; i < 40; ++i) { look(); require(kitchen->jobList().isEmpty(), "Cooks beyond the limit"); advance(manager, 60); }
+            QSet<QString> kinds;
+            for (auto& item : inv->allItems()) if (Cooking::meals().contains(item.itemSID())) kinds << item.itemSID();
+            std::printf("Meals: %d of %d kinds, limit 5\n", Cooking::cooked(inv), int(kinds.size()));
+            require(Cooking::cooked(inv) <= 7 && kinds.size() >= 2, "Too many meals, or always the same");
+            // An amount the player wants to keep is kept.
+            orders.needs.mealSetting = 50;
+            look({{"Flour", 100}});
+            require(kitchen->jobList().isEmpty() || !std::any_of(kitchen->jobList().first().requiredItems.begin(), kitchen->jobList().first().requiredItems.end(), [](const auto& need) { return need.itemSID == "Flour"; }), "Used flour the player keeps");
+            // Berries become wine when there is no fruit, and the choice is saved.
+            wipe();
+            while (!kitchen->jobList().isEmpty()) kitchen->cancelJob(kitchen->jobList().first().id);
+            orders.needs.foodSetting = 0; orders.needs.mealSetting = 7; orders.needs.drinkSetting = 40;
+            give("Berries", "Grape", 5);
+            look();
+            require(distillery->jobList().size() == 1 && distillery->jobList().first().craftID == "Wine", "Berries are no drink");
+            orders.save();
+            ColonyWorkOrders again; again.restore();
+            require(again.needs.mealSetting == 7, "The number of meals is not saved");
+            GameState::colonyPlan.remove("Needs");
+            orders.toggle();
+            wipe();
+            for (auto* shop : {kitchen, distillery}) while (!shop->jobList().isEmpty()) shop->cancelJob(shop->jobList().first().id);
+        }
 
         // One choice under Equipment is enough: workshops make every part, the settler fetches it.
         {

@@ -1,4 +1,5 @@
 #pragma once
+#include "../../src/game/forest.h"
 #include "colony_work_orders.h"
 #include "colony_shelter.h"
 #include "gear.h"
@@ -525,6 +526,13 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         const int fruit = inv->itemCount("Fruit","Strawberry");
         const int wine = inv->itemCount("Wine","Apple")+inv->itemCount("Wine","Strawberry");
         orders.update(game);
+        if (static quint64 nextLine = 0; now >= nextLine) {
+            nextLine = now + 14400 * 12;
+            int grown = 0, young = 0;
+            for (auto& plant : game->w()->plants()) if (plant.isTree()) ++(plant.matureWood() ? grown : young);
+            const auto have = ColonyWorkOrders::stock(inv);
+            std::printf("Wild day %llu trees %d young %d of %d | meals %d of %d food %d drink %d\n",(unsigned long long)now / 14400,grown,young,game->forest()->full(),Cooking::cooked(inv),orders.needs.mealTarget(int(game->gm()->gnomes().size())),have.food,have.drink);
+        }
         if (!selfRunning && ((harvesting && fruit > 530) || (!harvesting && fruit < 430))) {
             harvesting = !harvesting;
             for (auto* f : game->fm()->allFarms()) f->setHarvest(harvesting);

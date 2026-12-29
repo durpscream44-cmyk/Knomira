@@ -50,6 +50,7 @@ class TownBell;
 class Packs;
 class Producers;
 class Trade;
+class Forest;
 class EventManager;
 class MechanismManager;
 class FluidManager;
@@ -129,6 +130,7 @@ public:
 	Packs* packs();
 	Producers* producers();
 	Trade* trade();
+	Forest* forest();
 	EventManager* em();
 	MechanismManager* mcm();
 	FluidManager* flm();
@@ -148,6 +150,7 @@ private:
 	QScopedPointer<Packs> m_packs;
 	QScopedPointer<Producers> m_producers;
 	QScopedPointer<Trade> m_trade;
+	QScopedPointer<Forest> m_forest;
 
 	QPointer<QTimer> m_timer;
 	

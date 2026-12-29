@@ -465,7 +465,8 @@ void WorldGenerator::addPlantsAndTrees()
 						int ra = rand() % trees.size();
 						if ( w->getTile( pos ).wallType == WallType::WT_NOWALL && Plant::testLayoutMulti( trees[ra], pos, g ) && !( w->getTileFlag( pos ) & TileFlag::TF_WATER ) )
 						{
-							w->plantTree( pos, trees[ra], true );
+							// One in eight is still young.
+							w->plantTree( pos, trees[ra], rand() % 8 != 0 );
 							treeRejected = false;
 						}
 						else

@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
         require(until([&] { crafts.nextLook = 0; crafts.update(game, limits, gathering, false); return !carver->jobList().isEmpty(); }, 2000), "No new order");
         const auto own = WorkshopOrder::queue(carver, inv, "PuzzleBox", {}, false);
         require(own == WorkshopOrder::Result::Queued, "Could not order a box");
-        crafts.clear(game, false);
+        crafts.spareOrders.clear(game, false, [](const QString&) { return true; });
         // Only a piece somebody is already at may still be there.
         for (const auto& job : QList<CraftJob>(carver->jobList())) {
             const auto work = carver->currentJob();

@@ -4,12 +4,12 @@
 #include "gather_manager.h"
 #include "item_limits.h"
 #include "workshop_orders.h"
+#include "cooking.h"
 #include "../../src/game/gnomemanager.h"
 #include "../../src/game/trade.h"
 
 struct Handicraft {
     static constexpr int Every = 300;       // ticks between two looks
-    static constexpr int Patience = 1200;   // ticks an order may lie there before it makes room again
     static constexpr int Unsold = 20;       // of one kind in the stores, then something else
     static constexpr int AllUnsold = 60;
     static constexpr int MostExtra = 200, MostTrees = 300;
@@ -20,7 +20,7 @@ struct Handicraft {
     int standing = -1;                      // at the last look
     QString full;                           // benches that cannot go on because nobody can put their goods away
     quint64 nextLook = 0;
-    QMap<unsigned int,quint64> waiting;     // own orders and since when
+    SpareOrders spareOrders;
 
     void save() const { GameState::colonyPlan.insert("Handicraft",QVariantMap{{"Active",active},{"Extra",extra},{"Trees",trees}}); }
     void restore() {
@@ -50,12 +50,6 @@ struct Handicraft {
         return all;
     }
 
-    // An order nobody can do would only raise an alarm about missing workers.
-    static bool known(Game* game, const QString& recipe) {
-        const auto skill = DB::select("SkillID","Crafts",recipe).toString();
-        for (auto* gnome : game->gm()->gnomes()) if (!gnome->isDead() && gnome->doesWork(skill)) return true;
-        return false;
-    }
     static int worth(const QString& item) { return DB::select("Value","Items",item).toInt(); }
 
     // The recipe that adds the most, or one that prepares the material for it.
@@ -66,7 +60,7 @@ struct Handicraft {
             const auto output = ItemLimits::outputOf(id);
             if (!Trade::isTradeGood(output) || int(game->inv()->itemCountWithInJob(output,"any")) >= Unsold) continue;
             const auto order = WorkshopOrder::resolve(shop,game->inv(),id);
-            if (!spare(game,limits,order) || !known(game,id)) continue;
+            if (!spare(game,limits,order) || !ManagedOrders::known(game,id)) continue;
             double added = 0, pieces = 0;
             for (const auto& in : order.ingredients) { added -= worth(in.item) * in.amount; pieces += in.amount; }
             added = (added + worth(output) * qMax(1,order.yieldCount)) / qMax(1.,pieces);
@@ -79,7 +73,7 @@ struct Handicraft {
         for (const auto& id : shop->crafts()) {
             const auto part = ItemLimits::outputOf(id);
             if (part.isEmpty() || int(game->inv()->itemCountWithInJob(part,"any")) >= reserve(limits,part) + 8 || !wanted(game,part)) continue;
-            if (known(game,id) && spare(game,limits,WorkshopOrder::resolve(shop,game->inv(),id))) return id;
+            if (ManagedOrders::known(game,id) && spare(game,limits,WorkshopOrder::resolve(shop,game->inv(),id))) return id;
         }
         return {};
     }
@@ -126,12 +120,11 @@ struct Handicraft {
     void update(Game* game, const ItemLimits& limits, const GatherManager& gathering, bool raid) {
         if (!game || GameState::tick < nextLook) return;
         nextLook = GameState::tick + Every;
-        clear(game,raid || !active);
+        spareOrders.clear(game,raid || !active,[](const QString& recipe) { return !Cooking::isDish(recipe); });
         full.clear();
         if (!active || raid || gathering.danger || !extra || (standing >= 0 && standing <= trees)) recall(game);
         if (!active || raid) return;
-        int idle = 0;
-        for (auto* gnome : game->gm()->gnomes()) idle += !gnome->isDead() && gnome->spends() == Producers::IDLE;
+        int idle = SpareOrders::idle(game);
         gather(game,limits,gathering,idle);
         for (auto* shop : game->wsm()->workshops()) if (shop->active() && piled(game,shop) && (shop->isQuarry() ? extra > 0 : !choose(game,limits,shop).isEmpty()))
             if (const auto name = shop->name(); full.count(',') < 1 && !full.contains(name)) full += (full.isEmpty() ? "" : ", ") + name;
@@ -142,29 +135,8 @@ struct Handicraft {
             if (piled(game,shop)) continue;
             const auto recipe = choose(game,limits,shop);
             if (recipe.isEmpty()) continue;
-            if (ManagedOrders::queue(shop,game->inv(),recipe) != WorkshopOrder::Result::Queued) continue;
-            const auto id = shop->jobList().last().id;
-            shop->whenFree(id);
-            waiting.insert(id,GameState::tick);
+            if (!spareOrders.place(game,shop,recipe)) continue;
             --idle;
         }
-    }
-
-    // Makes room for real orders, and for another try after a while.
-    void clear(Game* game, bool all) {
-        QSet<unsigned int> there;
-        for (auto* shop : game->wsm()->workshops()) {
-            const auto jobs = shop->jobList();
-            const bool others = std::any_of(jobs.begin(),jobs.end(),[](const CraftJob& job) { return !job.spare; });
-            for (const auto& job : jobs) {
-                if (!job.spare) continue;
-                there.insert(job.id);
-                if (!waiting.contains(job.id)) waiting.insert(job.id,GameState::tick);
-                const auto work = shop->currentJob();
-                if (work && work->isWorked() && work->craftJobID() == job.id) { waiting[job.id] = GameState::tick; continue; }
-                if (all || others || GameState::tick - waiting.value(job.id) > Patience) { shop->cancelJob(job.id); there.remove(job.id); }
-            }
-        }
-        waiting.removeIf([&](auto it) { return !there.contains(it.key()); });
     }
 };

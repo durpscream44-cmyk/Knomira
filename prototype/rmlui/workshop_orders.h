@@ -11,6 +11,9 @@
 #include "../../src/game/job.h"
 #include "../../src/game/inventory.h"
 #include "../../src/game/workshop.h"
+#include "../../src/game/gnome.h"
+#include "../../src/game/gnomemanager.h"
+#include "../../src/game/producers.h"
 #include <algorithm>
 
 // An order is a single batch. Keep the DB component order used by Workshop::addJob.
@@ -175,5 +178,52 @@ struct ManagedOrders {
             }
         }
         GameState::colonyPlan.insert("OwnOrders",left);
+    }
+
+    // An order nobody can do would only raise an alarm about missing workers.
+    static bool known(Game* game, const QString& recipe) {
+        const auto skill = DB::select("SkillID","Crafts",recipe).toString();
+        for (auto* gnome : game->gm()->gnomes()) if (!gnome->isDead() && gnome->doesWork(skill)) return true;
+        return false;
+    }
+};
+
+// Orders for whoever finds no other work. One lies in a workshop at a time and makes room for any real order.
+struct SpareOrders {
+    static constexpr int Patience = 1200;   // ticks one may lie there before something else is tried
+    QMap<unsigned int,quint64> waiting;     // own orders and since when
+
+    static bool free(Game* game, Workshop* shop) {
+        auto out = shop->outputPos();
+        return shop->active() && shop->jobList().isEmpty() && !shop->crafts().isEmpty() && game->inv()->countItemsAtPos(out) < 18;
+    }
+    static int idle(Game* game) {
+        int hands = 0;
+        for (auto* gnome : game->gm()->gnomes()) hands += !gnome->isDead() && gnome->spends() == Producers::IDLE;
+        return hands;
+    }
+    bool place(Game* game, Workshop* shop, const QString& recipe) {
+        if (ManagedOrders::queue(shop,game->inv(),recipe) != WorkshopOrder::Result::Queued) return false;
+        const auto id = shop->jobList().last().id;
+        shop->whenFree(id);
+        waiting.insert(id,GameState::tick);
+        return true;
+    }
+    // Takes back the ones of its own kind that wait too long or are in the way.
+    template <class Mine> void clear(Game* game, bool all, Mine mine) {
+        QSet<unsigned int> there;
+        for (auto* shop : game->wsm()->workshops()) {
+            const auto jobs = shop->jobList();
+            const bool others = std::any_of(jobs.begin(),jobs.end(),[](const CraftJob& job) { return !job.spare; });
+            for (const auto& job : jobs) {
+                if (!job.spare || !mine(job.craftID)) continue;
+                there.insert(job.id);
+                if (!waiting.contains(job.id)) waiting.insert(job.id,GameState::tick);
+                const auto work = shop->currentJob();
+                if (work && work->isWorked() && work->craftJobID() == job.id) { waiting[job.id] = GameState::tick; continue; }
+                if (all || others || GameState::tick - waiting.value(job.id) > Patience) { shop->cancelJob(job.id); there.remove(job.id); }
+            }
+        }
+        waiting.removeIf([&](auto it) { return !there.contains(it.key()); });
     }
 };

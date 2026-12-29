@@ -29,6 +29,7 @@
 #include "../../src/game/animal.h"
 #include "../../src/game/monster.h"
 #include "../../src/game/packs.h"
+#include "../../src/game/forest.h"
 #include "../../src/game/room.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/game.h"
@@ -274,6 +275,41 @@ int main(int argc, char** argv) {
         require(grow.status.contains("winter"), "Winter is not explained");
         require(WorkshopOrder::queue(farm, inv, "GrowRoots", {}, false) == WorkshopOrder::Result::Queued, "Could not order by hand");
         const auto shopAt = farm->pos();
+
+        // The wild forest: felled to the last tree, it comes back by itself.
+        const auto wild = [&](bool grown) {
+            int trees = 0;
+            for (auto& plant : world->plants()) trees += plant.isTree() && (!grown || plant.matureWood()) && !(world->getTileFlag(plant.getPos()) & TileFlag::TF_GROVE);
+            return trees;
+        };
+        const auto fellAll = [&] {
+            QList<Position> trees;
+            for (auto& plant : world->plants()) if (plant.isTree()) trees.append(plant.getPos());
+            for (const auto& at : trees) { world->plants()[at.toInt()].fell(); world->removePlant(at); }
+        };
+        auto* forest = game->forest();
+        const int full = forest->full();
+        std::printf("Forest: %d trees at the start, %d grown\n", full, wild(true));
+        require(full > 20 && wild(false) <= full && wild(true) < full, "The forest was not counted, or none of it is young");
+        fellAll();
+        require(!wild(false), "Some trees still stand");
+        forest->onTick(true);
+        require(!wild(false), "Trees sprout in winter");
+        for (int i = 0; i < 48; ++i) forest->sprout();
+        const int year = wild(false);
+        for (int i = 0; i < 4000; ++i) forest->sprout();
+        std::printf("Forest: %d saplings after 48 days, %d in the long run\n", year, wild(false));
+        require(year > full / 10 && year < full * 3 / 4, "The forest comes back too slowly or too fast");
+        require(wild(false) <= full && wild(false) > year, "The forest grows without an end");
+        for (auto& plant : world->plants()) if (plant.isTree()) {
+            require(!plant.matureWood(), "A tree sprouts grown up");
+            const auto at = plant.getPos();
+            require(!game->wsm()->workshopAt(at), "A tree in a workshop");
+            for (int y = -Forest::Clear; y <= Forest::Clear; ++y) for (int x = -Forest::Clear; x <= Forest::Clear; ++x)
+                if (const Position by(at.x + x, at.y + y, at.z); by.valid())
+                    require(!(world->getTileFlag(by) & (TileFlag::TF_WORKSHOP + TileFlag::TF_STOCKPILE + TileFlag::TF_ROOM + TileFlag::TF_FARM)), "A tree too close to the colony");
+        }
+        const int young = wild(false);
         run(3000);
         require(!count("Vegetable", "Potato") && farm->jobList().size() == 1, "Grows in winter");
         connector->onSaveGame();
@@ -289,10 +325,23 @@ int main(int argc, char** argv) {
         require(game, "Could not load the save");
         world = game->w(); inv = game->inv();
         farm = game->wsm()->workshopAt(shopAt);
+        require(game->forest()->full() == full && wild(false) == young, "The save forgets the forest");
         require(farm && farm->growsThings() && farm->jobList().size() == 1, "The farmstead forgot its order");
         GameState::seasonString = "Spring";
         for (int i = 0; i < 200 && !farm->jobList().isEmpty(); ++i) run(100);
         require(count("Vegetable", "Potato") == 6, "It does not go on in spring");
+        // They grow up, by daylight, once they know that winter is over.
+        for (auto& plant : world->plants()) plant.onTick(GameState::tick, false, true);
+        for (int i = 0; i < 900 && wild(true) < young / 2; ++i) { // a whole day, for it may be night
+            for (auto& plant : world->plants()) if (plant.isTree() && !plant.matureWood()) plant.speedUpGrowth(1000000);
+            run(20);
+        }
+        std::printf("Forest: %d of %d saplings grew up\n", wild(true), young);
+        require(wild(true) >= young / 2, "The saplings stay small");
+        // An older save of a colony that felled most of its trees still gets some back everywhere.
+        GameState::forest.clear();
+        game->forest()->init();
+        require(game->forest()->full() >= wild(false), "An older save loses its forest");
         Global::cfg = nullptr;
         qunsetenv("KNOMIRA_TEST_DATA_ROOT");
         std::puts("PASS: large workshops for leftovers.");

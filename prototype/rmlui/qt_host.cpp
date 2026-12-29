@@ -831,7 +831,7 @@ public:
         {
             auto* game = Global::eventConnector->game();
             RestorePlans(game);
-            orders_.update(game);
+            orders_.update(game,limits_.minimums);
             gather_.danger = mines_.danger = shelter_.danger();
             if (GameState::tick >= minesLook_ || GameState::tick + 1200 < minesLook_) {
                 minesLook_ = GameState::tick + 600;

@@ -55,6 +55,7 @@
 #include "../game/itemhistory.h"
 #include "../game/producers.h"
 #include "../game/trade.h"
+#include "../game/forest.h"
 #include "../game/object.h"
 #include "../game/plant.h"
 #include "../game/techtree.h"
@@ -127,6 +128,7 @@ Game::Game( QObject* parent ) :
 	m_packs.reset( new Packs( this ) );
 	m_producers.reset( new Producers( this ) );
 	m_trade.reset( new Trade( this ) );
+	m_forest.reset( new Forest( this ) );
 	m_gnomeManager		= new GnomeManager( this );
 	m_militaryManager	= new MilitaryManager( this );
 
@@ -269,6 +271,7 @@ void Game::loop()
 			m_inv->itemHistory()->onTick( GameState::dayChanged );
 			m_producers->onTick( GameState::tick, GameState::dayChanged );
 			m_trade->onTick( GameState::tick );
+			m_forest->onTick( GameState::dayChanged );
 			m_eventManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
 			m_mechanismManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
 			m_fluidManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
@@ -637,6 +640,12 @@ TownBell* Game::bell()
 Trade* Game::trade()
 {
 	return m_trade.get();
+}
+
+/** @brief Access the wild forest that grows back. */
+Forest* Game::forest()
+{
+	return m_forest.get();
 }
 
 Producers* Game::producers()

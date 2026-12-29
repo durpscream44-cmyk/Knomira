@@ -58,6 +58,7 @@ public:
 
 	static int alarm;
 	static unsigned int alarmRoomID;
+	static QVariantMap forest;     // wild trees each part of the map had
 	static QVariantMap trade;      // credit with the merchants and the next visit
 	static QVariantMap producers;  // what workshops and fields made
 	static QVariantMap colonyPlan; // player targets and gates, absent in older saves

@@ -54,11 +54,12 @@ struct ResourceBoard {
         static QHash<QString,QStringList> single;
         if (id == "food") return food;
         if (id == "drink") return drink;
+        if (id == "meal") return Cooking::meals();
         auto& one = single[id];
         if (one.isEmpty()) one << id;
         return one;
     }
-    static QString name(const QString& id) { return id == "food" ? "Any food" : id == "drink" ? "Any drink" : Adviser::name(id); }
+    static QString name(const QString& id) { return id == "food" ? "Any food" : id == "drink" ? "Any drink" : id == "meal" ? "Cooked meals" : Adviser::name(id); }
 
     // Every item the colony ever had, with the groups on top and the busiest first.
     const QList<Good>& goods(Game* game, const ItemLimits& limits, int foodMinimum, int drinkMinimum) {
@@ -96,6 +97,15 @@ struct ResourceBoard {
             if (busy(a) != busy(b)) return busy(a) > busy(b);
             return (a.rate.stock > 0) != (b.rate.stock > 0) ? a.rate.stock > 0 : a.name < b.name;
         });
+        if ((filter <= 1 || filter == 7) && orders) {
+            const bool automatic = orders->needs.mealSetting == ColonyNeeds::Automatic;
+            const int target = orders->needs.mealTarget(int(game->gm()->gnomes().size()));
+            Good good{"meal",name("meal"),members("meal"),Adviser::rate(game->ih()->points(members("meal"))),target,true};
+            good.target = QString::number(target);
+            good.unit = automatic ? "Automatic" : "Pieces";
+            good.automatic = automatic;
+            all.prepend(good);
+        }
         if (filter <= 1 || filter == 7)
             for (const QString id : {"drink", "food"}) {
                 Good good{id,name(id),members(id),Adviser::rate(game->ih()->points(members(id))),id == "food" ? foodMinimum : drinkMinimum,orders != nullptr};
@@ -200,6 +210,8 @@ struct ResourceBoard {
         if (act == "list_fields") return "What each field gives and what holds it up.";
         if (act == "show") return shown.contains(id) ? "Click to take it off the chart." : "Click to draw it on the chart, at most eight at once.";
         if (act == "limit" && (id == "food" || id == "drink")) return QString("Kitchens, distilleries and fields work towards this. Click for more, right-click for less.%1").arg(orders && !orders->enabled ? " Food orders are off, so nothing happens yet." : "");
+        if (id == "meal" && act == "limit") return QString("Settlers with free time cook up to this many, from what can be spared. 0 for none.%1").arg(orders && !orders->enabled ? " Food orders are off, so nothing happens yet." : "");
+        if (id == "meal" && act == "unit") return "Automatic is three days of meals for everyone. Click for a fixed number.";
         if (act == "unit") return id == "food" || id == "drink" ? "Automatic follows the settlers and the season. Click for a fixed number or for days, two meals and one drink a day for everyone."
             : "Click to switch between a fixed number and days of use, counted by the average of the last season.";
         if (act == "food_orders") return "Bakes, brews and farms towards the food and drink targets by itself.";
@@ -227,6 +239,16 @@ struct ResourceBoard {
         if (const auto name = QString::fromStdString(std::string(act)); name.startsWith("trade_") || name.startsWith("buy_") || name.startsWith("sell_")) return trade.act(game,limits,QString::fromStdString(rowKey),name,step < 0 ? -1 : 1);
         if (act == "list_goods" || act == "list_shops" || act == "list_fields") { list = act == "list_goods" ? Goods : act == "list_shops" ? Shops : Fields; save(); return {}; }
         if (act == "food_orders" && orders) { orders->toggle(); return orders->enabled ? "The colony looks after food and drink itself." : "Food and drink are left to you."; }
+        if ((act == "limit" || act == "unit") && id == "meal") {
+            if (!orders) return {};
+            const int settlers = int(game->gm()->gnomes().size());
+            auto& needs = orders->needs;
+            if (act == "limit") needs.adjustMeals(settlers,step);
+            else needs.mealSetting = needs.mealSetting == ColonyNeeds::Automatic ? needs.mealTarget(settlers) : ColonyNeeds::Automatic;
+            orders->nextCheck = 0;
+            orders->save();
+            return QString("Up to %1 cooked meals in free time.").arg(needs.mealTarget(settlers));
+        }
         if ((act == "limit" || act == "unit") && (id == "food" || id == "drink")) {
             if (!orders) return {};
             const int settlers = int(game->gm()->gnomes().size());
@@ -279,7 +301,7 @@ struct ResourceBoard {
         for (int color = 0; color < shown.size(); ++color) {
             const auto& id = shown.at(color);
             if (id.isEmpty()) continue;
-            Line line{color,game->ih()->points(members(id)),view != Stock ? 0 : id == "food" ? foodMinimum : id == "drink" ? drinkMinimum : limits.minimums.value(id)};
+            Line line{color,game->ih()->points(members(id)),view != Stock ? 0 : id == "food" ? foodMinimum : id == "drink" ? drinkMinimum : id == "meal" && orders ? orders->needs.mealTarget(int(game->gm()->gnomes().size())) : limits.minimums.value(id)};
             // Today is not over yet, so it has a stock but no numbers per day.
             if (view != Stock && line.points.size() > 1) line.points.removeLast();
             lines << line;

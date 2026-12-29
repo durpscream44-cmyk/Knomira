@@ -13,6 +13,12 @@ struct ColonyNeeds {
 
     // Automatic follows the population until the player sets a number.
     int foodSetting = Automatic, drinkSetting = Automatic;
+    // Cooked meals that settlers with nothing else to do keep in store. Three days for everyone, unless the player says otherwise.
+    int mealSetting = Automatic;
+    int mealTarget(int settlers) const { return mealSetting == Automatic ? std::min(Max, 3 * FoodADay * settlers) : mealSetting; }
+    void adjustMeals(int settlers, int direction) { mealSetting = moved(mealTarget(settlers), direction); }
+    // Drinks beyond the minimum, made in free time as well.
+    int drinkTarget(int settlers) const { return drinkMinimum(settlers) * 3 / 2; }
     // Days the stock should last, instead of a number. A settler eats about two pieces a day and drinks one.
     static constexpr int FoodADay = 2, DrinkADay = 1, MostDays = 60;
     int foodDays = 0, drinkDays = 0;
