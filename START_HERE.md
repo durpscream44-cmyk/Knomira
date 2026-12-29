@@ -1,5 +1,13 @@
 # Start Here: Using Codex on the Ingnomia Fork
 
+## Resume an existing checkout
+
+Read [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) on the intended branch first, then [AGENTS.md](AGENTS.md). Check the source revision, local changes and draft PR against the handoff. A checkpoint-only commit can follow the tested source. Keep the Noesis-free build and disposable colonies for verification. Follow the current handoff and any owner pause before taking a ticket.
+
+## Initial fork setup
+
+The original T01 instructions below apply only to a new fork. For an existing project, keep its current AGENTS.md.
+
 1. Put the Ingnomia source under Git and create a working fork/branch.
 2. Copy `CODEX_MASTER_INSTRUCTIONS.md` into the repository root (you may rename it to `AGENTS.md` if your Codex workflow automatically reads that file).
 3. Copy `CODEX_TICKETS.md` into `docs/` or the repository root.
