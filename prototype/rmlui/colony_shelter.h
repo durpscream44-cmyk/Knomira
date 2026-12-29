@@ -187,7 +187,7 @@ struct ColonyShelter {
                 game->spm()->removeTile(gate);
                 say(QString("Took the gate at %1 %2 out of a stockpile. It could not have been closed.").arg(gate.x).arg(gate.y));
             }
-            const bool stuck = game->w()->isWalkableGnome(gate) && (game->wsm()->workshopAt(gate) || game->rm()->getRoomAtPos(gate) || (game->w()->getTile(gate).flags & (TileFlag::TF_GROVE + TileFlag::TF_FARM + TileFlag::TF_NOPASS)));
+            const bool stuck = game->w()->isWalkableGnome(gate) && (game->wsm()->workshopAt(gate) || game->rm()->getRoomAtPos(gate) || (game->w()->getTile(gate).flags & (TileFlag::TF_GROVE + TileFlag::TF_FARM)));
             if (!stuck) obstructed.remove(gate.toInt());
             else if (!obstructed.contains(gate.toInt())) {
                 obstructed.insert(gate.toInt());
