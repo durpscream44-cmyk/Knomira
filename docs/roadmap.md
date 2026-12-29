@@ -43,7 +43,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Practice in free time, how settlers spend their day | done (T156) |
 | Trade screen for merchants | done (T157) |
 | Goods for the market in free time | done (T158) |
-| Gathering for the market in free time | open |
+| Gathering for the market in free time | done (T159) |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
 | Crossbows and equipment | done (T140) |
 | Build menu for everything, emergencies first | done (T141) |

@@ -47,7 +47,7 @@ struct TradeBoard {
             cell("trade_sells",QString("Sell them for me: ") + (sells ? "ON" : "OFF"),240,sells ? G::On : G::Off)}});
         const bool dorm = !ColonyShelter::anchor(game).isZero();
         const int standing = crafts.standing < 0 ? GatherManager::forest(game) : crafts.standing;
-        out.push_back({"trade",G::Top,"head",{cell("","In free time they also fetch logs and stone for the benches.",440,G::Label),
+        out.push_back({"trade",G::Top,"head",{cell("",crafts.active && !crafts.full.isEmpty() ? QString("No room in a stockpile, so it piles up: ") + crafts.full.toLower() : QString("In free time they also fetch logs and stone for the benches."),440,crafts.active && !crafts.full.isEmpty() ? G::Warn : G::Label),
             cell("trade_extra",crafts.extra ? QString("Extra in store: %1").arg(crafts.extra) : QString("Extra in store: none"),220,crafts.active && crafts.extra ? G::On : G::Off),
             cell("trade_trees",QString("Trees to leave: %1 (").arg(crafts.trees) + (dorm ? QString("now %1)").arg(standing) : QString("no dorm yet)")),290,standing > crafts.trees ? G::On : G::Warn)}});
         auto* merchant = trade->merchant();

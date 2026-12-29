@@ -319,6 +319,14 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 60; ++i) { crafts.update(game, limits, gathering, false); run(50); }
         std::printf("Forest: %d trees, %d to leave, %d left, %d logs\n", forest, crafts.trees, GatherManager::forest(game), int(inv->itemCount("RawWood", "any")));
         require(GatherManager::forest(game) == crafts.trees, "Too many trees felled, or too few");
+        // A bench nobody can clear stops, and the screen says so.
+        auto top = saw->outputPos();
+        for (int i = 0; i < 20; ++i) inv->createItem(top, "Statue", "Oak");
+        for (int i = 0; i < 40; ++i) inv->createItem(base, "RawWood", "Pine");
+        for (auto id : inv->getClosestItems(base, true, QString("Plank"), QString("any"), 1000)) inv->destroyObject(id);
+        crafts.nextLook = 0;
+        crafts.update(game, limits, gathering, false);
+        require(crafts.full.contains(saw->name()) && saw->jobList().isEmpty(), "A full bench is not reported");
         // The limits, as buttons.
         require(screen.act(game, limits, "trade", "trade_trees", 1).contains(QString::number(crafts.trees)) && crafts.trees == forest + 6, "The tree limit does not move");
         crafts.extra = Handicraft::MostExtra;

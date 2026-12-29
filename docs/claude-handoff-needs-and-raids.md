@@ -477,3 +477,12 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Spare jobs** (`Job::Spare`, `JobManager::whenFree`, `CraftJob::spare`): a priority below all others, looked at only after a settler found nothing else in any of his work. A fighter who still learns goes to the training ground instead. A real order pushes an unstarted one aside. Crafting gives the usual skill.
 - **Trade goods**: statue, statuette, pet rock, puzzle box, coin, ring, necklace, both with gems, and new: rag doll (tailor), purse (leatherworker), jewelry box (carpenter), painting (dyer, the item existed without a recipe). The new ones borrow existing pictures.
 - **Measured**: ten settlers with a woodcarver, stonecarver and 300 logs and stones to spare sold 18 pieces for about 900 on every visit until the material was used up. Free time hardly shrank: a piece takes little time, and a colony that gathers only what it needs has little left over.
+
+## T159: Wood and stone for the market in free time
+
+- **Gathering** (`Handicraft::gather`): settlers who wander about fell trees and break stone for the benches, as spare jobs, at most three trees at a time. Two limits in the trade list: "Extra in store" (logs and stones beyond the reserve of 30 or your target, 40 by default, up to 200, 0 for none) and "Trees to leave" (30 by default, up to 300).
+- **The forest** is every grown wild tree without fruit within 30 tiles of the dorm (`GatherManager::forest`). Wild trees do not grow back in this engine. Fruit trees, groves and fields are left alone. Wood the colony needs for something else is still felled below the limit. Without a dorm there is no fixed place to count from, so nobody gathers.
+- **Stone** comes from a quarry (`Workshop::ask(true)`) or, without one, from a mining reserve, nowhere else.
+- When wood or stone is needed after all, the same jobs become ordinary work (`JobManager::promote`). In a raid, or when the limit is reached, those nobody has begun are taken back.
+- **A full bench** stops at 20 pieces on its output. The trade list now names benches that cannot go on because no stockpile has room. Correction to T158: the 18 pieces sold on every visit were this limit in a test colony without a pile for them, not a lack of material.
+- `trade_test` (forest limit, full bench, buttons, saving), `mine_test` (quarry). `KNOMIRA_MARKET=2` starts a long run without a gift of material, `3` also without gathering.

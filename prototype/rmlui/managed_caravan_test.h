@@ -63,6 +63,8 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
     const bool selfRunning = qEnvironmentVariableIntValue("KNOMIRA_SELF_RUNNING") == 1;
     FarmManager fields;
     GatherManager gathering;
+    MineManager mines;
+    if (qEnvironmentVariableIntValue("KNOMIRA_MARKET")) gathering.mines = &mines;
     fields.useHome = true;
     // KNOMIRA_FIELD_SWAP: a farmstead may take the place of spare fields, and uses up leftovers.
     fields.swap = qEnvironmentVariableIntValue("KNOMIRA_FIELD_SWAP") == 1;
@@ -327,6 +329,12 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 static TradeBoard market;
                 static const ItemLimits none;
                 market.sells = true;
+                if (qEnvironmentVariableIntValue("KNOMIRA_MARKET") == 3) market.crafts.extra = 0;
+                static quint64 counted = 0;
+                if (now >= counted) {
+                    counted = now + 14400 * 5;
+                    std::printf("Forest %llu day %llu trees %d logs %d stones %d credit %d\n",(unsigned long long)now,(unsigned long long)now / 14400,GatherManager::forest(game),int(inv->itemCount("RawWood","any")),int(inv->itemCount("RawStone","any")),game->trade()->credit());
+                }
                 if (const auto sold = market.update(game,none,gathering,game->tactics()->raidAlert()); !sold.isEmpty()) std::printf("Market %llu %s Credit %d, %d unsold\n",(unsigned long long)now,qPrintable(sold),game->trade()->credit(),Handicraft::unsold(game));
             }
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
@@ -381,24 +389,49 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                         inv->createItem(shelf,"MineCart","Pine");
                     }
                     // KNOMIRA_MARKET: a stall and benches for trade goods. Everything is sold, nothing is given.
+                    // With 2 there is no material to start with, with 3 nobody fetches any in free time either.
                     if (qEnvironmentVariableIntValue("KNOMIRA_MARKET")) {
                         const auto from = tiles.first();
-                        for (const QString type : {"MarketStall","Woodcarver","Stonecarver","Stonecutter","Bonecarver"}) {
+                        for (const QString type : {"MarketStall","Woodcarver","Stonecarver","Stonecutter","Bonecarver","Sawmill","Quarry"}) {
                             bool built = false;
+                            const int low = type == "Quarry" ? -4 : -2, high = type == "Quarry" ? 5 : 3;
                             for (int r = 3; r < 30 && !built; ++r) for (int dy = -r; dy <= r && !built; ++dy) for (int dx = -r; dx <= r && !built; ++dx) {
                                 if (qMax(abs(dx),abs(dy)) != r) continue;
                                 Position middle(from.x + dx,from.y + dy,from.z);
                                 bool clear = true;
-                                for (int y = -2; clear && y <= 3; ++y) for (int x = -2; clear && x <= 3; ++x) {
+                                for (int y = low; clear && y <= high; ++y) for (int x = low; clear && x <= high; ++x) {
                                     Position tile(middle.x + x,middle.y + y,middle.z);
                                     clear = game->w()->isWalkableGnome(tile) && !game->w()->plants().contains(tile.toInt()) && !game->wsm()->workshopAt(tile) && !game->spm()->getStockpileAtPos(tile) && !game->fm()->getFarmAtPos(tile) && !game->inv()->countItemsAtPos(tile);
+                                }
+                                // A quarry needs bare rock, which few homes stand on.
+                                if (clear && type == "Quarry") for (int y = low; y <= high; ++y) for (int x = low; x <= high; ++x) {
+                                    auto& tile = game->w()->getTile(Position(middle.x + x,middle.y + y,middle.z));
+                                    tile.floorMaterial = DBH::materialUID("Granite");
+                                    tile.floorType = FloorType::FT_SOLIDFLOOR;
                                 }
                                 if (clear) built = game->wsm()->addWorkshop(type,middle,0) != nullptr;
                             }
                             std::printf("Market: %s %d\n",qPrintable(type),built);
                         }
+                        inv->createItem(from,"Pickaxe",QList<unsigned int>{inv->createItem(from,"PickaxeBase","Steel"),inv->createItem(from,"PickaxeHead","Steel")});
+                        // Room for the goods, and apart from them for logs and stone, which fill a pile one to a tile. The other piles take one thing each.
+                        for (const QStringList& kinds : {QStringList{"Plank","Block"} + Trade::tradeGoods().values(),QStringList{"RawWood","RawStone"}}) {
+                            QList<QPair<Position,bool>> room;
+                            for (int r = 3; r < 30 && room.size() < 64; ++r) for (int dy = -r; dy <= r && room.size() < 64; ++dy) for (int dx = -r; dx <= r && room.size() < 64; ++dx) {
+                                Position at(from.x + dx,from.y + dy,from.z);
+                                if (qMax(abs(dx),abs(dy)) != r || !game->w()->isWalkableGnome(at) || game->w()->plants().contains(at.toInt()) || game->wsm()->workshopAt(at) || game->spm()->getStockpileAtPos(at) || game->fm()->getFarmAtPos(at)) continue;
+                                room.append({at,true});
+                            }
+                            if (!room.isEmpty()) {
+                                game->spm()->addStockpile(room.first().first,room);
+                                auto* pile = game->spm()->getStockpileAtPos(room.first().first);
+                                for (const auto& category : inv->categories()) pile->setCheckState(false,category);
+                                for (const auto& item : kinds) { const auto row = DB::selectRow("Items",item); pile->setCheckState(true,row.value("Category").toString(),row.value("ItemGroup").toString(),item); }
+                            }
+                            std::printf("Market: room %d\n",int(room.size()));
+                        }
                         // Something left over. The colony itself gathers no more than it needs.
-                        for (int i = 0; i < 300; ++i) { game->inv()->createItem(from,"RawWood","Pine"); game->inv()->createItem(from,"RawStone","Granite"); }
+                        if (qEnvironmentVariableIntValue("KNOMIRA_MARKET") == 1) for (int i = 0; i < 300; ++i) { game->inv()->createItem(from,"RawWood","Pine"); game->inv()->createItem(from,"RawStone","Granite"); }
                     }
                     // KNOMIRA_TRAINING: a training ground on the nearest free spot.
                     if (qEnvironmentVariableIntValue("KNOMIRA_TRAINING")) {

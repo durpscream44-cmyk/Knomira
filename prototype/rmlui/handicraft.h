@@ -16,8 +16,9 @@ struct Handicraft {
 
     bool active = true;
     int extra = 40;                         // logs and stones to gather beyond the reserve, 0 for none
-    int trees = 50;                         // that stay standing near home
+    int trees = 30;                         // that stay standing near home
     int standing = -1;                      // at the last look
+    QString full;                           // benches that cannot go on because nobody can put their goods away
     quint64 nextLook = 0;
     QMap<unsigned int,quint64> waiting;     // own orders and since when
 
@@ -119,20 +120,26 @@ struct Handicraft {
         for (auto id : ids) game->jm()->deleteJob(id);
     }
 
+    // The engine stops a bench at 20 pieces. Two stay free for real orders.
+    static bool piled(Game* game, Workshop* shop) { auto out = shop->outputPos(); return game->inv()->countItemsAtPos(out) >= (shop->isQuarry() ? 20 : 18); }
+
     void update(Game* game, const ItemLimits& limits, const GatherManager& gathering, bool raid) {
         if (!game || GameState::tick < nextLook) return;
         nextLook = GameState::tick + Every;
         clear(game,raid || !active);
+        full.clear();
         if (!active || raid || gathering.danger || !extra || (standing >= 0 && standing <= trees)) recall(game);
         if (!active || raid) return;
         int idle = 0;
         for (auto* gnome : game->gm()->gnomes()) idle += !gnome->isDead() && gnome->spends() == Producers::IDLE;
         gather(game,limits,gathering,idle);
+        for (auto* shop : game->wsm()->workshops()) if (shop->active() && piled(game,shop) && (shop->isQuarry() ? extra > 0 : !choose(game,limits,shop).isEmpty()))
+            if (const auto name = shop->name(); full.count(',') < 1 && !full.contains(name)) full += (full.isEmpty() ? "" : ", ") + name;
         if (unsold(game) >= AllUnsold) return;
         for (auto* shop : game->wsm()->workshops()) {
             if (idle <= 0) return;
             if (!shop->active() || !shop->jobList().isEmpty() || shop->crafts().isEmpty()) continue;
-            if (auto out = shop->outputPos(); game->inv()->countItemsAtPos(out) >= 18) continue;
+            if (piled(game,shop)) continue;
             const auto recipe = choose(game,limits,shop);
             if (recipe.isEmpty()) continue;
             if (ManagedOrders::queue(shop,game->inv(),recipe) != WorkshopOrder::Result::Queued) continue;
