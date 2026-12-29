@@ -48,6 +48,7 @@
 #include "../game/militarymanager.h"
 #include "../game/packs.h"
 #include "../game/producers.h"
+#include "../game/trade.h"
 #include "../game/townbell.h"
 #include "../game/neighbormanager.h"
 #include "../game/plant.h"
@@ -571,6 +572,7 @@ QJsonArray IO::jsonArrayGame()
 	GameState::townBell  = g->bell()->serialize();
 	GameState::packs     = g->packs()->serialize();
 	GameState::producers = g->producers()->serialize();
+	GameState::trade     = g->trade()->serialize();
 
 	g->mil()->save(); // TODO why this? maybe move it into serialize
 

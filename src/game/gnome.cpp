@@ -658,7 +658,7 @@ void Gnome::addNeed( QString id, float level )
 /// @brief Returns the current integer value of a need.
 /// @param id Need identifier.
 /// @return Need level, or 0 if the need is not tracked.
-int Gnome::need( QString id )
+int Gnome::need( QString id ) const
 {
 	if ( m_needs.contains( id ) )
 	{

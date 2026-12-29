@@ -163,6 +163,7 @@ CraftJob::CraftJob( QVariantMap& in )
 	moveToBackWhenDone = in.value( "MoveToBackWhenDone" ).toBool();
 	paused             = in.value( "Suspended" ).toBool();
 	urgent             = in.value( "Urgent" ).toBool();
+	spare              = in.value( "Spare" ).toBool();
 
 	// Fetch config state from DB
 	auto row           = DB::selectRow( "Crafts", craftID );
@@ -199,6 +200,7 @@ void CraftJob::serialize( QVariantMap& out )
 
 	out.insert( "CraftNumberValue", alreadyCrafted );
 	if ( urgent ) out.insert( "Urgent", true );
+	if ( spare ) out.insert( "Spare", true );
 
 	QVariantList vReqItems;
 	for ( auto ri : requiredItems )
@@ -944,10 +946,22 @@ bool Workshop::createJobFromCraftJob( CraftJob& cj )
 			job->addRequiredItem( ri.amount, ri.itemSID, ri.materialSID, {}, ri.requireSame, ri.minQuality );
 		}
 		if ( cj.urgent ) g->jm()->hurry( job );
+		else if ( cj.spare ) g->jm()->whenFree( job );
 		m_job = job;
 		return true;
 	}
 	return false;
+}
+
+void Workshop::whenFree( unsigned int jobDefID )
+{
+	for ( auto& cj : m_jobList )
+	{
+		if ( cj.id != jobDefID || cj.urgent ) continue;
+		cj.spare = true;
+		if ( m_currentCraftJobID == jobDefID ) g->jm()->whenFree( m_job.toStrongRef() );
+		return;
+	}
 }
 
 void Workshop::hurry( unsigned int jobDefID )
@@ -956,6 +970,7 @@ void Workshop::hurry( unsigned int jobDefID )
 	{
 		if ( cj.id != jobDefID || cj.urgent ) continue;
 		cj.urgent = true;
+		cj.spare  = false;
 		// What somebody already works on is finished first.
 		if ( const auto job = m_job.toStrongRef() )
 		{

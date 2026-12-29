@@ -462,3 +462,18 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **How the day is spent** (`Gnome::spends`, `Producers::Crew`): work, practice, needs, duty, idle. Shown on the squads screen, and the adviser says so from 25 percent idle over three days.
 - **Measured**: ten settlers whose player orders nothing beyond food, drink and gear are idle for 70 to 85 percent of the day from the first year on, in winter most of all.
 - **Found**: traders come to a market stall in the engine, but this build has no screen to trade with them. It has to come before goods are made for sale.
+
+## T157: Trading with merchants
+
+- **Merchants** (`Trade`): they used to come only by an invitation this build has no screen for. With a market stall one now comes after two days and then every ten days, give or take three, stays two days and never sets out during a raid alert. Wood, ore, animals, seeds, and a new one with goods of all kinds (bars, cloth, bandages, coal, gems, leather, dye).
+- **Trade list**: Resources (N), Trade. Buying and selling happen at once and go through a credit that stays for the next merchant. He can spend 1500 on a visit, 500 more each year, and what you buy he can spend again. His prices are always above what he pays himself. "Sell all" stops at your target. "Sell them for me" sells all trade goods to every merchant.
+- Sold are free pieces in stockpiles, trade goods also from the output of a workshop. Bought goods lie at the stall. The arrival is in the alert list without stopping the game.
+- Fixed: a merchant whose stall was taken down crashed the game when he wanted to leave or go there.
+- `trade_test`.
+
+## T158: Goods for the market in free time
+
+- **Handicraft** (`handicraft.h`, on by default, switch in the trade list): when settlers wander about, idle benches get one order at a time for the trade good that adds the most value, or for planks, blocks and cut gems another bench needs for it. Only from what is left over: 30 planks, blocks, logs and stones, 15 bars, 20 cloth and your targets always stay. At most 20 of a kind and 60 in all lie unsold.
+- **Spare jobs** (`Job::Spare`, `JobManager::whenFree`, `CraftJob::spare`): a priority below all others, looked at only after a settler found nothing else in any of his work. A fighter who still learns goes to the training ground instead. A real order pushes an unstarted one aside. Crafting gives the usual skill.
+- **Trade goods**: statue, statuette, pet rock, puzzle box, coin, ring, necklace, both with gems, and new: rag doll (tailor), purse (leatherworker), jewelry box (carpenter), painting (dyer, the item existed without a recipe). The new ones borrow existing pictures.
+- **Measured**: ten settlers with a woodcarver, stonecarver and 300 logs and stones to spare sold 18 pieces for about 900 on every visit until the material was used up. Free time hardly shrank: a piece takes little time, and a colony that gathers only what it needs has little left over.

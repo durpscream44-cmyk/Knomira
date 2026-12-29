@@ -49,6 +49,7 @@ class SquadTactics;
 class TownBell;
 class Packs;
 class Producers;
+class Trade;
 class EventManager;
 class MechanismManager;
 class FluidManager;
@@ -127,6 +128,7 @@ public:
 	TownBell* bell();
 	Packs* packs();
 	Producers* producers();
+	Trade* trade();
 	EventManager* em();
 	MechanismManager* mcm();
 	FluidManager* flm();
@@ -145,6 +147,7 @@ private:
 	QScopedPointer<TownBell> m_bell;
 	QScopedPointer<Packs> m_packs;
 	QScopedPointer<Producers> m_producers;
+	QScopedPointer<Trade> m_trade;
 
 	QPointer<QTimer> m_timer;
 	

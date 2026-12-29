@@ -857,6 +857,7 @@ public:
                 coverage_ = WorkerCoverage::check(game, work_);
             }
             stores_.adviser.update(game, limits_, coverage_);
+            if (const auto sold = stores_.trade.update(game,limits_,game->tactics()->raidAlert()); !sold.isEmpty()) Global::logger().log(LogType::COLONY,sold,0);
             if (const auto alert = alerts_.update(game, fields_, coverage_); alert && alerts_.pause) {
                 SetSimulationPaused(true);
                 GoTo(alert->at);
@@ -947,13 +948,15 @@ public:
         if (!game || game->gm()->gnomes().isEmpty()) { CloseSquads(); return; }
         const int settlers = int(game->gm()->gnomes().size());
         const int food = orders_.needs.foodMinimum(settlers), drink = orders_.needs.drinkMinimum(settlers);
+        // A price list needs the room more than a chart nobody compares it with.
+        if (auto* chart = document_->GetElementById("squads_chart"); chart && showsResources_) chart->SetProperty("display",stores_.list == ResourceBoard::Trading ? "none" : "block");
         auto rows = showsResources_ ? stores_.rows(game,limits_,food,drink) : board_.rows(game);
         const auto size = context_->GetDimensions();
         int above = 0;
         if (showsResources_) {
             const int high = SquadGrid::ChartHeight(size.y);
             for (const auto& row : rows) above += row.region == SquadGrid::Top ? SquadGrid::RowHeight : 0;
-            above += high + 4 - 2 * SquadGrid::RowHeight;
+            above += (stores_.list == ResourceBoard::Trading ? 0 : high + 4) - 2 * SquadGrid::RowHeight;
             const quint64 hour = GameState::tick / 600 + 1;
             if (auto* chart = document_->GetElementById("squads_chart"); chart && (chartDrawn_ != hour || squadsWidth_ != size.x)) {
                 chartDrawn_ = hour;

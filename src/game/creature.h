@@ -217,6 +217,7 @@ public:
 	void addSkill( QString id, int level );
 	int getSkillLevel( QString id ) const;
 	void setSkillLevel( QString id, int level );
+	bool doesWork( const QString& skill ) const { return m_skillActive.value( skill, true ).toBool(); }
 	int getSkillXP( QString id ) const;
 
 	virtual void updateMoveSpeed() = 0;

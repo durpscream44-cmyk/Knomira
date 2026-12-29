@@ -2630,13 +2630,13 @@ QString Gnome::weaponSkill() const
 }
 
 /// @brief What the trainer who stands there now can do, or nothing.
-int Gnome::trainerLevel( Workshop& ground, const QString& skill )
+int Gnome::trainerLevel( Workshop& ground, const QString& skill ) const
 {
 	const auto* trainer = g->gm()->gnome( ground.assignedGnome() );
 	return trainer && trainer != this && trainer->getPos() == ground.inputPos() ? trainer->getSkillLevel( skill ) : 0;
 }
 
-bool Gnome::learnsAt( Workshop& ground )
+bool Gnome::learnsAt( Workshop& ground ) const
 {
 	for ( const auto& skill : { weaponSkill(), QString( "Dodge" ) } )
 		if ( getSkillLevel( skill ) < qMax( PracticeLevel, trainerLevel( ground, skill ) ) ) return true;

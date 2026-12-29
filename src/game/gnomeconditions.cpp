@@ -328,17 +328,21 @@ BT_RESULT Gnome::conditionIsTrainingTime( bool halt )
 BT_RESULT Gnome::conditionHasSpareTime( bool halt )
 {
 	Q_UNUSED( halt );
-	if ( GameState::spareTraining == GameState::NOBODY || g->tactics()->raidAlert() ) return BT_RESULT::FAILURE;
-	if ( GameState::spareTraining == GameState::SQUADS && !g->mil()->getSquadForGnome( m_id ) ) return BT_RESULT::FAILURE;
+	if ( !wouldPractise() ) return BT_RESULT::FAILURE;
+	m_spare = true;
+	return BT_RESULT::SUCCESS;
+}
+
+bool Gnome::wouldPractise() const
+{
+	if ( GameState::spareTraining == GameState::NOBODY || g->tactics()->raidAlert() ) return false;
+	if ( GameState::spareTraining == GameState::SQUADS && !g->mil()->getSquadForGnome( m_id ) ) return false;
 	for ( const auto* need : { "Hunger", "Thirst", "Sleep" } )
-		if ( this->need( need ) < 40 ) return BT_RESULT::FAILURE;
+		if ( this->need( need ) < 40 ) return false;
 	for ( auto* ground : g->wsm()->getTrainingGrounds() )
 		if ( ground->active() && learnsAt( *ground ) && g->pf()->checkConnectedRegions( m_position, ground->pos() ) )
-		{
-			m_spare = true;
-			return BT_RESULT::SUCCESS;
-		}
-	return BT_RESULT::FAILURE;
+			return true;
+	return false;
 }
 
 /// @brief Returns SUCCESS if the gnome is assigned to a MeleeTraining workshop (i.e. acts as the trainer).

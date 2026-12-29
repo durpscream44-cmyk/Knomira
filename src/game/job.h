@@ -82,7 +82,7 @@ private:
 	QString m_description;
 	quint8 m_rotation  = 0;
 	bool m_noJobSprite = false;
-	quint8 m_priority  = 0;
+	int m_priority     = 0;
 
 	bool m_canceled = false;
 	bool m_aborted  = false;
@@ -264,6 +264,8 @@ public:
 	void raisePrio();
 	void lowerPrio();
 	int priority() const;
+	static constexpr int Spare = -1; // below everything, only for someone without work
+	void setSpare() { m_priority = Spare; }
 	void setPrio( int prio );
 
 	// Phase

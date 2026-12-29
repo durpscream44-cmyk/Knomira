@@ -92,6 +92,8 @@ public:
 
 	/** @brief A ripe crop or fruit tree on the way from one place to another, within @p detour tiles. Zero if none. */
 	unsigned int ripeOnTheWay( const Position& from, const Position& to, int detour, const QStringList& skills );
+	/** @brief Leaves a job for settlers who find nothing else to do. */
+	void whenFree( const QSharedPointer<Job>& job );
 	/** @brief True while an emergency or a hurried order waits for someone. */
 	bool hurried() const;
 	bool harvestTrips = true; // settlers pick several at once and along their way

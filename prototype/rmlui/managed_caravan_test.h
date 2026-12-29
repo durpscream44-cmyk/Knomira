@@ -323,6 +323,12 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     }
                 }
             }
+            if (qEnvironmentVariableIntValue("KNOMIRA_MARKET")) {
+                static TradeBoard market;
+                static const ItemLimits none;
+                market.sells = true;
+                if (const auto sold = market.update(game,none,game->tactics()->raidAlert()); !sold.isEmpty()) std::printf("Market %llu %s Credit %d, %d unsold\n",(unsigned long long)now,qPrintable(sold),game->trade()->credit(),Handicraft::unsold(game));
+            }
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);
             if (shelter.active() && !wasActive) ++raidClosings;
@@ -373,6 +379,26 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                         require(qEnvironmentVariableIntValue("KNOMIRA_SQUAD_CART") ? game->packs()->takeCart(squad) : game->packs()->take(beast,squad),"No pack beast or cart for the squad");
                         // Something for the mining cart.
                         inv->createItem(shelf,"MineCart","Pine");
+                    }
+                    // KNOMIRA_MARKET: a stall and benches for trade goods. Everything is sold, nothing is given.
+                    if (qEnvironmentVariableIntValue("KNOMIRA_MARKET")) {
+                        const auto from = tiles.first();
+                        for (const QString type : {"MarketStall","Woodcarver","Stonecarver","Stonecutter","Bonecarver"}) {
+                            bool built = false;
+                            for (int r = 3; r < 30 && !built; ++r) for (int dy = -r; dy <= r && !built; ++dy) for (int dx = -r; dx <= r && !built; ++dx) {
+                                if (qMax(abs(dx),abs(dy)) != r) continue;
+                                Position middle(from.x + dx,from.y + dy,from.z);
+                                bool clear = true;
+                                for (int y = -2; clear && y <= 3; ++y) for (int x = -2; clear && x <= 3; ++x) {
+                                    Position tile(middle.x + x,middle.y + y,middle.z);
+                                    clear = game->w()->isWalkableGnome(tile) && !game->w()->plants().contains(tile.toInt()) && !game->wsm()->workshopAt(tile) && !game->spm()->getStockpileAtPos(tile) && !game->fm()->getFarmAtPos(tile) && !game->inv()->countItemsAtPos(tile);
+                                }
+                                if (clear) built = game->wsm()->addWorkshop(type,middle,0) != nullptr;
+                            }
+                            std::printf("Market: %s %d\n",qPrintable(type),built);
+                        }
+                        // Something left over. The colony itself gathers no more than it needs.
+                        for (int i = 0; i < 300; ++i) { game->inv()->createItem(from,"RawWood","Pine"); game->inv()->createItem(from,"RawStone","Granite"); }
                     }
                     // KNOMIRA_TRAINING: a training ground on the nearest free spot.
                     if (qEnvironmentVariableIntValue("KNOMIRA_TRAINING")) {

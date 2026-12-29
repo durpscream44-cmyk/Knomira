@@ -1,0 +1,287 @@
+// Merchants, the trade screen, and goods made for the market in free time.
+#include <QPointer>
+#include "embark_world.h"
+#include "colony_alerts.h"
+#include "resource_board.h"
+#include "../../src/base/config.h"
+#include "../../src/base/io.h"
+#include "../../src/base/io_data_root.h"
+#include "../../src/base/util.h"
+#include "../../src/game/gamemanager.h"
+#include "../../src/game/gnome.h"
+#include "../../src/game/gnomemanager.h"
+#include "../../src/game/itemhistory.h"
+#include "../../src/game/newgamesettings.h"
+#include "../../src/game/gnometrader.h"
+#include "../../src/game/plant.h"
+#include "../../src/game/stockpile.h"
+#include "../../src/game/stockpilemanager.h"
+#include "../../src/game/trade.h"
+#include "../../src/game/world.h"
+#include "../../src/gui/eventconnector.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+
+#ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
+#error Trade test requires the isolated data root
+#endif
+
+static void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+static void advance(GameManager& manager, int ticks) {
+    auto* game = manager.game();
+    require(game, "No active game");
+    manager.setPaused(false);
+    for (auto* timer : game->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly)) timer->stop();
+    for (int i = 0; i < ticks; ++i) game->loop();
+    manager.setPaused(true);
+}
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("ALSOFT_DRIVERS", "null");
+    QApplication app(argc, argv);
+    const QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
+    if (qEnvironmentVariableIntValue("KNOMIRA_RUN_TRADE") != 1 || content.isEmpty()) {
+        qInfo("SKIP: set KNOMIRA_RUN_TRADE=1 and authorized KNOMIRA_TEST_CONTENT_DIR");
+        return 77;
+    }
+    try {
+        require(QDir::isAbsolutePath(content) && QFileInfo::exists(content + "/tilesheet/default.png"), "Invalid authorized content directory");
+        QTemporaryDir root;
+        require(root.isValid(), "Could not allocate temporary root");
+        QFile marker(root.filePath(".knomira-isolated-test-root"));
+        require(marker.open(QIODevice::WriteOnly) && marker.write("trade\n") > 0, "Could not mark temporary root");
+        marker.close();
+        const QString canonical = QDir(root.path()).canonicalPath();
+        qputenv("KNOMIRA_TEST_DATA_ROOT", canonical.toLocal8Bit());
+        require(Knomira::DataPaths::validateIsolatedTestRoot(canonical) == canonical && IO::getDataFolder() == canonical, "Unsafe data root");
+        Config config;
+        require(config.valid(), "Config initialization failed");
+        Global::cfg = &config;
+        require(DB::init(), "Database initialization failed");
+        DB::initStructs();
+        require(Strings::gi().init(), "Strings initialization failed");
+        config.set("dataPath", content);
+        config.set("CurrentVersion", "0.9.0.0");
+        GameManager manager;
+        auto* connector = manager.eventConnector();
+        QObject::connect(connector, &EventConnector::signalHeartbeat, connector, &EventConnector::onHeartbeatResponse);
+        configureEmbarkWorld(Global::newGameSettings, 4);
+        Global::newGameSettings->setSeed("120531");
+        Global::newGameSettings->setPeaceful(true);
+        std::srand(120531);
+        connector->onStartNewGame();
+        auto* game = manager.game();
+        require(game && game->gm()->gnomes().size() == 4, "Could not start test colony");
+        const Position home = game->gm()->gnomes().first()->getPos();
+        auto* world = game->w();
+        auto* inv = game->inv();
+        const auto run = [&](int ticks) {
+            for (int i = 0; i < ticks; i += 50) {
+                for (auto* gnome : manager.game()->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100);
+                advance(manager, 50);
+            }
+        };
+        const auto until = [&](auto done, int most) { int waited = 0; for (; waited < most && !done(); waited += 50) run(50); return done(); };
+        const auto shop = [&](const QString& type) -> Workshop* {
+            for (int r = 4; r < 40; ++r) for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) {
+                if (qMax(abs(dx), abs(dy)) != r) continue;
+                Position at(home.x + dx, home.y + dy, home.z);
+                bool flat = at.x > 6 && at.y > 6 && at.x < Global::dimX - 8 && at.y < Global::dimY - 8;
+                for (int y = -2; y < 4 && flat; ++y) for (int x = -2; x < 4 && flat; ++x) {
+                    Position tile(at.x + x, at.y + y, at.z);
+                    flat = world->isWalkableGnome(tile) && !game->wsm()->workshopAt(tile) && !game->spm()->getStockpileAtPos(tile);
+                }
+                if (flat) return game->wsm()->addWorkshop(type, at, 0);
+            }
+            return nullptr;
+        };
+        ItemLimits limits;
+        ResourceBoard screen;
+        screen.act(game, limits, "foot", "list_trade", 1);
+        require(screen.list == ResourceBoard::Trading && TradeBoard::status(game).startsWith("No market stall") && !game->trade()->arrive(), "A merchant without a stall");
+
+        // A pile with things to sell.
+        QList<QPair<Position, bool>> field;
+        for (int y = 0; y < 6; ++y) for (int x = 0; x < 6; ++x) if (const Position at(home.x - 3 + x, home.y - 3 + y, home.z); world->isWalkableGnome(at)) field << qMakePair(at, true);
+        game->spm()->addStockpile(field.first().first, field);
+        auto* pile = game->spm()->getStockpileAtPos(field.first().first);
+        require(pile, "No stockpile");
+        for (const auto& item : {QString("Statuette"), QString("Statue")}) { const auto row = DB::selectRow("Items", item); pile->setCheckState(true, row.value("Category").toString(), row.value("ItemGroup").toString(), item, "Pine"); }
+        QList<unsigned int> made;
+        for (int i = 0; i < 8; ++i) { const auto id = inv->createItem(home, "Statuette", "Pine"); inv->setQuality(id, 2); made << id; }
+        for (int i = 0; i < 2; ++i) { const auto id = inv->createItem(home, "Statue", "Pine"); inv->setQuality(id, 4); made << id; }
+        require(until([&] { for (auto id : made) if (!inv->isInStockpile(id)) return false; return true; }, 20000), "Nobody brought the goods to the pile");
+
+        auto* stall = shop("MarketStall");
+        require(stall, "No room for a stall");
+        auto* trade = game->trade();
+        run(200);
+        require(trade->nextVisit() > GameState::tick && TradeBoard::status(game).contains("next merchant"), "No visit is planned");
+        require(trade->arrive("SeedTrader") && !trade->arrive(), "The merchant does not come, or two do");
+        require(!trade->merchant() && !trade->sell("Statuette", "Pine", 2, 1), "Traded with someone who is not there yet");
+        ColonyAlerts alerts;
+        FarmManager fields;
+        alerts.update(game, fields);
+        require(until([&] { return trade->merchant(); }, 14400), "He never reached the stall");
+        GameState::tick += 0;
+        auto* merchant = trade->merchant();
+        run(50);
+        require(!alerts.update(game, fields) && !alerts.list.isEmpty() && alerts.list.first().text.contains("market stall"), "Nobody tells about the merchant, or it stops the game");
+        std::printf("%s\n%s\n", qPrintable(alerts.list.first().text), qPrintable(TradeBoard::status(game)));
+
+        // The list, and selling.
+        const auto goods = trade->goods();
+        require(!goods.isEmpty() && goods.first().trade, "What is made for sale does not come first");
+        for (const auto& row : screen.rows(game, limits, 80, 80)) {
+            int width = 0;
+            for (const auto& cell : row.cells) width += cell.width;
+            require(width <= SquadRows::Units, "A row is too wide");
+        }
+        const int purse = trade->purse();
+        const auto one = [&](const char* item, int quality) { for (const auto& good : trade->goods()) if (good.item == item && good.quality == quality) return good; return Trade::Good(); };
+        require(one("Statuette", 2).count == 8 && one("Statuette", 2).value == 25 && one("Statue", 4).value == 150, "Wrong value");
+        std::printf("%s\n", qPrintable(screen.act(game, limits, "sell:Statuette|Pine|2", "sell_1", 1)));
+        require(trade->credit() == 25 && trade->purse() == purse - 25 && one("Statuette", 2).count == 7, "Sold wrong");
+        limits.minimums["Statuette"] = 5;
+        limits.stops["Statuette"] = 5;
+        std::printf("%s\n", qPrintable(screen.act(game, limits, "sell:Statuette|Pine|2", "sell_all", 1)));
+        require(one("Statuette", 2).count == 5 && trade->credit() == 75, "The target was sold too");
+
+        // Buying.
+        int ware = -1;
+        for (int i = 0; i < merchant->inventory().size(); ++i) if (merchant->inventory().at(i).amount >= 3 && trade->price(i) <= 25) ware = i;
+        require(ware >= 0, "He has nothing");
+        const auto wanted = merchant->inventory().at(ware);
+        const int price = trade->price(ware), before = int(inv->itemCount(wanted.itemSID, wanted.materialSID));
+        std::printf("%s\n", qPrintable(screen.act(game, limits, "ware:" + std::to_string(ware), "buy_all", 1)));
+        const int got = int(inv->itemCount(wanted.itemSID, wanted.materialSID)) - before;
+        require(got == qMin(wanted.amount, 75 / price) && trade->credit() == 75 - got * price && merchant->inventory().at(ware).amount == wanted.amount - got, "Bought wrong");
+        if (trade->credit() < price) require(screen.act(game, limits, "ware:" + std::to_string(ware), "buy_1", 1).contains("costs") && int(inv->itemCount(wanted.itemSID, wanted.materialSID)) == before + got, "Bought without credit");
+        // Every ware costs more than he pays for it himself.
+        for (const auto& type : DB::ids("Traders")) for (const auto& row : DB::selectRows("Traders_Items", type))
+            if (row.value("Type").toString() != "Animal") {
+                merchant->inventory().append(TraderItem{"", row.value("Item").toString(), row.value("Material").toString(), "", 0, row.value("Value_").toInt(), 1, 0});
+                const auto& last = merchant->inventory().last();
+                require(trade->price(int(merchant->inventory().size()) - 1) > int(inv->getTradeValue(last.itemSID, last.materialSID, 2)), "Goods can be sold back at a profit");
+                merchant->inventory().removeLast();
+            }
+
+        // Saved and loaded while he is here.
+        limits.minimums.clear(); limits.stops.clear();
+        screen.act(game, limits, "trade", "trade_sells", 1);
+        const int credit = trade->credit(), rest = trade->purse(), kinds = int(merchant->inventory().size());
+        const auto next = trade->nextVisit();
+        connector->onSaveGame();
+        QString folder = canonical + "/save";
+        for (int level = 0; level < 2; ++level) {
+            const auto entries = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+            require(!entries.isEmpty(), "No save was written");
+            folder += "/" + entries.first();
+        }
+        connector->onEndGame();
+        connector->onLoadGame(folder);
+        game = manager.game();
+        require(game, "Could not load the save");
+        trade = game->trade(); inv = game->inv(); world = game->w();
+        require(trade->credit() == credit && trade->purse() == rest && trade->nextVisit() == next && trade->visitor() && trade->visitor()->inventory().size() == kinds, "The accounts are not saved");
+        screen = {};
+        screen.restore();
+        require(screen.trade.sells && screen.trade.crafts.active, "The choices are not saved");
+        run(200);
+        require(trade->merchant(), "He is not at the stall after loading");
+
+        // Selling by itself: all that is made for sale, once for each merchant.
+        std::printf("%s\n", qPrintable(screen.trade.update(game, limits, false)));
+        require(trade->credit() == credit + 5 * 25 + 2 * 150 && screen.trade.update(game, limits, false).isEmpty(), "The trade goods were not sold");
+
+        // He leaves, the stall is free, and the next one comes by himself.
+        trade->visitor()->setLeavesOn(GameState::tick);
+        require(until([&] { return !trade->visitor(); }, 14400), "He never leaves");
+        require(!trade->stall()->assignedGnome(), "The stall is still taken");
+        auto plan = trade->serialize();
+        plan["Next"] = GameState::tick + 100;
+        GameState::trade = plan;
+        trade->init();
+        run(400);
+        require(trade->visitor() && trade->nextVisit() > GameState::tick + 5 * 14400, "Nobody comes on the day");
+        // The stall is taken down under his nose.
+        require(until([&] { return trade->merchant(); }, 14400), "The second one never arrives");
+        const auto counter = trade->stall()->id();
+        game->wsm()->workshop(counter)->destroy();
+        game->wsm()->deleteWorkshop(counter);
+        run(600);
+        require(!trade->merchant() && !trade->stall(), "Trading without a stall");
+        require(until([&] { return !trade->visitor(); }, 14400), "He is stuck without a stall");
+
+        // Free settlers make goods for the market from what is left over.
+        auto* carver = shop("Woodcarver");
+        require(carver, "No room for a workshop");
+        const auto planks = [&] { return int(inv->itemCount("Plank", "any")); };
+        for (int i = 0; i < 46; ++i) inv->createItem(home, "Plank", "Pine");
+        run(200);
+        auto& crafts = screen.trade.crafts;
+        const int start = planks(), sold = Handicraft::unsold(game);
+        int lowest = start;
+        bool spare = false;
+        for (int i = 0; i < 400 && planks() >= Handicraft::reserve(limits, "Plank") + 1; ++i) {
+            crafts.update(game, limits, false);
+            for (const auto& job : carver->jobList()) spare |= job.spare;
+            if (const auto job = carver->currentJob()) require(job->priority() == Job::Spare, "Work for the market goes before other work");
+            run(50);
+            lowest = qMin(lowest, planks());
+        }
+        std::printf("Free time: %d planks became %d, %d pieces for the market\n", start, lowest, Handicraft::unsold(game) - sold);
+        require(spare && Handicraft::unsold(game) > sold + 2 && lowest >= Handicraft::reserve(limits, "Plank"), "Nothing was made, or too much was used");
+
+        require(!trade->goods().isEmpty() && std::any_of(trade->goods().begin(), trade->goods().end(), [](const Trade::Good& good) { return good.trade; }), "Goods on the bench cannot be sold");
+
+        // Any other work goes first, and a real order pushes it aside.
+        for (int i = 0; i < 20; ++i) inv->createItem(home, "Plank", "Pine");
+        run(100);
+        crafts.nextLook = 0;
+        require(until([&] { crafts.nextLook = 0; crafts.update(game, limits, false); return !carver->jobList().isEmpty(); }, 2000), "No new order");
+        const auto own = WorkshopOrder::queue(carver, inv, "PuzzleBox", {}, false);
+        require(own == WorkshopOrder::Result::Queued, "Could not order a box");
+        crafts.clear(game, false);
+        // Only a piece somebody is already at may still be there.
+        for (const auto& job : QList<CraftJob>(carver->jobList())) {
+            const auto work = carver->currentJob();
+            require(!job.spare || (work && work->isWorked() && work->craftJobID() == job.id), "The order for the market stays in the way");
+        }
+        crafts.active = false;
+        require(until([&] { return carver->jobList().isEmpty(); }, 6000), "The box was never made");
+        run(600);
+        crafts.nextLook = 0;
+        crafts.update(game, limits, false);
+        require(carver->jobList().isEmpty(), "Switched off, but still ordering");
+
+        // Every recipe for the market can be ordered somewhere and has a value.
+        for (const auto& item : Trade::tradeGoods()) {
+            bool possible = false;
+            for (const auto& type : DB::ids("Workshops")) for (const auto& recipe : DB::select("Crafts", "Workshops", type).toString().split('|')) possible |= ItemLimits::outputOf(recipe) == item;
+            require(possible && DB::select("Value", "Items", item).toInt() > 0 && !S::s("$ItemName_" + item).startsWith("$"), qPrintable("No recipe, value or name for " + item));
+        }
+        Global::cfg = nullptr;
+        qunsetenv("KNOMIRA_TEST_DATA_ROOT");
+        std::puts("PASS: merchants, trade screen and goods for the market.");
+        return 0;
+    } catch (const std::exception& error) {
+        std::fflush(stdout);
+        std::fprintf(stderr, "Trade: %s\n", error.what());
+        std::fflush(stderr);
+        std::_Exit(1);
+    }
+}

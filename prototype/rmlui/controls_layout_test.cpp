@@ -236,7 +236,7 @@ int main(int argc, char** argv) {
                         for (int i = 0; i < 2; ++i) grid.rows.push_back(line("tip:" + std::to_string(i), G::Top, "rule", {750, 100, 100}));
                         grid.rows.push_back(line("heading", G::Top, "head", {250, 85, 95, 95, 140, 150, 110}));
                         for (int i = 0; i < 40; ++i) { grid.rows.push_back(line("good:" + std::to_string(i), G::Body, "member", {250, 85, 95, 95, 140, 150, 110})); grid.rows.back().cells[0].style = G::Style(G::Line0 + i % 8); }
-                        grid.rows.push_back(line("foot", G::Foot, "foot", {130, 150, 130, 60, 190, 160}));
+                        grid.rows.push_back(line("foot", G::Foot, "foot", {110, 140, 110, 110, 40, 190, 160}));
                         element("squads_chart")->SetProperty("display", "block");
                         element("squads_chart")->SetInnerRML("<div class='chart_legend'>Any food</div><div class='chart_side'><div class='chart_top'>200</div></div><linechart id='resource_chart'/><div class='chart_seasons'><div class='chart_season' style='left:25%;'>Summer</div></div>");
                         for (auto size : {Rml::Vector2i(1024, 600), Rml::Vector2i(1280, 720), Rml::Vector2i(1920, 1080)}) {

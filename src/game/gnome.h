@@ -64,7 +64,7 @@ public:
 	bool evalNeeds( bool seasonChanged, bool dayChanged, bool hourChanged, bool minuteChanged );
 
 	void addNeed( QString id, float level );
-	int need( QString id );
+	int need( QString id ) const;
 
 	void selectProfession( QString profession );
 
@@ -92,6 +92,8 @@ public:
 
 	static constexpr int PracticeLevel = 8; // as far as dummies take him in his free time
 	QString getActivity();
+	/** @brief True if he would go to a training ground now. */
+	bool wouldPractise() const;
 	/** @brief At work, practising, looking after himself or with nothing to do. */
 	Producers::State spends() const;
 
@@ -183,8 +185,8 @@ protected:
 	BT_RESULT conditionIsTrainingTime( bool halt = false );
 	BT_RESULT conditionHasSpareTime( bool halt = false );
 	/** @brief True if practice at this training ground still teaches him something. */
-	bool learnsAt( Workshop& ground );
-	int trainerLevel( Workshop& ground, const QString& skill );
+	bool learnsAt( Workshop& ground ) const;
+	int trainerLevel( Workshop& ground, const QString& skill ) const;
 	QString weaponSkill() const;
 	BT_RESULT conditionIsTrainer( bool halt = false );
 	BT_RESULT conditionIsCivilian( bool halt = false );

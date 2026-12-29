@@ -217,6 +217,11 @@ void GnomeTrader::initTaskMapTrader()
 	m_behaviors.insert( "Trade", std::bind( &GnomeTrader::actionTrade, this, _1 ) );
 }
 
+bool GnomeTrader::leaving() const
+{
+	return GameState::tick > m_leavesOnTick || !g->wsm()->workshop( m_marketStall );
+}
+
 /** @brief Behavior tree condition: checks whether the trader's departure tick has passed.
  *  @param halt Whether to halt the action (unused, single-tick action).
  *  @return SUCCESS if it is time to leave, FAILURE otherwise. */
@@ -224,12 +229,12 @@ BT_RESULT GnomeTrader::conditionIsTimeToLeave( bool halt )
 {
 	Q_UNUSED( halt ); // action takes only one tick, halt has no effect
 
-	if ( GameState::tick > m_leavesOnTick )
+	if ( leaving() )
 	{
 		log( "It's time to leave" );
 
-		auto ws = g->wsm()->workshop( m_marketStall );
-		ws->assignGnome( 0 );
+		// The stall may be gone by now, or belong to someone else.
+		if ( auto ws = g->wsm()->workshop( m_marketStall ); ws && ws->assignedGnome() == m_id ) ws->assignGnome( 0 );
 
 		return BT_RESULT::SUCCESS;
 	}
@@ -243,6 +248,7 @@ BT_RESULT GnomeTrader::actionGetMarketStallPosition( bool halt )
 {
 	Q_UNUSED( halt ); // action takes only one tick, halt has no effect
 	auto ws = g->wsm()->workshop( m_marketStall );
+	if ( !ws ) return BT_RESULT::FAILURE;
 	setCurrentTarget( ws->inputPos() );
 	m_facingAfterMove = ws->rotation();
 	return BT_RESULT::SUCCESS;

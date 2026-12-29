@@ -75,6 +75,7 @@ struct CraftJob
 	bool moveToBackWhenDone = false; //move this job to the back of the queue when one item is finished
 	bool paused             = false;
 	bool urgent             = false; // goes before other work of the same skill
+	bool spare              = false; // only for someone who has nothing else to do
 
 	CraftJob() {};
 	CraftJob( QVariantMap& in );
@@ -188,6 +189,8 @@ public:
 	bool regrowing() const;
 	/** @brief Puts an order first in this workshop and before other work of its skill. */
 	void hurry( unsigned int jobDefID );
+	/** @brief Leaves an order for settlers without work. */
+	void whenFree( unsigned int jobDefID );
 	QString bed() const { return m_properties.bed; }
 	int keep() const { return m_properties.keep; }
 	void setKeep( int items ) { m_properties.keep = qBound( 0, items, 990 ); }

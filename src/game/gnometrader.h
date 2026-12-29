@@ -57,6 +57,11 @@ public:
 	void init();
 
 	void setMarketStall( unsigned int id );
+	unsigned int marketStall() const { return m_marketStall; }
+	const QString& kind() const { return m_traderDefinition.id; }
+	void setLeavesOn( quint64 tick ) { m_leavesOnTick = tick; }
+	quint64 leavesOn() const { return m_leavesOnTick; }
+	bool leaving() const;
 	void setTraderDefinition( QVariantMap map );
 
 	CreatureTickResult onTick( quint64 tickNumber, bool seasonChanged, bool dayChanged, bool hourChanged, bool minuteChanged );

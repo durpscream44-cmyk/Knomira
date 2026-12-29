@@ -583,7 +583,10 @@ unsigned int JobManager::getJob( QStringList skills, unsigned int gnomeID, Posit
 	{
 		if ( const auto jobID = findJob( skills, gnomePos, Urgent ) ) return jobID;
 	}
-	return findJob( skills, gnomePos, 0 );
+	if ( const auto jobID = findJob( skills, gnomePos, 0 ) ) return jobID;
+	// Nothing to do. A fighter who still learns goes to the training ground, everyone else may work for the market.
+	const bool spare = std::any_of( m_jobsPerType.cbegin(), m_jobsPerType.cend(), []( const auto& jobs ) { return jobs.contains( Job::Spare ); } );
+	return spare && gnome && !gnome->wouldPractise() ? findJob( skills, gnomePos, Job::Spare ) : 0;
 }
 
 bool JobManager::hurried() const
@@ -702,7 +705,7 @@ unsigned int JobManager::findJob( const QStringList& skills, Position& gnomePos,
 			continue;
 		}
 		unsigned int regionID = g->w()->regionMap().regionID( gnomePos );
-		for ( int prio = 9; prio >= lowest; --prio )
+		for ( int prio = lowest == Job::Spare ? lowest : 9; prio >= lowest; --prio )
 		{
 			for ( auto jobID : possibleJobIDs )
 			{
@@ -1388,6 +1391,22 @@ void JobManager::movePrio( const QSharedPointer<Job>& job, int step )
 	else job->lowerPrio();
 }
 
+void JobManager::whenFree( const QSharedPointer<Job>& job )
+{
+	if ( !job ) return;
+	auto ids = job->haulSubJobs();
+	ids.append( job->id() );
+	for ( auto id : ids )
+	{
+		const auto one = m_jobList.value( id );
+		if ( !one ) continue;
+		auto& jobs        = m_jobsPerType[one->type()];
+		const bool listed = jobs.remove( one->priority(), id );
+		one->setSpare();
+		if ( listed ) jobs.insert( Job::Spare, id );
+	}
+}
+
 void JobManager::hurry( const QSharedPointer<Job>& job )
 {
 	if ( !job ) return;
@@ -1574,6 +1593,7 @@ void JobManager::createHaulSubJobs( QSharedPointer<Job> parentJob, const QList<u
 		haulJob->setPhase( JobPhase::READY ); // haul jobs are immediately ready
 		haulJob->setNoJobSprite( true );
 		while ( haulJob->priority() < parentJob->priority() ) haulJob->raisePrio();
+		if ( parentJob->priority() == Job::Spare ) haulJob->setSpare();
 
 		m_jobList.insert( haulJob->id(), haulJob );
 		m_jobsPerType["HaulToSite"].insert( haulJob->priority(), haulJob->id() );

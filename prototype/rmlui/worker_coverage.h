@@ -38,7 +38,7 @@ struct WorkerCoverage {
         QSet<QString> out;
         for (const auto& job : game->jm()->allJobs()) if (!job->isCanceled()) out.insert(job->requiredSkill());
         for (auto* shop : game->wsm()->workshops())
-            for (const auto& order : shop->jobList()) if (!order.paused) out.insert(skillOf.value(order.craftID));
+            for (const auto& order : shop->jobList()) if (!order.paused && !order.spare) out.insert(skillOf.value(order.craftID));
         if (game->fm()->countFarms()) out.insert("Farming");
         return out;
     }

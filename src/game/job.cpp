@@ -44,7 +44,7 @@ Job::Job( QVariantMap in )
 	m_description   = in.value( "Description" ).toString();
 	m_rotation      = in.value( "Rotation" ).value<quint8>();
 	m_noJobSprite   = in.value( "NoJobSprite" ).toBool();
-	m_priority      = in.value( "Priority" ).value<quint8>();
+	m_priority      = in.value( "Priority" ).toInt();
 
 	m_canceled         = in.value( "Canceled" ).toBool();
 	m_aborted          = in.value( "Aborted" ).toBool();

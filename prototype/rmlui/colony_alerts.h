@@ -6,6 +6,8 @@
 #include "../../src/game/anatomy.h"
 #include "../../src/game/combat.h"
 #include "../../src/game/monster.h"
+#include "../../src/game/gnometrader.h"
+#include "../../src/game/trade.h"
 #include <optional>
 
 struct ColonyAlerts {
@@ -62,6 +64,13 @@ struct ColonyAlerts {
             if (!lastFight || GameState::tick - lastFight > Quiet) add(struck->name() + " is under attack.",struck->getPos());
             lastFight = GameState::tick;
         }
+        // Good news goes into the list without stopping the game.
+        if (const auto* merchant = game->trade()->merchant(); merchant && merchant->id() != welcomed) {
+            welcomed = merchant->id();
+            const Alert news{merchant->name() + " is at the market stall and sells " + Trade::kindOf(*merchant) + ". See Resources, Trade.",merchant->getPos(),GameState::tick};
+            Global::logger().log(LogType::COLONY,news.text,0);
+            if (started) list.prepend(news);
+        }
         if (fields.needsPlayer && !asked) add(fields.status,ColonyShelter::homeTile(game));
         asked = fields.needsPlayer;
         // Work nobody may do stops the colony sooner or later. Told once for each kind.
@@ -81,6 +90,7 @@ struct ColonyAlerts {
 
 private:
     quint64 nextCheck = 0, lastFight = 0;
+    unsigned int welcomed = 0;
     bool raided = false, asked = false, started = false;
     QMap<unsigned int,QPair<QString,Position>> seen;
     QSet<unsigned int> fainted, starving, parched;
