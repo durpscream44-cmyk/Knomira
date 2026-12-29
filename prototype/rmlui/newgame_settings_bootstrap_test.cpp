@@ -78,7 +78,7 @@ int main(int argc, char** argv)
     {
         NewGameSettings embark;
         if (embark.worldSize() <= 0 || embark.zLevels() <= 0 ||
-            embark.numGnomes() <= 0 || embark.kingdomName().isEmpty() ||
+            embark.numGnomes() != 10 || embark.kingdomName().isEmpty() ||
             embark.seed().isEmpty() || embark.presetNames().isEmpty()) {
             qCritical() << "Original new game setup missing essential defaults";
             Global::cfg = nullptr;

@@ -58,13 +58,14 @@ int main(int argc, char** argv) {
         }
         if (probe.startNewGame(&error, "../invalid", "234567", 1) ||
             probe.startNewGame(&error, "Cedar Hollow", "invalid", 1) ||
-            probe.startNewGame(&error, "Cedar Hollow", "234567", 0) || probe.hasGame()) {
+            probe.startNewGame(&error, "Cedar Hollow", "234567", 0) ||
+            probe.startNewGame(&error, "Cedar Hollow", "234567", 11) || probe.hasGame()) {
             qCritical() << "Invalid colony setup was accepted";
             return 14;
         }
-        if (!probe.startNewGame(&error, "Cedar Hollow", "234567", 1) || !probe.setPaused(false) ||
+        if (!probe.startNewGame(&error, "Cedar Hollow", "234567") || !probe.setPaused(false) ||
             !Global::newGameSettings || Global::newGameSettings->kingdomName() != "Cedar Hollow" ||
-            Global::newGameSettings->seed() != "234567" || Global::newGameSettings->numGnomes() != 1) {
+            Global::newGameSettings->seed() != "234567" || Global::newGameSettings->numGnomes() != 10) {
             qCritical() << "Could not start disposable colony:" << error;
             return 3;
         }

@@ -25,6 +25,7 @@
 #include <QString>
 
 #include <vector>
+#include <deque>
 
 /** @brief Categories of log messages. */
 enum class LogType
@@ -32,7 +33,10 @@ enum class LogType
 	DEBUG,
 	JOB,
 	CRAFT,
-	COMBAT
+	COMBAT,
+	RAID,
+	DEATH,
+	COLONY
 };
 
 /** @brief A single log entry with timestamp, type, message text, and source entity. */
@@ -61,13 +65,14 @@ public:
 
 	void log( LogType lt, QString msg, unsigned int sourceEntity );
 
-	std::vector<LogMessage>& messages()
-	{
-		return m_messages;
-	}
+	// Copy a stable snapshot while holding the writer lock. The cursor belongs
+	// to the reader so the HUD and test recorder cannot drain each other.
+	std::vector<LogMessage> since( quint64& cursor );
+	std::vector<LogMessage> history( bool combat );
 
 private:
 	QMutex m_mutex;
-
-	std::vector<LogMessage> m_messages;
+	quint64 m_sequence = 0;
+	std::deque<LogMessage> m_messages;
+	std::deque<LogMessage> m_major;
 };

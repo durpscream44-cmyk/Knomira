@@ -107,4 +107,7 @@ signals:
 	void signalStockpileDeleted( unsigned int stockpileUID );
 	void signalStockpileAdded( unsigned int stockpileUID );
 	void signalStockpileContentChanged( unsigned int stockpileUID );
+	// Runtime observations for diagnostics. These signals do not affect save data.
+	void signalHaulDispatched( unsigned int jobID );
+	void signalHaulEnded( unsigned int jobID, bool completed );
 };

@@ -206,7 +206,7 @@ private:
 	int m_oceanSize      = 0;
 	int m_rivers         = 1;
 	int m_riverSize      = 3;
-	int m_numGnomes      = 8;
+	int m_numGnomes      = 10;
 	int m_startZone      = 10;
 	int m_treeDensity    = 50;
 	int m_plantDensity   = 50;

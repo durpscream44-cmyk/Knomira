@@ -12,6 +12,8 @@ class QTemporaryDir;
 
 class KnomiraShellEngineProbe final {
 public:
+    static constexpr int DefaultSettlers = 10;
+    static constexpr int MaxSettlers = 10;
     KnomiraShellEngineProbe();
     ~KnomiraShellEngineProbe();
     KnomiraShellEngineProbe(const KnomiraShellEngineProbe&) = delete;
@@ -23,7 +25,7 @@ public:
     // Requires explicitly supplied, authorized tilesheets; test colony only.
     // Deliberately synchronous while rendering/thread integration is unverified.
     bool startNewGame(QString* error, const QString& colonyName = QStringLiteral("RmlUi Probe Colony"),
-                      const QString& seed = QStringLiteral("120531"), int settlers = 1);
+                      const QString& seed = QStringLiteral("120531"), int settlers = DefaultSettlers);
     bool hasGame() const;
     // Test-only controls: valid only on the current probe's owning UI thread.
     bool paused() const;

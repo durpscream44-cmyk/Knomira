@@ -357,6 +357,8 @@ void Game::sendClock()
 			}
 		}
 
+		if ( GameState::seasonChanged )
+			Global::logger().log( LogType::COLONY, GameState::seasonString + " has begun.", 0 );
 		calcDaylight();
 
 		autoSave();

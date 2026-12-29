@@ -129,12 +129,21 @@
     #world_hud { display: none; position: absolute; top: 16px; left: 16px;
                  width: 410px; max-height: 90vh; overflow-y: auto; padding: 18px; border: 2px solid #bc9760;
                  background-color: #17262ce6; }
+    #world_hud scrollbarvertical { width: 14px; }
+    #world_hud scrollbarvertical slidertrack { width: 14px; background-color: #101b20; }
+    #world_hud scrollbarvertical sliderbar { width: 14px; min-height: 30px; background-color: #bc9760; }
+    #world_hud scrollbarvertical sliderbar:hover { background-color: #f4d395; }
     #world_hud p { display: block; width: 370px; }
     #world_hud div { display: block; width: 370px; }
     #camera_status, #cursor_status, #selection_status, #action_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
     #tile_info { display: block; max-width: 330px; max-height: 190px; overflow-y: auto; margin: 8px 0px 0px 0px; color: #e3e9e6; font-size: 12px; }
     #world_hud button { width: 215px; min-height: 42px; margin-top: 12px; }
     #world_hud .sim_control { display: inline-block; width: 165px; min-height: 32px; margin: 4px 4px 0px 0px; }
+    #recipe_title { color: #f4d395; margin: 10px 0px 4px; font-size: 19px; }
+    #recipe_inputs, #recipe_status { margin: 6px 0px; font-size: 15px; }
+    #recipe_status { color: #f4d395; }
+    #world_hud .recipe_control { display: inline-block; width: 152px; min-height: 25px;
+                                 margin: 3px; padding: 6px; font-size: 16px; }
     #simulation_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
   </style>
 </head>
@@ -152,7 +161,7 @@
     <div id="embark_panel" class="panel">
       <p class="eyebrow">NEW COLONY</p>
       <h2>Colony setup</h2>
-      <p>Choose a name, world seed and starting population.</p>
+      <p>Beds, timber, blocks and kits for a kitchen, distillery and sawmill.</p>
       <button id="embark_name">Colony name</button>
       <button id="embark_seed">New world seed</button>
       <button id="embark_settlers">Starting settlers</button>
@@ -239,15 +248,49 @@
       <button class="sim_control" id="world_normal">Normal speed</button>
       <button class="sim_control" id="world_fast">Fast speed</button>
     </div>
+    <button id="auto_orders">Auto food and drink OFF</button>
+    <div>
+      <button class="recipe_control" id="history_colony">History</button>
+      <button class="recipe_control" id="history_battle">Battles</button>
+    </div>
+    <div id="history_panel" style="display: none;">
+      <p id="history_entries">No events this session.</p>
+      <button class="recipe_control" id="history_newer">Newer</button>
+      <button class="recipe_control" id="history_older">Older</button>
+    </div>
     <button id="toggle_mine_preview">Preview mining</button>
     <button id="toggle_mine_designation">Designate mining</button>
     <button id="toggle_tree_designation">Designate tree felling</button>
     <button id="toggle_stockpile_designation">Create stockpile</button>
     <button id="toggle_farm_designation">Create farm</button>
     <button id="toggle_room_designation">Create personal room</button>
+    <button id="toggle_dorm">Create shared dorm</button>
+    <button id="toggle_bed">Place pine bed</button>
     <button id="toggle_floor_designation">Build plank floor (pine)</button>
     <button id="toggle_wall_designation">Build plank wall (pine)</button>
+    <button id="toggle_granite_wall">Build granite wall</button>
     <button id="toggle_pasture_designation">Create pasture</button>
+    <p class="eyebrow">WORKSHOP RECIPES</p>
+    <p id="recipe_title">Inspect a kitchen, distillery or sawmill.</p>
+    <div>
+      <button class="recipe_control" id="recipe_prev">Previous recipe</button>
+      <button class="recipe_control" id="recipe_next">Next recipe</button>
+    </div>
+    <p id="recipe_inputs">Choose a workshop to see its ingredients.</p>
+    <div>
+      <button class="recipe_control" id="recipe_slot">Next ingredient</button>
+      <button class="recipe_control" id="recipe_material">Swap material</button>
+    </div>
+    <div>
+      <button class="recipe_control" id="recipe_auto">Auto select</button>
+      <button class="recipe_control" id="recipe_once">Queue batch</button>
+    </div>
+    <div>
+      <button class="recipe_control" id="recipe_repeat">Repeat batch</button>
+      <button class="recipe_control" id="recipe_stop">Stop repeat</button>
+    </div>
+    <p id="recipe_status"></p>
+    <p class="eyebrow">BUILD AND QUICK ORDERS</p>
     <button id="toggle_sawmill">Build sawmill</button>
     <button id="queue_planks">Queue one plank at selected sawmill</button>
     <p id="sawmill_status">Inspect a sawmill to queue planks.</p>

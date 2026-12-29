@@ -225,7 +225,7 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		auto status = m_anatomy.status();
 		if ( status & AS_DEAD )
 		{
-			Global::logger().log( LogType::COMBAT, "The " + m_name + " died. Bummer!", m_id );
+			Global::logger().log( LogType::COMBAT, "The " + m_name + " died.", m_id );
 			die();
 			// TODO check for other statuses
 		}
@@ -342,7 +342,7 @@ BT_RESULT Monster::actionAttackTarget( bool halt )
 
 		if ( m_rightHandCooldown <= 0 )
 		{
-			Global::logger().log( LogType::COMBAT, "The goblin attacks " + creature->name(), m_id );
+			Global::logger().log( LogType::COMBAT, m_name + " attacks " + creature->name(), m_id );
 			int skill    = getSkillLevel( "Unarmed" );
 			int strength = attribute( "Str" );
 			creature->attack( DT_BLUNT, m_anatomy.randomAttackHeight(), skill, qMin( 5, strength ), m_position, m_id );
@@ -486,7 +486,7 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 	}
 	else
 	{
-		Global::logger().log( LogType::COMBAT, m_name + " dogded the attack. Skill:" + QString::number( skill ) + " Dodge: " + QString::number( dodge ), m_id );
+		Global::logger().log( LogType::COMBAT, m_name + " dodged the attack. Skill:" + QString::number( skill ) + " Dodge: " + QString::number( dodge ), m_id );
 	}
 
 	bool aeExists = false;

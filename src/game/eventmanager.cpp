@@ -392,7 +392,8 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 	QString type = data.value( "Species" ).toString();
 	for ( int i = 0; i < amount; ++i )
 	{
-		g->m_creatureManager->addCreature( CreatureType::MONSTER, type, location, Gender::MALE, true, false, 1 );
+		const auto uid = g->m_creatureManager->addCreature( CreatureType::MONSTER, type, location, Gender::MALE, true, false, 1 );
+		if ( uid ) Global::logger().log( LogType::RAID, type + " arrived at " + location.toString(), uid );
 	}
 }
 
