@@ -474,6 +474,8 @@ public:
         if (!game || planGame_ == game) return;
         planGame_ = game;
         orders_.restore();
+        // A new colony cooks and brews by itself. One from an older save keeps what the player had.
+        if (GameState::tick < 600 && !GameState::colonyPlan.contains("Needs")) { orders_.enabled = true; orders_.save(); }
         limits_.restore();
         gather_.restore();
         mines_.restore();
