@@ -373,6 +373,22 @@ int main(int argc, char** argv) {
         }
         std::printf("Forest: %d of %d saplings grew up\n", wild(true), young);
         require(wild(true) >= young / 2, "The saplings stay small");
+        // An older save has no world and neighbors that belong to none. It gets a world, and the raids stay when they were.
+        {
+            GameState::peaceful = false;
+            game->nm()->adopt();
+            QList<quint64> raids, after;
+            for (auto& kingdom : game->nm()->kingdoms()) { kingdom.realm = -1; if (kingdom.type == KingdomType::GOBLIN) raids << kingdom.nextRaid; }
+            GameState::overworld.clear();
+            require(GameState::tick > 1, "Not an old save");
+            game->nm()->init();
+            lands();
+            for (const auto& kingdom : game->nm()->kingdoms()) if (kingdom.type == KingdomType::GOBLIN) after << kingdom.nextRaid;
+            require(game->overworld()->settled() && game->overworld()->homeName() == GameState::kingdomName, "No place in the world for an older save");
+            for (int i = 0; i < qMin(raids.size(), after.size()); ++i) require(after[i] == raids[i], "A raid of an older save moved");
+            GameState::peaceful = true;
+            game->nm()->adopt();
+        }
         // An older save of a colony that felled most of its trees still gets some back everywhere.
         GameState::forest.clear();
         game->forest()->init();

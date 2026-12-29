@@ -441,6 +441,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     target_link_libraries(knomira_game_shell_world_probe PRIVATE
         RmlUi::RmlUi Qt6::Core Qt6::Gui Qt6::Widgets
         knomira_lifecycle_engine)
+    if(MSVC)
+        target_compile_options(knomira_game_shell_world_probe PRIVATE /bigobj)
+    endif()
     set_target_properties(knomira_game_shell_world_probe PROPERTIES
         CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
     if(MSVC)

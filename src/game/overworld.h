@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QHash>
+#include <QMap>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -283,6 +284,6 @@ private:
 	QList<Artifact> m_artifacts;
 	QList<Strife> m_wars;
 	QList<Event> m_events;
-	QHash<int, int> m_relations;
+	QMap<int, int> m_relations; // in order, so that a save is always the same
 	int m_reported = 0; // events before this step
 };
