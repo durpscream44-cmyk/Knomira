@@ -66,6 +66,8 @@ public:
 	static bool healingMagic;
 	static bool battleBeasts;
 	static bool beastGuard;
+	enum SpareTraining { NOBODY, SQUADS, EVERYONE };
+	static int spareTraining; // who practises when there is no work
 	static bool squadRules; // roles, rules and a shared target for squads
 	static bool exhaustion; // stamina for everyone, falling back and fainting
 	

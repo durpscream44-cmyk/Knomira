@@ -508,6 +508,7 @@ void Gnome::initTaskMap()
 	// combat conditions
 	m_behaviors.insert( "TargetAdjacent", std::bind( &Gnome::conditionTargetAdjacent, this, _1 ) );
 	m_behaviors.insert( "IsInCombat", std::bind( &Gnome::conditionIsInCombat, this, _1 ) );
+	m_behaviors.insert( "HasSpareTime", std::bind( &Gnome::conditionHasSpareTime, this, _1 ) );
 	m_behaviors.insert( "IsTrainingTime", std::bind( &Gnome::conditionIsTrainingTime, this, _1 ) );
 	m_behaviors.insert( "IsTrainer", std::bind( &Gnome::conditionIsTrainer, this, _1 ) );
 
@@ -542,7 +543,7 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "Drink", std::bind( &Gnome::actionDrink, this, _1 ) );
 
 	m_behaviors.insert( "Move", std::bind( &Gnome::actionMove, this, _1 ) );
-	m_behaviors.insert( "RandomMove", std::bind( &Gnome::actionRandomMove, this, _1 ) );
+	m_behaviors.insert( "RandomMove", [this]( bool halt ) { m_strolled = GameState::tick; return actionRandomMove( halt ); } );
 
 	m_behaviors.insert( "PickUpItem", std::bind( &Gnome::actionPickUpItem, this, _1 ) );
 
@@ -975,6 +976,16 @@ void Gnome::updateLight( Position oldPos, Position newPos )
 
 /// @brief Returns the gnome's current activity string (the required skill of the active job, or "idle").
 /// @return Activity string ID.
+Producers::State Gnome::spends() const
+{
+	// He does not act every tick, and a stroll or a session leaves its mark only when he does.
+	constexpr quint64 Fresh = 60;
+	if ( m_job ) return Producers::BUSY;
+	if ( m_practised && GameState::tick <= m_practised + Fresh ) return Producers::PRACTICE;
+	if ( m_strolled && GameState::tick <= m_strolled + Fresh ) return Producers::IDLE;
+	return Producers::NEEDS;
+}
+
 QString Gnome::getActivity()
 {
 	if ( m_job )

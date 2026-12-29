@@ -2538,7 +2538,20 @@ BT_RESULT Gnome::actionFindTrainingGround( bool halt )
 	if ( !pq.empty() )
 	{
 		auto tg = pq.get();
-		setCurrentTarget( tg->pos() );
+		// Everyone gets a tile of his own while there is room, and stays where he is after a session.
+		QSet<unsigned int> taken { tg->inputPos().toInt() };
+		for ( auto* other : g->gm()->gnomes() )
+			if ( other != this ) taken.insert( other->getPos().toInt() );
+		Position spot = tg->pos();
+		int nearest   = -1;
+		for ( const auto& tile : tg->tiles() )
+		{
+			const int away = m_position.distSquare( tile );
+			if ( taken.contains( tile.toInt() ) || !g->w()->isWalkableGnome( tile ) || ( nearest >= 0 && away >= nearest ) ) continue;
+			spot    = tile;
+			nearest = away;
+		}
+		setCurrentTarget( spot );
 		m_trainCounter   = -1;
 		m_trainingGround = tg->id();
 		return BT_RESULT::SUCCESS;
@@ -2583,9 +2596,14 @@ BT_RESULT Gnome::actionTrain( bool halt )
 						}
 					}
 				}
-				const QString weapon = m_equipment.rightHandHeld.item == "Crossbow" ? "Crossbow" : "Melee";
-				gainSkill( weapon, skillGain );
-				gainSkill( "Dodge", skillGain );
+				const QString weapon = weaponSkill();
+				for ( const auto& skill : { weapon, QString( "Dodge" ) } )
+				{
+					// In his free time he takes it easy, and dummies teach only so much. Beyond that it takes someone
+					// who knows more, training as a duty or a real fight.
+					if ( m_spare && getSkillLevel( skill ) >= qMax( PracticeLevel, trainerLevel( *ws, skill ) ) ) continue;
+					gainSkill( skill, m_spare ? skillGain / 3 : skillGain );
+				}
 				m_log.append( "Gained " + QString::number( skillGain ) + "xp in " + S::s( "$SkillName_" + weapon ) );
 				m_log.append( "Gained " + QString::number( skillGain ) + "xp in " + S::s( "$SkillName_Dodge" ) );
 			}
@@ -2600,8 +2618,29 @@ BT_RESULT Gnome::actionTrain( bool halt )
 		m_trainCounter = Global::util->ticksPerMinute * 15;
 	}
 	m_trainCounter  = qMax( 0, m_trainCounter - 1 );
+	m_practised     = GameState::tick;
 	m_thoughtBubble = "Combat";
 	return BT_RESULT::RUNNING;
+}
+
+/// @brief The skill he fights with.
+QString Gnome::weaponSkill() const
+{
+	return m_equipment.rightHandHeld.item == "Crossbow" ? "Crossbow" : "Melee";
+}
+
+/// @brief What the trainer who stands there now can do, or nothing.
+int Gnome::trainerLevel( Workshop& ground, const QString& skill )
+{
+	const auto* trainer = g->gm()->gnome( ground.assignedGnome() );
+	return trainer && trainer != this && trainer->getPos() == ground.inputPos() ? trainer->getSkillLevel( skill ) : 0;
+}
+
+bool Gnome::learnsAt( Workshop& ground )
+{
+	for ( const auto& skill : { weaponSkill(), QString( "Dodge" ) } )
+		if ( getSkillLevel( skill ) < qMax( PracticeLevel, trainerLevel( ground, skill ) ) ) return true;
+	return false;
 }
 
 /// @brief BT action: moves the trainer gnome to the assigned workshop's trainer input position.

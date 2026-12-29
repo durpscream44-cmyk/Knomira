@@ -26,6 +26,7 @@
 
 class Farm;
 class Game;
+class Gnome;
 class Job;
 class Workshop;
 
@@ -69,10 +70,17 @@ public:
 		QString main() const;
 	};
 
+	/** @brief How the settlers spend their time, kept under this id with the names below. */
+	static constexpr unsigned int Crew = 0;
+	static constexpr State BUSY = WORKING, PRACTICE = FULL, NEEDS = RESTING, ON_DUTY = PAUSED; // and IDLE
+
 	Report report( unsigned int id ) const;
+	/** @brief Full days with numbers for this id. */
+	int daysOf( unsigned int id ) const { return qMax( 0, int( m_days.value( id ).size() ) - 1 ); }
 
 	State look( Workshop& shop ) const;
 	State look( Farm& farm ) const;
+	State look( Gnome& gnome ) const;
 
 	/** @brief Everything created until the end of the scope belongs to the workshop or field of this job. */
 	class Scope

@@ -317,8 +317,27 @@ BT_RESULT Gnome::conditionIsTrainingTime( bool halt )
 	auto activity      = m_schedule[hour];
 	if ( activity == ScheduleActivity::Training || g->tactics()->trains( m_id ) )
 	{
+		m_spare = false;
 		return BT_RESULT::SUCCESS;
 	}
+	return BT_RESULT::FAILURE;
+}
+
+/// @brief Returns SUCCESS if a settler without work may practise: he is asked last, after jobs, food and sleep.
+/// @param halt Unused.
+BT_RESULT Gnome::conditionHasSpareTime( bool halt )
+{
+	Q_UNUSED( halt );
+	if ( GameState::spareTraining == GameState::NOBODY || g->tactics()->raidAlert() ) return BT_RESULT::FAILURE;
+	if ( GameState::spareTraining == GameState::SQUADS && !g->mil()->getSquadForGnome( m_id ) ) return BT_RESULT::FAILURE;
+	for ( const auto* need : { "Hunger", "Thirst", "Sleep" } )
+		if ( this->need( need ) < 40 ) return BT_RESULT::FAILURE;
+	for ( auto* ground : g->wsm()->getTrainingGrounds() )
+		if ( ground->active() && learnsAt( *ground ) && g->pf()->checkConnectedRegions( m_position, ground->pos() ) )
+		{
+			m_spare = true;
+			return BT_RESULT::SUCCESS;
+		}
 	return BT_RESULT::FAILURE;
 }
 

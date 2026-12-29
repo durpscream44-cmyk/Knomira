@@ -5,6 +5,7 @@
 #include "makers.h"
 #include "worker_coverage.h"
 #include "../../src/game/itemhistory.h"
+#include "../../src/game/militarymanager.h"
 #include "../../src/gui/strings.h"
 
 struct Adviser {
@@ -66,6 +67,7 @@ struct Adviser {
         below(game,limits);
         full(game);
         slow(game);
+        idle(game);
         empty(game,limits);
         surplus(game,limits);
         if (const auto text = workers.text(); !text.isEmpty()) tips << Tip{"jobs",text,"Jobs",Jobs};
@@ -150,6 +152,16 @@ private:
             tips << Tip{"slow:" + QString::fromStdString(maker.key),QString("%1: ripe crops or open work wait for a farmer %2% of the time. Let more settlers farm, or plant less.").arg(maker.name).arg(maker.trouble),"Jobs",Jobs};
             break;
         }
+    }
+    // Settlers who wander about for a good part of the day.
+    static constexpr int IdleShare = 25;   // percent of the whole day, sleep and meals included
+    void idle(Game* game) {
+        const int free = game->producers()->report(Producers::Crew).percent(Producers::IDLE);
+        if (free < IdleShare || game->producers()->daysOf(Producers::Crew) < SlowDays) return;
+        QString text = QString("Your settlers have nothing to do for %1% of the day.").arg(free);
+        if (!game->mil()->squads().isEmpty() && game->wsm()->getTrainingGrounds().isEmpty()) text += " With a training ground, squad members would practise fighting then.";
+        else text += " Good time to build, or to set higher targets.";
+        tips << Tip{"idle",text};
     }
     static QString lacking(Game* game, const std::string& key) {
         auto* shop = game->wsm()->workshop(QString::fromStdString(key).section(':',1).toUInt());

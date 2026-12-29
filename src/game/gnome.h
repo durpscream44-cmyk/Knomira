@@ -23,6 +23,7 @@
 
 #include "../base/behaviortree/bt_node.h"
 #include "canwork.h"
+#include "producers.h"
 
 #include <QHash>
 
@@ -89,7 +90,10 @@ public:
 		m_skillPriorities = prioList;
 	}
 
+	static constexpr int PracticeLevel = 8; // as far as dummies take him in his free time
 	QString getActivity();
+	/** @brief At work, practising, looking after himself or with nothing to do. */
+	Producers::State spends() const;
 
 	void setOwnedRoom( unsigned int id );
 	unsigned int ownedRoom();
@@ -177,6 +181,11 @@ protected:
 	BT_RESULT conditionIsFull( bool halt = false );
 	BT_RESULT conditionIsDrinkFull( bool halt = false );
 	BT_RESULT conditionIsTrainingTime( bool halt = false );
+	BT_RESULT conditionHasSpareTime( bool halt = false );
+	/** @brief True if practice at this training ground still teaches him something. */
+	bool learnsAt( Workshop& ground );
+	int trainerLevel( Workshop& ground, const QString& skill );
+	QString weaponSkill() const;
 	BT_RESULT conditionIsTrainer( bool halt = false );
 	BT_RESULT conditionIsCivilian( bool halt = false );
 	/** @brief Tame animals belong to the colony. Squad orders for their species only mean wild ones. */
@@ -232,6 +241,9 @@ protected:
 	unsigned int haulOnTheWay( Job& job );
 	unsigned int pickOnTheWay( Job& job );
 	unsigned int pickNext();
+	bool m_spare        = false; // he practises because there is no work
+	quint64 m_practised = 0; // last tick of a training session
+	quint64 m_strolled  = 0; // last wandered about for want of anything else
 	static bool isPicking( const Job& job );
 	static constexpr int MostPicked  = 10; // crops before he looks for the most important work again
 	static constexpr int PickReach   = 8;  // tiles to the next one

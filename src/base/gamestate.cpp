@@ -37,6 +37,7 @@ bool GameState::healingMagic = false;
 bool GameState::battleBeasts = false;
 bool GameState::beastGuard   = false;
 bool GameState::squadRules   = false;
+int GameState::spareTraining = GameState::SQUADS;
 bool GameState::exhaustion   = false;
 
 bool GameState::daylight    = true;
@@ -148,6 +149,7 @@ bool GameState::init()
 	packs.clear();
 	producers.clear();
 	magicMissile = healingMagic = battleBeasts = beastGuard = exhaustion = squadRules = false;
+	spareTraining = SQUADS;
 
 	nextID = 1000000;
 	return true;
@@ -166,7 +168,7 @@ void GameState::serialize( QVariantMap& out )
 	out.insert( "alarm", alarm );
 	out.insert( "alarmRoomID", alarmRoomID );
 	out.insert( "colonyPlan", colonyPlan );
-	out.insert( "combatRules", QVariantMap { { "Version", 1 }, { "MagicMissile", magicMissile }, { "HealingMagic", healingMagic }, { "BattleBeasts", battleBeasts }, { "BeastGuard", beastGuard }, { "Exhaustion", exhaustion }, { "SquadRules", squadRules } } );
+	out.insert( "combatRules", QVariantMap { { "Version", 1 }, { "MagicMissile", magicMissile }, { "HealingMagic", healingMagic }, { "BattleBeasts", battleBeasts }, { "BeastGuard", beastGuard }, { "Exhaustion", exhaustion }, { "SquadRules", squadRules }, { "SpareTraining", spareTraining } } );
 	
 	out.insert( "daylight", daylight );
 	out.insert( "initialSave", initialSave );
@@ -309,6 +311,7 @@ void GameState::load( QVariantMap& vals )
 	beastGuard       = rules.value( "BeastGuard" ).toBool();
 	exhaustion       = rules.value( "Exhaustion" ).toBool();
 	squadRules       = rules.value( "SquadRules" ).toBool();
+	spareTraining    = qBound( 0, rules.value( "SpareTraining", (int)SQUADS ).toInt(), (int)EVERYONE );
 
 	daylight    = tmp.value( "daylight" ).toBool();
 	initialSave = tmp.value( "initialSave" ).toBool();

@@ -312,6 +312,10 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 if (qEnvironmentVariableIntValue("KNOMIRA_NO_PICK")) game->jm()->harvestTrips = false;
                 if (noted / (14400 * 12) != now / (14400 * 12)) {
                     noted = now;
+                    const auto crew = game->producers()->report(Producers::Crew);
+                    QStringList skill;
+                    for (auto* gnome : game->gm()->gnomes()) if (game->mil()->getSquadForGnome(gnome->id())) skill << QString("%1/%2").arg(qMax(gnome->getSkillLevel("Melee"),gnome->getSkillLevel("Crossbow"))).arg(gnome->getSkillLevel("Dodge"));
+                    std::printf("Crew %llu day %llu work %d practice %d needs %d duty %d idle %d | %s\n",(unsigned long long)now,(unsigned long long)now / 14400,crew.percent(Producers::BUSY),crew.percent(Producers::PRACTICE),crew.percent(Producers::NEEDS),crew.percent(Producers::ON_DUTY),crew.percent(Producers::IDLE),qPrintable(skill.join(" ")));
                     ResourceBoard screen;
                     for (int list : {ResourceBoard::Shops, ResourceBoard::Fields}) {
                         screen.list = list;
@@ -369,6 +373,22 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                         require(qEnvironmentVariableIntValue("KNOMIRA_SQUAD_CART") ? game->packs()->takeCart(squad) : game->packs()->take(beast,squad),"No pack beast or cart for the squad");
                         // Something for the mining cart.
                         inv->createItem(shelf,"MineCart","Pine");
+                    }
+                    // KNOMIRA_TRAINING: a training ground on the nearest free spot.
+                    if (qEnvironmentVariableIntValue("KNOMIRA_TRAINING")) {
+                        const auto from = tiles.first();
+                        bool built = false;
+                        for (int r = 3; r < 24 && !built; ++r) for (int dy = -r; dy <= r && !built; ++dy) for (int dx = -r; dx <= r && !built; ++dx) {
+                            if (qMax(abs(dx),abs(dy)) != r) continue;
+                            Position middle(from.x + dx,from.y + dy,from.z);
+                            bool clear = true;
+                            for (int y = -2; clear && y <= 2; ++y) for (int x = -2; clear && x <= 2; ++x) {
+                                Position tile(middle.x + x,middle.y + y,middle.z);
+                                clear = game->w()->isWalkableGnome(tile) && !game->w()->plants().contains(tile.toInt()) && !game->wsm()->workshopAt(tile) && !game->spm()->getStockpileAtPos(tile) && !game->fm()->getFarmAtPos(tile) && !game->inv()->countItemsAtPos(tile);
+                            }
+                            if (clear) built = game->wsm()->addWorkshop("MeleeTraining",middle,0) != nullptr;
+                        }
+                        std::printf("Training ground %d\n",built);
                     }
                     std::printf("Guards %llu %d tiles behind the gate at %s\n",now,int(tiles.size()),qPrintable(gate.toString()));
                 }

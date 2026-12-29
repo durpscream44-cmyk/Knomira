@@ -28,6 +28,8 @@ struct SquadBoard {
     }
     static QString armor(const QString& kind) { return kind == "None" ? "No armor" : kind == "HeavyPlate" ? "Heavy plate" : kind; }
 
+    static QString practisers() { return GameState::spareTraining == GameState::NOBODY ? "nobody" : GameState::spareTraining == GameState::SQUADS ? "squads" : "everyone"; }
+
     static QString summary(Game* game) {
         int in = 0, all = 0;
         for (auto* gnome : game->gm()->gnomes()) { ++all; in += game->mil()->getSquadForGnome(gnome->id()) != nullptr; }
@@ -48,6 +50,12 @@ struct SquadBoard {
             cell("", bell->bell().isZero() ? "Town bell: build one first" : bell->status(), 400, G::Label),
             cell("bell_ring", bell->state() == TownBell::QUIET ? "Ring the bell" : bell->state() == TownBell::ORDERED ? "Do not ring" : "All clear", 140, bell->state() == TownBell::QUIET ? G::Button : G::Warn),
             flag("bell_auto", "Ring for raids", 180, bell->automatic), cell("bell_keeper", "Rung by: " + BellControls::keeper(game), 230)}});
+
+        const bool ground = !game->wsm()->getTrainingGrounds().isEmpty();
+        const auto spare = game->producers()->report(Producers::Crew);
+        out.push_back({"practice", G::Body, "head", {
+            cell("", QString(ground ? "With nothing to do they practise" : "Build a training ground to practise with nothing to do") + (spare.looks ? QString(". Free time now: %1%").arg(spare.percent(Producers::IDLE)) : QString()), 690, G::Label),
+            cell("practice_who", QString("Practise: ") + practisers(), 260, GameState::spareTraining == GameState::NOBODY ? G::Off : G::On)}});
 
         QList<Gnome*> free;
         for (auto* gnome : game->gm()->gnomes()) if (!game->mil()->getSquadForGnome(gnome->id())) free << gnome;
@@ -91,6 +99,7 @@ struct SquadBoard {
         if (act == "combat_beasts") return "Lets a tame adult yak join a squad.";
         if (act == "combat_guard") return "Lets a battle yak guard one settler.";
         if (act == "gear_make") return "Workshops make weapons and armor that settlers should wear and do not have, and wheelbarrows, carts and backpacks for haulers.";
+        if (act == "practice_who") return "Who goes to the training ground when there is no work. Slower than training as a duty, and only up to level 8 without a better trainer.";
         if (act == "bell_ring") return "Somebody runs to the bell and everyone gathers. Choose the place under Town bell beside the map.";
         if (act == "bell_auto") return "The bell is rung as soon as raiders arrive. Those who fight stay out.";
         if (act == "bell_keeper") return "Who runs to the bell: anyone, one squad or one settler.";
@@ -136,6 +145,10 @@ struct SquadBoard {
         const auto part = QString::fromStdString(rowKey).split(':');
         const auto id = part.value(1).toUInt();
         if (act != "squad_delete") deleting = 0;
+        if (act == "practice_who") {
+            GameState::spareTraining = (GameState::spareTraining + (step < 0 ? 2 : 1)) % 3;
+            return GameState::spareTraining == GameState::NOBODY ? "Nobody practises in free time." : GameState::spareTraining == GameState::SQUADS ? "Squad members practise when they have nothing to do." : "Everyone practises when there is nothing to do.";
+        }
         if (act == "bell_keeper") return keeper(game, step);
         if (act.startsWith("bell_")) return BellControls::act(game, act, 0, Position());
         if (act == "gear_make") return Gear::act(game, 0, act);

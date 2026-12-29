@@ -1495,6 +1495,69 @@ static void handCarts(GameManager& manager, EventConnector* connector, const QSt
     std::puts("Hand carts: PASS");
 }
 
+static void practice(GameManager& manager, EventConnector* connector) {
+    auto* game = fresh(manager, connector, 7);
+    const auto at = arena(game, 14);
+    Position yard(at.x + 8, at.y, at.z);
+    auto* mil = game->mil();
+    const auto crew = game->gm()->gnomes();
+    auto *archer = crew[0], *fighter = crew[1], *farmer = crew[2];
+    for (auto* gnome : crew) gnome->forceMove(at);
+    require(GameState::spareTraining == GameState::SQUADS && !GameState::squadRules, "Squads do not practise by default");
+    require(mil->moveGnomeDown(archer->id()) && mil->moveGnomeDown(fighter->id()), "Could not form a squad");
+    Gear::give(game, archer, {"Crossbow", "None"});
+    game->inv()->createItem(at, "Crossbow", QList<unsigned int>{game->inv()->createItem(at, "CrossbowBow", "Iron"), game->inv()->createItem(at, "CrossbowStock", "Oak")});
+    auto* ground = game->wsm()->addWorkshop("MeleeTraining", yard, 0);
+    require(ground, "No training ground");
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; i += 20) {
+            for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100);
+            advance(manager, 20);
+        }
+    };
+    int waited = 0;
+    for (; waited < 4000 && archer->equipment().rightHandHeld.item != "Crossbow"; waited += 100) run(100);
+    require(archer->equipment().rightHandHeld.item == "Crossbow", "The archer has no crossbow");
+    const auto xp = [](Gnome* gnome, const char* skill) { QVariantMap out; gnome->serialize(out); return out.value("Skills").toMap().value(skill).toInt(); };
+    const int bow = xp(archer, "Crossbow"), club = xp(archer, "Melee"), sword = xp(fighter, "Melee"), dodge = xp(fighter, "Dodge"), peace = xp(farmer, "Melee");
+    bool apart = false;
+    int sessions = 0;
+    for (int i = 0; i < 60; ++i) {
+        run(100);
+        const auto a = archer->getPos(), b = fighter->getPos();
+        const bool both = archer->spends() == Producers::PRACTICE && fighter->spends() == Producers::PRACTICE;
+        sessions += both;
+        apart |= both && a != b && abs(a.x - yard.x) <= 2 && abs(b.x - yard.x) <= 2;
+    }
+    std::printf("Practice: crossbow +%d, archer's club +%d, sword +%d, dodge +%d, farmer +%d, both at it %d of 60\n", xp(archer, "Crossbow") - bow, xp(archer, "Melee") - club, xp(fighter, "Melee") - sword, xp(fighter, "Dodge") - dodge, xp(farmer, "Melee") - peace, sessions);
+    require(xp(archer, "Crossbow") > bow + 10 && xp(archer, "Melee") == club && xp(fighter, "Melee") > sword + 10 && xp(fighter, "Dodge") > dodge + 10, "They did not practise");
+    require(xp(farmer, "Melee") == peace && apart, "A farmer practised, or they share a tile");
+    const auto spare = game->producers()->report(Producers::Crew);
+    require(spare.percent(Producers::PRACTICE) > 10 && spare.looks > 100, "Practice is not in the numbers");
+
+    // Dummies teach the basics only.
+    const auto level = [&](Gnome* gnome, int value) { for (auto skill : {"Melee", "Crossbow", "Dodge"}) for (int points = 0; gnome->getSkillLevel(skill) < value; points += 50) gnome->setSkillLevel(skill, points); };
+    level(fighter, Gnome::PracticeLevel);
+    const int known = xp(fighter, "Melee");
+    run(2000);
+    require(xp(fighter, "Melee") == known && fighter->spends() != Producers::PRACTICE, "Dummies teach masters");
+
+    // Everyone, then nobody.
+    SquadBoard board;
+    require(board.act(game, "practice", "practice_who", 1).contains("Everyone"), "Wrong answer");
+    run(3000);
+    require(xp(farmer, "Melee") > peace, "The farmer did not practise");
+    require(board.act(game, "practice", "practice_who", 1).contains("Nobody"), "Wrong answer");
+    run(400);
+    const int stopped = xp(archer, "Crossbow");
+    run(2000);
+    require(xp(archer, "Crossbow") == stopped, "They still practise");
+    QVariantMap saved;
+    GameState::serialize(saved);
+    require(saved.value("combatRules").toMap().value("SpareTraining").toInt() == GameState::NOBODY, "The choice is not saved");
+    std::puts("Practice in free time: PASS");
+}
+
 static void townBell(GameManager& manager, EventConnector* connector) {
     auto* game = fresh(manager, connector, 5);
     const auto at = arena(game, 14);
@@ -1886,6 +1949,7 @@ int main(int argc, char** argv) {
         duels(manager, connector);
         weapons(manager, connector);
         packBeasts(manager, connector, root.path());
+        practice(manager, connector);
         handCarts(manager, connector, root.path());
         townBell(manager, connector);
         squadScreen(manager, connector);

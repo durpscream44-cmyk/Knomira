@@ -40,6 +40,8 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Farmstead, tree nursery, lumber camp: use up leftovers | done (T150), a farmstead in place of spare fields (T151) |
 | Farm zones shown on the map | done (T136) |
 | Squad roles, leader, shared target, rows, rule lists, medics in a fight | done (T137) |
+| Practice in free time, how settlers spend their day | done (T156) |
+| Trade screen for merchants, then goods made for sale | open |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
 | Crossbows and equipment | done (T140) |
 | Build menu for everything, emergencies first | done (T141) |

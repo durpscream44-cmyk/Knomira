@@ -397,6 +397,7 @@
                 </FallbackStar>
                 <SubTree ID="Jobs"/>
                 <SubTree ID="NonCriticalNeeds"/>
+                <SubTree ID="SparePractice"/>
                 <Action ID="RandomMove"/>
             </FallbackStar>
         </Fallback>
@@ -514,6 +515,14 @@
         </SequenceStar>
     </BehaviorTree>
     <!--  ===================================  -->
+    <BehaviorTree ID="SparePractice">
+        <SequenceStar name="SparePractice">
+            <Condition ID="HasSpareTime"/>
+            <Action ID="FindTrainingGround"/>
+            <Action ID="Move"/>
+            <Action ID="Train"/>
+        </SequenceStar>
+    </BehaviorTree>
     <BehaviorTree ID="Training">
         <SequenceStar name="Training">
             <Condition ID="IsTrainingTime"/>
@@ -578,6 +587,7 @@
         <Condition ID="IsSleepy"/>
         <Condition ID="IsThirsty"/>
         <Condition ID="IsTrainer"/>
+        <Condition ID="HasSpareTime"/>
         <Condition ID="IsTrainingTime"/>
         <Condition ID="IsVeryHungry"/>
         <Condition ID="IsVeryThirsty"/>

@@ -21,8 +21,11 @@
 #include "farm.h"
 #include "farmingmanager.h"
 #include "game.h"
+#include "gnome.h"
+#include "gnomemanager.h"
 #include "inventory.h"
 #include "job.h"
+#include "squadtactics.h"
 #include "workshop.h"
 #include "workshopmanager.h"
 
@@ -97,6 +100,14 @@ Producers::State Producers::look( Farm& farm ) const
 	return planted ? RESTING : NO_MATERIAL;
 }
 
+Producers::State Producers::look( Gnome& gnome ) const
+{
+	const auto use = gnome.spends();
+	if ( use == BUSY || use == PRACTICE ) return use;
+	const auto* tactics = g->tactics();
+	return tactics->raidAlert() || tactics->onDuty( gnome.id() ) ? ON_DUTY : use;
+}
+
 unsigned int Producers::sourceOf( const Job& job ) const
 {
 	for ( auto* shop : g->wsm()->workshops() )
@@ -126,7 +137,7 @@ void Producers::onTick( quint64 tick, bool dayChanged )
 {
 	if ( dayChanged )
 	{
-		QSet<unsigned int> there;
+		QSet<unsigned int> there { Crew };
 		for ( auto* shop : g->wsm()->workshops() ) there.insert( shop->id() );
 		for ( auto* farm : g->fm()->allFarms() ) there.insert( farm->id() );
 		m_days.removeIf( [&]( auto it ) { return !there.contains( it.key() ); } );
@@ -139,6 +150,8 @@ void Producers::onTick( quint64 tick, bool dayChanged )
 	if ( tick % LookEvery ) return;
 	for ( auto* shop : g->wsm()->workshops() ) ++today( shop->id() ).seen[look( *shop )];
 	for ( auto* farm : g->fm()->allFarms() ) ++today( farm->id() ).seen[look( *farm )];
+	for ( auto* gnome : g->gm()->gnomes() )
+		if ( !gnome->isDead() && !gnome->isOnMission() ) ++today( Crew ).seen[look( *gnome )];
 }
 
 QVariantMap Producers::serialize() const
