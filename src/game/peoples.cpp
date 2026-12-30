@@ -70,7 +70,7 @@ const QList<Speech>& Speech::table()
 		  { "Thrain", "Borin", "Helga", "Durgan", "Sigrun", "Balin", "Dagna", "Orsik", "Gudrun", "Rurik", "Vistra", "Harbek", "Torunn", "Kildrak", "Hilda", "Brottor" },
 		  { "Ironbrow", "Deepdelver", "Hammerfall", "Goldvein", "Stoutheart", "Coalbeard", "Granitefist", "Runehand", "Steelshod", "Undermount", "Axebiter", "Silverbraid" },
 		  { "Khar", "Bald", "Thrond", "Azan", "Grun", "Morn", "Zag", "Kald", "Durn", "Var" }, { "ak", "um", "grim", "zad", "nor", "dum", "ril", "guld" },
-		  { { "Hold of %1", "Clan %1" }, { "Halls of %1", "Seven Holds of %1" }, { "Mountain Kingdom of %1", "Iron Throne of %1" }, { "Deep Empire of %1" } }, true },
+		  { { "Hold of %1", "Clan of %1" }, { "Halls of %1", "Seven Holds of %1" }, { "Mountain Kingdom of %1", "Iron Throne of %1" }, { "Deep Empire of %1" } }, true },
 		{ { "Mourn", "Grave", "Ash", "Bone", "Pale", "Wither", "Gloom", "Tomb", "Wail", "Rot", "Hush", "Dread", "Shroud", "Worm" },
 		  { "field", "barrow", "mere", "gate", "hollow", "watch", "moor", "keep", "rest", "spire", "fen", "crypt" },
 		  { "Malgrath", "Sorrow", "Vhara", "Ozrun", "Nerith", "Karvoth", "Ilmora", "Azgrim", "Thessaly", "Umbrel", "Morvane", "Xerath" },

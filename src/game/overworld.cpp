@@ -330,10 +330,10 @@ void Overworld::tell( Kind kind, int weight, const QString& text, int a, int b, 
 
 void Overworld::trim()
 {
-	for ( int weight = 1; weight <= 2 && m_events.size() > MaxEvents; ++weight )
+	for ( int weight = 1; weight <= 3 && m_events.size() > MaxEvents; ++weight )
 	{
 		int extra = int( m_events.size() ) - MaxEvents * 9 / 10;
-		m_events.removeIf( [&]( const Event& event ) { return extra > 0 && event.weight <= weight && event.year < m_year && extra-- > 0; } );
+		m_events.removeIf( [&]( const Event& event ) { return extra > 0 && event.weight <= weight && event.year < m_year && ( weight < 3 || event.year > 0 ) && extra-- > 0; } );
 	}
 }
 
@@ -557,6 +557,7 @@ void Overworld::generate( const Settings& settings )
 	for ( const auto& realm : m_realms ) market |= realm.hub && realm.fell < 0;
 	if ( !market && newHub() )
 		for ( int i = 0; i < 4; ++i ) caravans();
+	trim();
 	claim();
 }
 
@@ -718,16 +719,18 @@ bool Overworld::newHub()
 		const int x = 1 + m_dice.roll( m_width - 2 ), y = 1 + m_dice.roll( m_height - 2 );
 		if ( land( x, y ) == Sea || land( x, y ) == Mountain || gap( x, y ) < 3 || beastAt( x, y ) >= 0 ) continue;
 		QSet<int> realms, folks;
-		double near = 0;
+		double near  = 0;
+		bool another = false; // one market is enough here
 		for ( const auto& town : m_towns )
 		{
 			const int d = qMax( abs( town.x - x ), abs( town.y - y ) );
 			if ( town.ruined >= 0 || d > HubReach ) continue;
-			if ( m_realms.at( town.realm ).hub ) near -= 4; // one market is enough here
+			another |= m_realms.at( town.realm ).hub;
 			realms << town.realm;
 			folks << m_realms.at( town.realm ).folk;
 			near += .1;
 		}
+		if ( another ) continue;
 		const double score = realms.size() + folks.size() * .7 + near + fertility( x, y );
 		if ( score > best ) { best = score; bx = x; by = y; }
 	}

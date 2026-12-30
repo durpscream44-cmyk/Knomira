@@ -8,7 +8,7 @@
 #include <cstdlib>
 #include <stdexcept>
 
-static constexpr const char* Known = "d2f222eb9926a5748386583927cff939"; // for Overworld::Recipe 1
+static constexpr const char* Known = "1eebca445d01260989b4644b04f47f6d"; // for Overworld::Recipe 1
 
 static void require(bool ok, const QString& what) { if (!ok) throw std::runtime_error(what.toStdString()); }
 
