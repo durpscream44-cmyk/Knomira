@@ -37,6 +37,8 @@ public:
 	quint64 arrival() const { return m_arrival; }
 	/** @brief "Zethkesh the Pale, a troll", or empty. */
 	QString announcement() const;
+	/** @brief What can be won from it, and that waiting behind the gates wins nothing. */
+	QString stake() const;
 
 	/** @brief Puts it on the map, with its following. Called by the raid that carries it. */
 	bool arrive( int beast, Position at );

@@ -60,7 +60,7 @@ struct ColonyAlerts {
         const bool raid = raiders;
         QString legend;
         if (raid && !raided) for (auto* monster : game->cm()->monsters()) if (monster->legend() >= 0) legend = game->legends()->announcement();
-        if (raid && !raided) add(!legend.isEmpty() ? legend + (raiders == 1 ? QString(", is here!") : QString(", is here, with %1 others!").arg(raiders - 1)) : raiders == 1 ? QString("Raid! A raider has arrived.") : QString("Raid! %1 raiders have arrived.").arg(raiders),gate);
+        if (raid && !raided) add(!legend.isEmpty() ? legend + (raiders == 1 ? QString(", is here!") : QString(", is here, with %1 others!").arg(raiders - 1)) + game->legends()->stake() : raiders == 1 ? QString("Raid! A raider has arrived.") : QString("Raid! %1 raiders have arrived.").arg(raiders),gate);
         raided = raid;
         if (raid) lastFight = GameState::tick;     // the raid itself was already told
         if (struck) {

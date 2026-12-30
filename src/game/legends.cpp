@@ -39,6 +39,15 @@ QString Legends::announcement() const
 	return beast.name + ", " + LegendKind::one( beast.kind );
 }
 
+QString Legends::stake() const
+{
+	const auto& all = g->overworld()->artifacts();
+	QStringList hoard;
+	for ( int i = 0; i < all.size(); ++i )
+		if ( m_coming >= 0 && all.at( i ).beast == m_coming ) hoard << title( i );
+	return hoard.isEmpty() ? QString() : " Kill it to win " + hoard.join( " and " ) + ". Behind closed gates it leaves after a day.";
+}
+
 // ---------------------------------------------------------------- setting out
 
 void Legends::season()

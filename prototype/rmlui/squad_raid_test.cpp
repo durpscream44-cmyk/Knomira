@@ -1412,6 +1412,8 @@ static void legends(GameManager& manager, EventConnector* connector, const QStri
     Monster* troll = nullptr;
     for (auto* monster : game->cm()->monsters()) if (monster->legend() == 0) troll = monster;
     require(troll && troll->isRaider(), "It never came");
+    std::printf("%s, is here!%s\n", qPrintable(tales->announcement()), qPrintable(tales->stake()));
+    require(tales->stake().contains(game->overworld()->artifacts()[relic].name), "Nobody says what can be won");
     std::printf("%s came with %d health\n", qPrintable(troll->name()), health(troll));
 
     // Whoever kills it is remembered and wins what it guarded.
