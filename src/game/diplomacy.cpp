@@ -26,7 +26,7 @@ const QList<RaidPlan>& RaidPlan::table()
 {
 	static const QList<RaidPlan> all {
 		{ .id = "raid", .text = "They want a fight.", .weight = 10 },
-		{ .id = "thieves", .text = "They came to steal, and will run with what they can carry.", .weight = 9, .temperMax = 85, .dead = false, .size = .8, .gear = -1, .thieves = true },
+		{ .id = "thieves", .text = "They came to steal, and will run with what they can carry.", .weight = 9, .dead = false, .size = .8, .gear = -1, .thieves = true },
 		{ .id = "siege", .text = "They set up a siege and will wait three days before closed gates.", .weight = 6, .temperMin = 60, .year = 3, .gear = 1, .days = 3 },
 		{ .id = "war", .text = "This is an army with a captain. Without him most of them will run.", .weight = 8, .temperMin = 50, .year = 4, .dead = false, .anger = -70, .size = 1.3, .gear = 1, .days = 2, .captain = true },
 	};
