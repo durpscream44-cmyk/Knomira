@@ -18,6 +18,8 @@
 /** @file gnome.cpp
  *  @brief Player-controlled gnome: tick logic, sprite building, need evaluation, and skill/schedule management.
  */
+#include "caravans.h"
+#include "eventmanager.h"
 #include "gnome.h"
 #include "combat.h"
 #include "../game/gnomemanager.h"
@@ -697,6 +699,20 @@ void Gnome::selectProfession( QString profession )
 /// @return NOFLOOR if standing over void; DEAD if the gnome died; JOBCHANGED if job changed; OK otherwise.
 CreatureTickResult Gnome::onTick( quint64 tickNumber, bool seasonChanged, bool dayChanged, bool hourChanged, bool minuteChanged )
 {
+	// With a caravan he is somewhere else. Nothing here reaches him, and he thinks of nothing here, not even raiders.
+	if ( m_goneOffMap && m_mission )
+		if ( const auto* mission = g->em()->getMission( m_mission ); mission && mission->type == MissionType::CARAVAN )
+		{
+			m_jobChanged = false;
+			if ( g->caravans()->released( m_mission ) )
+			{
+				actionReturnFromMission( false );
+				if ( m_behaviorTree ) m_behaviorTree->halt();
+			}
+			m_lastOnTick = tickNumber;
+			return CreatureTickResult::OK;
+		}
+
 	processCooldowns( tickNumber );
 
 	if ( !m_isOnMission )

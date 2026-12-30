@@ -12,10 +12,10 @@
 #include <vector>
 
 struct WorldPicture {
-    enum Sign { Town, Capital, Ruin, Monster, Sleeper, Home, Market };
+    enum Sign { Town, Capital, Ruin, Monster, Sleeper, Home, Market, Travellers };
     struct Road { int x = 0, y = 0, toX = 0, toY = 0; };
     std::vector<Road> roads;     // of the caravans of the chosen trade city
-    struct Mark { int x = 0, y = 0; Sign sign = Town; int color = 0; };
+    struct Mark { float x = 0, y = 0; Sign sign = Town; int color = 0; };
     int width = 0, height = 0;
     std::string land;            // letters of Overworld::Land
     std::vector<bool> river;
@@ -160,6 +160,7 @@ public:
                 case WorldPicture::Town: house(r * .38f, realm(mark.color, 255)); break;
                 case WorldPicture::Capital: house(r * .62f, realm(mark.color, 255)); break;
                 case WorldPicture::Market: box(cx - r * .95f, cy - r * .95f, r * 1.9f, r * 1.9f, ink); box(cx - r * .8f, cy - r * .8f, r * 1.6f, r * 1.6f, {255, 206, 60, 255}); house(r * .45f, realm(mark.color, 255)); break;
+                case WorldPicture::Travellers: box(cx - r * .55f, cy - r * .35f, r * 1.1f, r * .7f, ink); box(cx - r * .45f, cy - r * .25f, r * .9f, r * .45f, {255, 246, 214, 255}); box(cx - r * .4f, cy + r * .25f, r * .25f, r * .25f, ink); box(cx + r * .15f, cy + r * .25f, r * .25f, r * .25f, ink); break;
                 case WorldPicture::Ruin: box(cx - r * .4f, cy - r * .1f, r * .3f, r * .5f, {70, 66, 64, 255}); box(cx + r * .1f, cy - r * .35f, r * .3f, r * .75f, {70, 66, 64, 255}); break;
                 case WorldPicture::Monster: diamond(cx, cy, r * .75f, ink); diamond(cx, cy, r * .55f, {226, 44, 36, 255}); diamond(cx, cy, r * .2f, {255, 226, 120, 255}); break;
                 case WorldPicture::Sleeper: diamond(cx, cy, r * .75f, ink); diamond(cx, cy, r * .55f, {128, 72, 190, 255}); diamond(cx, cy, r * .2f, {226, 206, 255, 255}); break;

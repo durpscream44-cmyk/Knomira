@@ -402,6 +402,137 @@ int main(int argc, char** argv) {
             require(until([&] { return !trade->visitor() && trade->coming() >= 0; }, 40000), "Nobody is planned after him");
         }
 
+        // A caravan of our own: refused without what it needs, then there and back with goods, a yak and a cart.
+        {
+            auto* roads = game->caravans();
+            auto* world_ = game->w();
+            auto& board = screen.caravan;
+            const auto& world = *game->overworld();
+            screen.act(game, limits, "foot", "list_roads", 1);
+            const auto wide = [&] { for (const auto& row : screen.rows(game, limits, 80, 80)) { int width = 0; for (const auto& cell : row.cells) width += cell.width; require(width <= SquadRows::Units, "A row is too wide: " + row.key); } };
+            const auto act = [&](const char* row, const char* what, int step = 1) { const auto said = screen.act(game, limits, row, what, step); wide(); return said; };
+            wide();
+            require(board.town >= 0 && roads->towns().first() == board.town, "No town is suggested");
+            require(act("sum", "caravan_send") == "Choose who goes.", "Left without anybody");
+            // Stores: something to sell, a cart, food and drink.
+            field.clear();
+            for (int r = 5; r < 16 && field.size() < 120; ++r) for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) if (const Position at(home.x + dx, home.y + dy, home.z); qMax(abs(dx), abs(dy)) == r && at.x > 2 && at.y > 2 && at.x < Global::dimX - 3 && at.y < Global::dimY - 3 && world_->isWalkableGnome(at) && !game->wsm()->workshopAt(at)) field << qMakePair(at, true);
+            game->spm()->addStockpile(field.first().first, field);
+            auto* large = game->spm()->getStockpileAtPos(field.first().first);
+            require(large, "No second stockpile");
+            for (const auto& [item, material] : {std::pair{QString("Bread"), QString("Wheat")}, std::pair{QString("Beer"), QString("Barley")}, std::pair{QString("Statuette"), QString("Pine")}}) { const auto row = DB::selectRow("Items", item); large->setCheckState(true, row.value("Category").toString(), row.value("ItemGroup").toString(), item, material); }
+            const auto give = [&](const char* item, const char* material, int count) { for (int i = 0; i < count; ++i) { const auto id = inv->createItem(home, item, material); if (DB::select("HasQuality", "Items", item).toBool()) inv->setQuality(id, 2); } };
+            give("Statuette", "Pine", 30);
+            give("Cart", "Pine", 1);
+            const bool stored = until([&] { return inv->tradeInventory("Statuette", "Pine").size() >= 30 && roads->freeCarts(); }, 40000);
+            std::printf("Stored: %d figures, %d carts of %d\n", int(inv->tradeInventory("Statuette", "Pine").size()), roads->freeCarts(), int(inv->itemCount("Cart", "Pine")));
+            require(stored, "The goods never reached the pile");
+            Position yard = home;
+            game->cm()->addCreature(CreatureType::ANIMAL, "Yak", yard, Gender::FEMALE, true, true, 1);
+            require(roads->freeBeasts() >= 1, "The yak cannot come");
+            const int all = int(game->gm()->gnomes().size());
+            act("who", "caravan_pick"); act("who", "caravan_pick");
+            require(board.people.size() == 2, "Nobody was picked");
+            act("who", "caravan_beasts"); act("who", "caravan_carts");
+            require(board.beasts == 1 && board.carts == 1, "No yak or cart was picked");
+            require(act("sum", "caravan_send").startsWith("Not enough"), "Left without food");
+            const int rations = roads->provisions(board.town, 2);
+            give("Bread", "Wheat", rations + 5); give("Beer", "Barley", rations + 5);
+            require(until([&] { return roads->stored(true) >= int(inv->itemCount("Bread", "any")) && roads->stored(true) >= rations + 5 && roads->stored(false) >= rations + 5 && inv->tradeInventory("Statuette", "Pine").size() >= inv->itemCount("Statuette", "Pine"); }, 60000), "The food never reached the pile");
+            const int bread = roads->stored(true), figures = int(inv->tradeInventory("Statuette", "Pine").size());
+            require(act("cargo", "caravan_pack") == "Packed." && Caravans::pieces(board.plan().cargo) >= 30, "Nothing was packed");
+            const auto shelf = CaravanBoard::wares(game, board.town);
+            QString cheap;
+            for (const auto& ware : shelf) if (ware.good != "animals" && (cheap.isEmpty() || ware.price < shelf.at(0).price)) { cheap = ware.key; if (ware.price < 40) break; }
+            require(!cheap.isEmpty(), "Nothing to buy");
+            for (int i = 0; i < 3; ++i) act(("wish:" + cheap.toStdString()).c_str(), "caravan_want");
+            board.people = {};
+            for (auto* gnome : game->gm()->gnomes()) board.people << gnome->id();
+            require(act("sum", "caravan_send") == "Somebody has to stay at home.", "Everybody left");
+            board.people = board.people.mid(0, 2);
+            const auto who = board.people;
+            const int goal = board.town;
+            const double before = world.realms()[world.towns()[goal].realm].toPlayer;
+            // Called back at the last moment, nothing has happened.
+            std::printf("%s\n", qPrintable(act("sum", "caravan_send")));
+            require(roads->all().size() == 1 && !roads->free(*game->gm()->gnome(who[0])), "They do not leave");
+            run(50);
+            require(act(("way:" + std::to_string(roads->all().first().id)).c_str(), "caravan_back") == "They come back.", "They cannot be called back");
+            require(until([&] { return roads->all().isEmpty(); }, 20000) && !game->gm()->gnome(who[0])->isOnMission() && !game->gm()->gnome(who[0])->goneOffMap() && int(inv->tradeInventory("Statuette", "Pine").size()) == figures && roads->stored(true) == bread, "Calling them back lost something");
+            // Now for real.
+            board.town = goal; board.people = who; board.beasts = board.carts = 1;
+            act("cargo", "caravan_pack");
+            act(("wish:" + cheap.toStdString()).c_str(), "caravan_want");
+            const int packed = Caravans::pieces(board.plan().cargo), credit = trade->credit();
+            const int herd = roads->freeBeasts();
+            act("sum", "caravan_send");
+            require(until([&] { return !roads->all().isEmpty() && roads->all().first().state == Caravans::OUTWARD; }, 30000), "They never got off the map");
+            const auto& road = roads->all().first();
+            std::printf("%s Carrying %d, yaks %d, carts %d, hours %d, danger %.2f\n", qPrintable(CaravanBoard::status(game, road)), Caravans::pieces(road.cargo), int(road.beasts.size()), int(road.carts.size()), road.hours, roads->danger(goal));
+            require(Caravans::pieces(road.cargo) == packed && road.beasts.size() == 1 && road.carts.size() == 1 && roads->freeBeasts() == herd - 1 && !game->cm()->animal(road.beasts.first().toMap().value("ID").toUInt()) && !roads->freeCarts() && roads->stored(true) < bread, "They took the wrong things along");
+            for (auto id : who) require(game->gm()->gnome(id)->goneOffMap() && int(game->gm()->gnomes().size()) == all, "Somebody is still here, or gone for good");
+            require(roads->places().size() == 1 && roads->progress(road) < .2, "They are nowhere on the map");
+            // Raiders do not chase somebody who is not there, and he does not care about them.
+            const auto foe = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", home, Gender::MALE, true, false, 1);
+            run(300);
+            if (game->cm()->monster(foe)) game->cm()->removeCreature(foe);
+            for (auto id : who) require(game->gm()->gnome(id)->goneOffMap(), "A goblin at home called him back");
+            // Trouble on the way, in its two forms.
+            int lost = 0, fought = 0;
+            const auto kept = roads->serialize();
+            for (int i = 0; i < 40; ++i) {
+                auto saved = kept;
+                auto list = saved["All"].toList();
+                auto one = list[0].toMap();
+                one["Trouble"] = QVariant::fromValue(quint64(1));
+                list[0] = one;
+                saved["All"] = list;
+                roads->load(saved);
+                roads->onTick(GameState::tick / 50 * 50);
+                const int left = Caravans::pieces(roads->all().first().cargo);
+                require(!roads->all().first().trouble && left > 0 && left <= packed && roads->all().first().diary.size() == 1, "Robbers took everything, or nothing happened");
+                left < packed ? ++lost : ++fought;
+            }
+            for (auto id : who) require(!game->gm()->gnome(id)->isDead(), "Robbers killed somebody");
+            std::printf("Robbers: driven off %d times, took something %d times\n", fought, lost);
+            require(lost && fought, "Robbers always win or always lose");
+            roads->load(kept);
+            require(roads->serialize() == kept, "A caravan on the road is not saved");
+            // The whole game saved and loaded while they are away.
+            connector->onSaveGame();
+            QString folder = QFileInfo(root.path()).canonicalFilePath() + "/save";
+            for (int level = 0; level < 2; ++level) {
+                const auto entries = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+                require(!entries.isEmpty(), "No save was written");
+                folder += "/" + entries.first();
+            }
+            connector->onEndGame();
+            connector->onLoadGame(folder);
+            game = manager.game();
+            require(game && int(game->gm()->gnomes().size()) == all && game->caravans()->all().size() == 1, "The caravan is lost in the save");
+            for (auto id : who) require(game->gm()->gnome(id) && game->gm()->gnome(id)->goneOffMap(), "They are home after loading");
+            roads = game->caravans(); inv = game->inv(); trade = game->trade();
+            advance(manager, 400);
+            roads->hurry(1000000);
+            advance(manager, 100);
+            require(roads->all().first().state == Caravans::HOMEWARD, "They never reach the town");
+            const auto bought = roads->all().first().bought;
+            const int earned = roads->all().first().earned, spent = roads->all().first().spent;
+            std::printf("%s\n", qPrintable(roads->all().first().diary.join(" ")));
+            require(earned > 0 && trade->credit() == credit + earned - spent && !bought.isEmpty(), "They did not trade");
+            require(game->overworld()->realms()[game->overworld()->towns()[goal].realm].toPlayer > before, "Nobody remembers them");
+            roads->hurry(1000000);
+            for (int i = 0; i < 1000 && !roads->all().isEmpty(); ++i) { for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 90); advance(manager, 50); }
+            require(roads->all().isEmpty() && roads->reports().size() == 1, "They never come home");
+            std::printf("%s\n", qPrintable(roads->reports().first()));
+            for (auto id : who) require(game->gm()->gnome(id) && !game->gm()->gnome(id)->goneOffMap() && !game->gm()->gnome(id)->isOnMission(), "Somebody did not come back");
+            require(roads->freeBeasts() == herd && inv->itemCount("Cart", "Pine") == 1, "The yak or the cart stayed away");
+            require(int(inv->itemCount(bought.first().item, bought.first().material)) >= bought.first().count, "What they bought is not here");
+            Position spot = game->gm()->gnome(who[0])->getPos();
+            for (int i = 0; i < 400; ++i) { for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 90); advance(manager, 10); }
+            require(game->gm()->gnome(who[0])->getPos() != spot, "He stands where he came in");
+        }
+
         // Every recipe for the market can be ordered somewhere and has a value.
         for (const auto& item : Trade::tradeGoods()) {
             bool possible = false;

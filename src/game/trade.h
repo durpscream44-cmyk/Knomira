@@ -85,6 +85,10 @@ public:
 
 	int credit() const { return m_credit; }
 	int purse() const { return m_purse; }
+	/** @brief Money earned or spent in a town, by a caravan. */
+	void book( int amount ) { m_credit = qMax( 0, m_credit + amount ); }
+	/** @brief "Copper sword", "Male yak". */
+	static QString label( const QString& item, const QString& material );
 	quint64 nextVisit() const { return m_next; }
 
 	/** @brief Free goods in the stockpiles, what is made for sale first. */

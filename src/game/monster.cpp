@@ -523,7 +523,7 @@ BT_RESULT Monster::actionGetTarget( bool halt )
 /** @brief A gnome, or a battle beast that has fought this monster. */
 Creature* Monster::enemy( unsigned int id )
 {
-	if ( Creature* gnome = g->gm()->gnome( id ) ) return gnome;
+	if ( Creature* gnome = g->gm()->gnome( id ) ) return gnome->goneOffMap() ? nullptr : gnome;
 	Creature* animal = GameState::battleBeasts ? g->cm()->creature( id ) : nullptr;
 	return animal && animal->isBattleBeast() ? animal : nullptr;
 }

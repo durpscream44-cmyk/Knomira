@@ -28,6 +28,8 @@
 #include "gnometrader.h"
 #include "inventory.h"
 #include "overworld.h"
+#include "caravans.h"
+#include "../gui/strings.h"
 #include "squadtactics.h"
 #include "workshop.h"
 #include "workshopmanager.h"
@@ -64,6 +66,19 @@ QString Trade::kindOf( const GnomeTrader& merchant )
 {
 	const auto& kind = merchant.kind();
 	return kind == "WoodTrader" ? "wood" : kind == "OreTrader" ? "ore" : kind == "AnimalTrader" ? "animals" : kind == "SeedTrader" ? "seeds" : kind == "GoodsTrader" || kind.isEmpty() ? "goods of all kinds" : inWords( kind.split( ' ' ) );
+}
+
+QString Trade::label( const QString& item, const QString& material )
+{
+	QString out;
+	if ( DB::selectRow( "Items", item ).isEmpty() ) out = material + " " + S::s( "$CreatureName_" + item ).toLower();
+	else
+	{
+		const auto of = S::s( "$MaterialName_" + material ), what = S::s( "$ItemName_" + item );
+		out           = what.contains( of, Qt::CaseInsensitive ) ? what : of.contains( what, Qt::CaseInsensitive ) ? of : of + " " + what;
+	}
+	if ( !out.isEmpty() ) out[0] = out[0].toUpper();
+	return out;
 }
 
 QString Trade::origin() const
@@ -392,7 +407,7 @@ void Trade::onTick( quint64 tick )
 
 QVariantMap Trade::serialize() const
 {
-	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs } };
+	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs }, { "Caravans", g->caravans()->serialize() } };
 }
 
 void Trade::init()
@@ -408,4 +423,5 @@ void Trade::init()
 	m_coming       = in.value( "Coming", -1 ).toInt();
 	m_comingVia    = in.value( "ComingVia", -1 ).toInt();
 	m_needs        = in.value( "Needs" ).toStringList();
+	g->caravans()->load( in.value( "Caravans" ).toMap() );
 }

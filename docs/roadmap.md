@@ -52,7 +52,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Trade cities with caravans, merchants from real towns | done (T162) |
 | 23 peoples, threat, wildlife, world size, more years, world codes | done (T162) |
 | Sprites for the approved races, as raiders, merchants and settlers | open |
-| Caravans the player sends to the towns of the world | open, next |
+| Caravans the player sends to the towns of the world | done (T163) |
 | Legendary monsters and relics of the history in raids and loot | open |
 | Raids that fit the kingdom that sends them, wars that reach the colony | open |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |

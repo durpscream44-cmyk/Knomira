@@ -18,6 +18,7 @@
 /** @file gnomeactions.cpp
  *  @brief Gnome behavior-tree action and condition callbacks (movement, jobs, eating, combat, missions, etc.).
  */
+#include "caravans.h"
 #include "../base/config.h"
 #include "../base/db.h"
 #include "../base/gamestate.h"
@@ -2864,6 +2865,12 @@ BT_RESULT Gnome::actionDoMission( bool halt )
 				return BT_RESULT::FAILURE;
 			}
 
+			if ( mission->type == MissionType::CARAVAN )
+			{
+				m_nextCheckTick = GameState::tick + 50;
+				return g->caravans()->released( m_mission ) ? BT_RESULT::SUCCESS : BT_RESULT::RUNNING;
+			}
+
 			switch ( mission->step )
 			{
 				case MissionStep::TRAVEL:
@@ -2982,12 +2989,12 @@ BT_RESULT Gnome::actionLeaveForMission( bool halt )
 {
 	Q_UNUSED( halt ); // action takes only one tick, halt has no effect
 
-	g->w()->removeCreatureFromPosition( m_position, m_id );
-	m_goneOffMap = true;
-
-	Mission* mission = g->em()->getMission( m_mission );
+	// Called back in the last moment: he stays.
+	Mission* mission = m_isOnMission ? g->em()->getMission( m_mission ) : nullptr;
 	if ( mission )
 	{
+		g->w()->removeCreatureFromPosition( m_position, m_id );
+		m_goneOffMap      = true;
 		mission->leavePos = m_position;
 		mission->step     = MissionStep::TRAVEL;
 		m_nextCheckTick   = mission->nextCheckTick;

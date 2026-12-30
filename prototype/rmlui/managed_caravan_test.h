@@ -1,4 +1,5 @@
 #pragma once
+#include "caravan_board.h"
 #include "../../src/game/forest.h"
 #include "colony_work_orders.h"
 #include "colony_shelter.h"
@@ -526,6 +527,28 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
         const int fruit = inv->itemCount("Fruit","Strawberry");
         const int wine = inv->itemCount("Wine","Apple")+inv->itemCount("Wine","Strawberry");
         orders.update(game);
+        // KNOMIRA_CARAVANS: whenever the last one is home and there is something to sell, two or three go to one of the nearest towns.
+        if (static quint64 nextTrip = 14400 * 24; qEnvironmentVariableIntValue("KNOMIRA_CARAVANS") && now >= nextTrip) {
+            nextTrip = now + 14400;
+            static CaravanBoard board;
+            static int trips = 0, home = 0;
+            static const ItemLimits none;
+            if (const int seen = trips - int(game->caravans()->all().size()); seen > home) { home = seen; std::printf("Caravan home %llu %s\n",(unsigned long long)now,qPrintable(game->caravans()->reports().value(0))); }
+            const auto open = game->caravans()->towns();
+            if (game->caravans()->all().isEmpty() && !open.isEmpty()) {
+                board.town = open.at(trips % qMin(6,int(open.size())));
+                board.people.clear(); board.wishes.clear();
+                for (int i = 0; i < 2 + trips % 2; ++i) board.act(game,none,"who","caravan_pick",1);
+                board.beasts = qMin(1,game->caravans()->freeBeasts());
+                board.act(game,none,"cargo","caravan_pack",1);
+                const auto shelf = CaravanBoard::wares(game,board.town);
+                for (const auto& ware : shelf) if ((ware.good == "metal" || ware.good == "food" || ware.good == "wood") && board.wishes.size() < 3) board.wishes[ware.key] = 5;
+                const auto plan = board.plan();
+                const auto no = game->caravans()->refusal(plan);
+                if (!plan.cargo.isEmpty() && no.isEmpty() && game->caravans()->send(plan)) { ++trips; std::printf("Caravan leaves %llu for %s, %d people, %d pieces\n",(unsigned long long)now,qPrintable(game->overworld()->towns()[plan.town].name),int(plan.people.size()),Caravans::pieces(plan.cargo)); }
+                else if (now / 14400 % 24 == 0) std::printf("Caravan stays %llu: %s\n",(unsigned long long)now,plan.cargo.isEmpty() ? "nothing to sell" : qPrintable(no));
+            }
+        }
         if (static quint64 nextLine = 0; now >= nextLine) {
             nextLine = now + 14400 * 12;
             int grown = 0, young = 0;

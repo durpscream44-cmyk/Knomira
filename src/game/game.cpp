@@ -55,6 +55,7 @@
 #include "../game/itemhistory.h"
 #include "../game/producers.h"
 #include "../game/trade.h"
+#include "caravans.h"
 #include "../game/forest.h"
 #include "../game/overworld.h"
 #include "../game/object.h"
@@ -129,6 +130,7 @@ Game::Game( QObject* parent ) :
 	m_packs.reset( new Packs( this ) );
 	m_producers.reset( new Producers( this ) );
 	m_trade.reset( new Trade( this ) );
+	m_caravans.reset( new Caravans( this ) );
 	m_forest.reset( new Forest( this ) );
 	m_overworld.reset( new Overworld );
 	m_gnomeManager		= new GnomeManager( this );
@@ -281,6 +283,7 @@ void Game::loop()
 			m_inv->itemHistory()->onTick( GameState::dayChanged );
 			m_producers->onTick( GameState::tick, GameState::dayChanged );
 			m_trade->onTick( GameState::tick );
+			m_caravans->onTick( GameState::tick );
 			m_forest->onTick( GameState::dayChanged );
 			m_eventManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
 			m_mechanismManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
@@ -645,6 +648,11 @@ GnomeManager*		Game::gm(){ return m_gnomeManager; }
 TownBell* Game::bell()
 {
 	return m_bell.get();
+}
+
+Caravans* Game::caravans()
+{
+	return m_caravans.get();
 }
 
 Trade* Game::trade()

@@ -661,6 +661,7 @@
       </div>
       <div id="atlas_view" class="atlas_row">
         <button id="atlas_home">Back to my colony</button>
+        <button id="atlas_caravan">Send a caravan here</button>
         <button id="atlas_share">Copy world code</button>
         <button id="atlas_close">Close (M or Esc)</button>
       </div>

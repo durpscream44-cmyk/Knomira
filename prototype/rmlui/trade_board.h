@@ -27,7 +27,7 @@ struct TradeBoard {
         const bool graded = DB::select("HasQuality","Items",item).toBool();
         const auto grade = graded && quality != 2 ? S::s("$QualityName_" + DBH::qualitySID(quality)) + " " : QString();
         const auto of = S::s("$MaterialName_" + material), what = S::s("$ItemName_" + item);
-        return upper(grade + (what.contains(of,Qt::CaseInsensitive) ? what : of + " " + what));
+        return upper(grade + (what.contains(of,Qt::CaseInsensitive) ? what : of.contains(what,Qt::CaseInsensitive) ? of : of + " " + what));
     }
     static QString wareName(const TraderItem& ware) { return ware.type == "Animal" ? upper(ware.gender.toLower() + " " + S::s("$CreatureName_" + ware.itemSID)) : name(ware.itemSID,ware.materialSID,ware.quality ? ware.quality : 2); }
     static QString hours(quint64 ticks) { const int hours = int((ticks + 599) / 600); return hours > 48 ? QString("%1 days").arg((hours + 12) / 24) : QString("%1 hours").arg(hours); }

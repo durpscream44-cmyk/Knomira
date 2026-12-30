@@ -83,7 +83,8 @@ enum class MissionType
 	SPY,
 	EMISSARY,
 	RAID,
-	SABOTAGE
+	SABOTAGE,
+	CARAVAN // run by Caravans
 };
 Q_DECLARE_METATYPE( MissionType )
 

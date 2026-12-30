@@ -523,3 +523,14 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Settings and code**: `Overworld::Settings`, `encode`, `decode`. A code holds seed, settings and place, with a checksum. `Overworld::Recipe` must go up whenever the same settings give another world, which a changed table does. `overworld_test` holds the checksum of one world and fails if it changes without that. The colony map repeats too: `Game::generateWorld` no longer depends on the clock.
 - **Fixed on the way**: a blow at the arm of an animal that has no arms did nothing. It lands on the body now.
 - Saves of T161 load. Their towns and kingdoms get modifiers, always the same ones, and a trade city is founded within a few years.
+
+## T163: Caravans of the colony
+
+- **Owner's wish**: the player picks who goes, what they carry and which town they visit.
+- **`src/game/caravans.*`** runs them on top of the engine's missions (`MissionType::CARAVAN`). States: leaving (they walk to the edge of the map, can be called back, stragglers stay after a day), outward, homeward, waiting (raiders at home), entering. Goods, food for the way, beasts and carts leave the stores only when the last one is off the map. Beasts are kept as saved data while away.
+- **While away** a settler does nothing in `Gnome::onTick`: no needs, no fights, no jobs. `Monster::enemy` does not see him. Needs start at 50 or better when he is back.
+- **Numbers**: 20 pieces for a settler, 60 for a yak or llama, 40 for a cart. One meal and one drink a day each. A town pays 40% more for what it lacks and a quarter less for what it makes, and can spend twice what its merchant would. Shopping costs a tenth less than at the stall. Money is the credit of the trade screen.
+- **Road** (`danger`): days, the threat of the world and monsters within three cells of the way. Robbers are driven off or take a quarter to half of the load. Somebody is bruised, nobody dies out of the player's sight.
+- **Trading in person** makes the kingdom like the colony more.
+- **Screen**: resource screen, "Caravans" (`prototype/rmlui/caravan_board.h`), or a town on the world map and "Send a caravan here". Caravans on the road are drawn on that map. Saved inside the trade data, so older saves load.
+- **Tests**: `trade_test` (refusals, calling back, load, robbers, a full save on the way, coming home). `KNOMIRA_CARAVANS=1` lets a long run send them by itself.

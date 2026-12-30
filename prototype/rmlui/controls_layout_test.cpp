@@ -315,7 +315,7 @@ int main(int argc, char** argv) {
                             element("atlas_view")->SetProperty("display", "flex");
                             element("atlas_setup")->SetProperty("display", "none");
                             context->Update();
-                            reach("atlas_home"); reach("atlas_share"); reach("atlas_close");
+                            reach("atlas_home"); reach("atlas_caravan"); reach("atlas_share"); reach("atlas_close");
                         }
                         element("atlas_screen")->SetProperty("display", "none");
                         const auto mesh = LineChart::Build({{{0, {{0, 0}, {1, 1}}}}, {}, {}, {}}, {200, 100});

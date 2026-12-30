@@ -55,6 +55,7 @@
 #include "../../src/base/global.h"
 #include "../../src/base/gamestate.h"
 #include "../../src/base/selection.h"
+#include "../../src/game/caravans.h"
 #include "../../src/game/game.h"
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/game/farmingmanager.h"
@@ -277,7 +278,7 @@ constexpr std::array<const char*, 45> EmbarkButtonIds{
     "atlas_threat", "atlas_monsters", "atlas_wildlife", "atlas_size", "atlas_kingdoms", "atlas_people", "atlas_years", "atlas_plain",
     "atlas_race_0", "atlas_race_1", "atlas_race_2", "atlas_race_3", "atlas_race_4", "atlas_race_5", "atlas_race_6", "atlas_race_7", "atlas_race_8", "atlas_race_9", "atlas_race_10", "atlas_race_11", "atlas_race_12", "atlas_race_13", "atlas_race_14", "atlas_race_15", "atlas_race_16", "atlas_race_17", "atlas_race_18", "atlas_race_19", "atlas_race_20", "atlas_race_21", "atlas_race_22"};
 constexpr int EmbarkAlways = 14;
-constexpr std::array<const char*, 7> AtlasButtonIds{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_home", "atlas_share", "atlas_close"};
+constexpr std::array<const char*, 8> AtlasButtonIds{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_home", "atlas_caravan", "atlas_share", "atlas_close"};
 constexpr std::array<const char*, 4> EmbarkNames{
     "Knomira Colony", "Cedar Hollow", "Amber Vale", "Stonebrook"};
 #endif
@@ -957,6 +958,8 @@ public:
         if (auto* foot = document_->GetElementById("atlas_foot")) foot->SetProperty("top",std::to_string(window.y - (atlasOpen_ ? 50 : 92)) + "px");
         atlasWindow_ = window;
         if (map) {
+            auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+            atlas_.travellers = atlasOpen_ && game ? game->caravans()->places() : QList<QPair<double,double>>();
             if (auto* element = WorldMap::From(document_->GetElementById("atlas_map"))) element->Set(atlas_.picture(world));
             std::string labels;
             for (const auto& realm : world.realms()) {
@@ -1001,6 +1004,22 @@ public:
         else if (id == "atlas_realms") atlas_.tab = Atlas::Realms;
         else if (id == "atlas_legends") atlas_.tab = Atlas::Legends;
         else if (id == "atlas_history") atlas_.tab = Atlas::History;
+        else if (id == "atlas_caravan") {
+            auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+            if (!atlasOpen_ || !game) return;
+            const int town = AtlasWorld().townAt(atlas_.x,atlas_.y);
+            atlas_.note = town < 0 ? QString("Click a town first.") : game->caravans()->closed(town);
+            if (!atlas_.note.isEmpty()) { RefreshAtlas(false); return; }
+            OpenResources();
+            stores_.list = ResourceBoard::Roads;
+            stores_.caravan.town = town;
+            stores_.caravan.wishes.clear();
+            stores_.caravan.save();
+            stores_.save();
+            squadsWidth_ = 0;
+            RefreshSquads();
+            return;
+        }
         else if (id == "atlas_copy" || id == "atlas_share") {
             const auto code = atlasOpen_ ? AtlasWorld().code() : atlas_.code();
             QGuiApplication::clipboard()->setText(code);
@@ -1121,14 +1140,14 @@ public:
         const int settlers = int(game->gm()->gnomes().size());
         const int food = orders_.needs.foodMinimum(settlers), drink = orders_.needs.drinkMinimum(settlers);
         // A price list needs the room more than a chart nobody compares it with.
-        if (auto* chart = document_->GetElementById("squads_chart"); chart && showsResources_) chart->SetProperty("display",stores_.list == ResourceBoard::Trading ? "none" : "block");
+        if (auto* chart = document_->GetElementById("squads_chart"); chart && showsResources_) chart->SetProperty("display",stores_.plain() ? "none" : "block");
         auto rows = showsResources_ ? stores_.rows(game,limits_,food,drink) : board_.rows(game);
         const auto size = context_->GetDimensions();
         int above = 0;
         if (showsResources_) {
             const int high = SquadGrid::ChartHeight(size.y);
             for (const auto& row : rows) above += row.region == SquadGrid::Top ? SquadGrid::RowHeight : 0;
-            above += (stores_.list == ResourceBoard::Trading ? 0 : high + 4) - 2 * SquadGrid::RowHeight;
+            above += (stores_.plain() ? 0 : high + 4) - 2 * SquadGrid::RowHeight;
             const quint64 hour = GameState::tick / 600 + 1;
             if (auto* chart = document_->GetElementById("squads_chart"); chart && (chartDrawn_ != hour || squadsWidth_ != size.x)) {
                 chartDrawn_ = hour;
@@ -3780,7 +3799,7 @@ private:
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
-                               "atlas_home", "atlas_share", "atlas_close",
+                               "atlas_home", "atlas_caravan", "atlas_share", "atlas_close",
                                "world_pause", "world_resume", "world_normal", "world_fast", "alert_goto", "alert_pause",
 #endif
                                "controls_reset", "controls_back",

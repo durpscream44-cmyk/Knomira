@@ -15,6 +15,7 @@ struct Atlas {
     int x = -1, y = -1, tab = Place;
     int number = 0;                     // of the suggested place
     int since = 0;                      // history up to this year was there before more was asked for
+    QList<QPair<double,double>> travellers; // caravans of the colony on the road, in cells
     QString note;                       // what copying or pasting a code did
 
     void make() {
@@ -134,11 +135,12 @@ struct Atlas {
         }
         for (int i = 0; i < world.towns().size(); ++i) {
             const auto& town = world.towns()[i];
-            if (town.ruined >= 0) { if (world.townAt(town.x, town.y) == i) out.marks.push_back({town.x, town.y, WorldPicture::Ruin, 0}); continue; }
-            out.marks.push_back({town.x, town.y, world.realms()[town.realm].hub ? WorldPicture::Market : world.realms()[town.realm].capital == i ? WorldPicture::Capital : WorldPicture::Town, color(world, town.realm)});
+            if (town.ruined >= 0) { if (world.townAt(town.x, town.y) == i) out.marks.push_back({float(town.x), float(town.y), WorldPicture::Ruin, 0}); continue; }
+            out.marks.push_back({float(town.x), float(town.y), world.realms()[town.realm].hub ? WorldPicture::Market : world.realms()[town.realm].capital == i ? WorldPicture::Capital : WorldPicture::Town, color(world, town.realm)});
         }
-        for (const auto& beast : world.beasts()) if (beast.state < 2) out.marks.push_back({beast.x, beast.y, beast.state ? WorldPicture::Sleeper : WorldPicture::Monster, 0});
-        if (world.settled()) out.marks.push_back({world.homeX(), world.homeY(), WorldPicture::Home, 0});
+        for (const auto& beast : world.beasts()) if (beast.state < 2) out.marks.push_back({float(beast.x), float(beast.y), beast.state ? WorldPicture::Sleeper : WorldPicture::Monster, 0});
+        if (world.settled()) out.marks.push_back({float(world.homeX()), float(world.homeY()), WorldPicture::Home, 0});
+        for (const auto& [tx, ty] : travellers) out.marks.push_back({float(tx), float(ty), WorldPicture::Travellers, 0});
         if (const int town = world.townAt(x, y); town >= 0 && world.towns()[town].ruined < 0 && world.isHub(town))
             for (int t : world.realms()[world.towns()[town].realm].route) if (world.towns()[t].ruined < 0) out.roads.push_back({x, y, world.towns()[t].x, world.towns()[t].y});
         std::vector<int> colors;
