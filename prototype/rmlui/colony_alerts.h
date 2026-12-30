@@ -2,6 +2,7 @@
 // colony cannot solve alone. The screen pauses and jumps to them unless the player switched that off.
 #pragma once
 #include "../../src/game/legends.h"
+#include "../../src/game/festivals.h"
 #include "farm_manager.h"
 #include "worker_coverage.h"
 #include "../../src/game/anatomy.h"
@@ -70,6 +71,7 @@ struct ColonyAlerts {
         // The world comes to the colony. Worth a stop, whether it is a monster or a treasure.
         for (auto news = game->legends()->takeNews(); !news.isEmpty(); news = game->legends()->takeNews()) add(news,ColonyShelter::homeTile(game));
         // Good news goes into the list without stopping the game.
+        for (auto news = game->festivals()->takeNews(); !news.isEmpty(); news = game->festivals()->takeNews()) if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
         if (const auto* merchant = game->trade()->merchant(); merchant && merchant->id() != welcomed) {
             welcomed = merchant->id();
             const Alert news{merchant->name() + (game->trade()->origin().isEmpty() ? QString() : " from " + game->trade()->origin() + ",") + " is at the market stall and sells " + Trade::kindOf(*merchant) + ". See Resources, Trade.",merchant->getPos(),GameState::tick};

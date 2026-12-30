@@ -19,6 +19,7 @@
  *  @brief Gnome behavior-tree action and condition callbacks (movement, jobs, eating, combat, missions, etc.).
  */
 #include "caravans.h"
+#include "festivals.h"
 #include "legends.h"
 #include "../base/config.h"
 #include "../base/db.h"
@@ -126,7 +127,10 @@ BT_RESULT Gnome::actionSleep( bool halt )
 
 	bool criticalNeed = m_needs["Hunger"].toFloat() < 20 || m_needs["Thirst"].toFloat() < 20;
 
-	if ( ( newVal >= 100. && activity != ScheduleActivity::Sleep ) || criticalNeed )
+	// Nobody who had half a night of it sleeps through a feast.
+	const bool music = newVal > 55 && g->festivals()->invites( *this );
+
+	if ( ( newVal >= 100. && activity != ScheduleActivity::Sleep ) || criticalNeed || music )
 	{
 		setThoughtBubble( "" );
 		if ( criticalNeed )
@@ -136,6 +140,7 @@ BT_RESULT Gnome::actionSleep( bool halt )
 		else
 		{
 			m_log.append( "Woke up." );
+			feel( g->rm()->getRoomAtPos( m_position ) ? "bed" : "ground" );
 		}
 
 		g->rm()->releaseBed( m_id );
@@ -314,6 +319,7 @@ BT_RESULT Gnome::actionFindFood( bool halt )
 		return BT_RESULT::SUCCESS;
 	}
 	//m_log.append( "Didn't find food." );
+	g->festivals()->ate( *this, false );
 	return BT_RESULT::FAILURE;
 }
 
@@ -343,6 +349,7 @@ BT_RESULT Gnome::actionFindDrink( bool halt )
 		return BT_RESULT::SUCCESS;
 	}
 	//m_log.append( "Didn't find drinks." );
+	g->festivals()->drank( *this, false );
 	return BT_RESULT::FAILURE;
 }
 
@@ -375,6 +382,15 @@ BT_RESULT Gnome::actionFindDining( bool halt )
 					closestChairPos = chairPos;
 				}
 			}
+		}
+	}
+	// A feast is held together. Chairs there first, then anywhere in between.
+	if ( g->festivals()->invites( *this ) && ( closestChairPos.isZero() || !g->festivals()->there( closestChairPos ) ) )
+	{
+		if ( const auto to = g->festivals()->spot( *this ); !to.isZero() )
+		{
+			setCurrentTarget( to );
+			return BT_RESULT::SUCCESS;
 		}
 	}
 	if ( !closestChairPos.isZero() )
@@ -441,6 +457,15 @@ BT_RESULT Gnome::actionEat( bool halt )
 
 	m_needs.insert( "Hunger", newVal );
 	m_startedEating = true;
+	static const QSet<QString> cooked = [] {
+		QSet<QString> out;
+		for ( const auto& row : DB::selectRows( "Items" ) )
+			if ( row.value( "ItemGroup" ).toString() == "Cooked" ) out.insert( row.value( "ID" ).toString() );
+		return out;
+	}();
+	feel( cooked.contains( g->inv()->itemSID( carriedItem ) ) ? "cooked" : "raw" );
+	if ( const auto* room = g->rm()->getRoomAtPos( m_position ); room && room->type() == RoomType::Dining ) feel( "table" );
+	g->festivals()->ate( *this, true );
 
 	QString logText( "I just ate a " + S::s( "$ItemName_" + g->inv()->itemSID( carriedItem ) ) + "." );
 	//m_log.append( logText );
@@ -504,6 +529,7 @@ BT_RESULT Gnome::actionDrink( bool halt )
 		m_veryThirstLog = false;
 	}
 	m_needs.insert( "Thirst", newVal );
+	g->festivals()->drank( *this, true );
 	m_startedDrinking = false;
 
 	QString logText( "I just drank a " + S::s( "$ItemName_" + g->inv()->itemSID( carriedItem ) ) + "." );
@@ -1971,6 +1997,7 @@ BT_RESULT Gnome::actionWork( bool halt )
 			float ticks     = getDurationTicks( m_currentTask.value( "Duration" ), m_job );
 
 			ticks                = qMax( 10., qMin( 1000., ticks - ( ( ticks / 20. ) * current ) ) );
+			ticks                = qMax( 10.f, ticks * Mood::pace( m_needs.value( "Happiness" ).toFloat() ) / 100 );
 			m_taskFinishTick     = GameState::tick + ticks;
 			m_totalDurationTicks = ticks;
 			g->sm()->playEffect( m_job->type(), m_position, m_job->item() );

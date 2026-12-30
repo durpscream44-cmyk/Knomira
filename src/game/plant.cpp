@@ -19,6 +19,7 @@
  *  @brief Plant growth simulation: trees, fruit trees, crops, mushrooms — state machine,
  *         seasonal behaviour, harvesting, felling, and multi-tile sprite layouts.
  */
+#include "festivals.h"
 #include "plant.h"
 
 #include "../base/db.h"
@@ -528,6 +529,7 @@ bool Plant::fell()
 bool Plant::harvest( Position& pos )
 {
 	auto rows = DB::selectRows( "Plants_OnHarvest", m_plantID );
+	if ( g->w()->getTile( m_position ).flags & TileFlag::TF_FARM ) g->festivals()->harvested();
 
 	for ( auto row : rows )
 	{

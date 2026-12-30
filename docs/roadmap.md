@@ -46,7 +46,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Gathering for the market in free time | done (T159) |
 | The wild forest grows back | done (T160) |
 | Any dish from what is there, meals in free time | done (T160) |
-| Festivals and parties | open, next |
+| Festivals and moods | done (T165) |
 | Generated world with kingdoms and history, choice of a place, world map | done (T161) |
 | Modifiers for towns and kingdoms: trade, needs, raiders, loot | done (T162) |
 | Trade cities with caravans, merchants from real towns | done (T162) |

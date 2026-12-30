@@ -76,6 +76,13 @@
             <Action ID="ArmUp"/>
         </SequenceStar>
     </BehaviorTree>
+    <BehaviorTree ID="Festival">
+        <SequenceStar>
+            <Condition ID="Celebrates"/>
+            <Action ID="AbortJob"/>
+            <Action ID="Celebrate"/>
+        </SequenceStar>
+    </BehaviorTree>
     <BehaviorTree ID="SquadDuty">
         <SequenceStar>
             <Condition ID="HasSquadDuty"/>
@@ -389,6 +396,7 @@
             <SubTree ID="CriticalNeeds"/>
             <SubTree ID="ArmUp"/>
             <SubTree ID="SquadDuty"/>
+            <SubTree ID="Festival"/>
             <FallbackStar name="GnomeStandard">
                 <FallbackStar>
                     <SubTree ID="PickUpBandages"/>

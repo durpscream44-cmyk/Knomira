@@ -1197,6 +1197,7 @@ public:
         if (act == "close") { CloseSquads(); return; }
         if (showsResources_) {
             chartDrawn_ = 0;
+            stores_.life.tile = selectedFarmTile_ ? Position(selectedFarmTile_) : Position();
             squadsMessage_ = stores_.act(game,limits_,key,act,step);
             if (squadsMessage_ == "jobs") { CloseSquads(); OpenJobs(); return; }
             if (squadsMessage_ == "goto") { const auto at = ResourceBoard::place(game,key); CloseSquads(); GoTo(at); return; }

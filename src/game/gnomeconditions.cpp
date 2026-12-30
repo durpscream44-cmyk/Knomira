@@ -19,6 +19,7 @@
 /** @file gnomeconditions.cpp
  *  @brief Gnome behavior-tree condition callbacks (hunger, thirst, sleep, combat readiness, etc.).
  */
+#include "festivals.h"
 #include "gnome.h"
 #include "../game/animal.h"
 #include "../game/combat.h"
@@ -65,7 +66,7 @@ BT_RESULT Gnome::conditionIsHungry( bool halt )
 {
 	int hour = qMin( 23, GameState::hour );
 	auto activity      = m_schedule[hour];
-	if ( activity == ScheduleActivity::Eat && m_needs["Hunger"].toFloat() < 90 )
+	if ( ( activity == ScheduleActivity::Eat && m_needs["Hunger"].toFloat() < 90 ) || ( g->festivals()->hungry( *this ) && freeForFeast() ) )
 	{
 		setThoughtBubble( "Hungry" );
 		return BT_RESULT::SUCCESS;
@@ -136,7 +137,7 @@ BT_RESULT Gnome::conditionIsThirsty( bool halt )
 {
 	unsigned int hour = qMin( 23, GameState::hour );
 	auto activity      = m_schedule[hour];
-	if ( activity == ScheduleActivity::Eat && m_needs["Thirst"].toFloat() < 90 )
+	if ( ( activity == ScheduleActivity::Eat && m_needs["Thirst"].toFloat() < 90 ) || ( g->festivals()->thirsty( *this ) && freeForFeast() ) )
 	{
 		setThoughtBubble( "Thirsty" );
 		return BT_RESULT::SUCCESS;

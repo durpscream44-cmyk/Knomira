@@ -1,5 +1,6 @@
 #pragma once
 #include "../../src/game/legends.h"
+#include "life_board.h"
 #include "caravan_board.h"
 #include "../../src/game/forest.h"
 #include "colony_work_orders.h"
@@ -341,6 +342,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 if (const auto sold = market.update(game,none,gathering,game->tactics()->raidAlert()); !sold.isEmpty()) std::printf("Market %llu %s Credit %d, %d unsold\n",(unsigned long long)now,qPrintable(sold),game->trade()->credit(),Handicraft::unsold(game));
             }
             for (auto tale = game->legends()->takeNews(); !tale.isEmpty(); tale = game->legends()->takeNews()) std::printf("Legend %llu %s\n",(unsigned long long)now,qPrintable(tale));
+            for (auto tale = game->festivals()->takeNews(); !tale.isEmpty(); tale = game->festivals()->takeNews()) std::printf("Feast %llu day %llu mood %d crops %d food %d drink %d | %s\n",(unsigned long long)now,(unsigned long long)now / 14400,LifeBoard::average(game),game->festivals()->crops(),game->inv()->numFoodItems(),game->inv()->numDrinkItems(),qPrintable(tale));
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);
             if (shelter.active() && !wasActive) ++raidClosings;
@@ -557,6 +559,12 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
             for (auto& plant : game->w()->plants()) if (plant.isTree()) ++(plant.matureWood() ? grown : young);
             const auto have = ColonyWorkOrders::stock(inv);
             std::printf("Wild day %llu trees %d young %d of %d | meals %d of %d food %d drink %d\n",(unsigned long long)now / 14400,grown,young,game->forest()->full(),Cooking::cooked(inv),orders.needs.mealTarget(int(game->gm()->gnomes().size())),have.food,have.drink);
+            {
+                QMap<QString,int> feelings;
+                for (auto* gnome : game->gm()->gnomes()) for (const auto* one : gnome->mood().all(now)) ++feelings[one->id];
+                QStringList out; for (auto it = feelings.begin(); it != feelings.end(); ++it) out << it.key() + " " + QString::number(it.value());
+                std::printf("Mood day %llu average %d of %d settlers: %s\n",(unsigned long long)now / 14400,LifeBoard::average(game),int(game->gm()->gnomes().size()),qPrintable(out.join(", ")));
+            }
         }
         if (!selfRunning && ((harvesting && fruit > 530) || (!harvesting && fruit < 430))) {
             harvesting = !harvesting;

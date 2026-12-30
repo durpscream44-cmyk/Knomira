@@ -18,6 +18,7 @@
 /** @file creaturemanager.cpp
  *  Implementation of CreatureManager for ticking, spawning, and removing animals and monsters.
  */
+#include "festivals.h"
 #include "legends.h"
 #include "creaturemanager.h"
 #include "../game/combat.h"
@@ -93,6 +94,7 @@ void CreatureManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 				{
 					raider->dropLoot();
 					g->legends()->slain( *raider );
+					g->festivals()->slain( *raider );
 				}
 				toDestroy.append( creature->id() );
 				break;

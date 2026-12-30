@@ -113,6 +113,7 @@ Gnome* GnomeFactory::createGnome( Position& pos )
 			gnome->addNeed( needID, max - ( rand() % 20 ) );
 		}
 	}
+	gnome->addNeed( "Happiness", Mood::Normal );
 
 	auto skills = DB::selectRows( "Skills" );
 
@@ -183,6 +184,7 @@ GnomeTrader* GnomeFactory::createGnomeTrader( Position& pos )
 		int max        = row.value( "Max_" ).toInt();
 		gnome->addNeed( needID, max - ( rand() % 20 ) );
 	}
+	gnome->addNeed( "Happiness", Mood::Normal );
 
 	auto skills = DB::selectRows( "Skills" );
 

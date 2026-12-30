@@ -545,3 +545,13 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Recipe 2**: the new kinds change the worlds, so codes of T162 and T163 say that they come from another version. Saved games are not affected.
 - **Numbers** (`KNOMIRA_LEGENDS=<fights>` prints a table): eight with swords beat every kind at its usual strength in chainmail, with one or two lost against the greatest. Without armor the barrow king wins.
 - **Tests**: `squad_raid_test` (`KNOMIRA_ONLY_LEGENDS=1` for these alone), `trade_test`, `overworld_test`.
+
+## T165: Festivals and moods
+
+- **Moods** (`src/game/mood.*`). The need "Happiness" was in the database but never changed and changed nothing. It is now 50 plus the feelings of a settler, moving at most 4 an hour. Feelings are one line each in `mood.cpp`: meals, nights, feasts, victories, deaths, wounds, sieges. From 65 on jobs take 5% less time, from 80 on 10% less, below 20 they take 10% more. Nobody breaks down or leaves. Settlers remember what they feel in the save (`Feelings`); older saves start without.
+- **Festivals** (`src/game/festivals.*`). Reasons are one line each: a good harvest (30 crops for each settler in a year, counted late in autumn), a won battle (three raiders killed, nobody lost), a slain legend, and the wish of the player. It begins at 17:00 and lasts four hours. Settlers finish the job in hand for up to an hour, take food and a drink from the stores, and meet in the place the player chose, else in the largest dining room, at the bell, or in the open. An hour there counts. Two thirds of the colony at a full table makes a feast to remember, less a small one.
+- **Not** with raiders here or less than a day away, during an alarm, with less than six pieces of food and three drinks for each settler, or within six days of the last (unless the player asks). Then it is put off, and called off after some evenings.
+- **Tree**: `Festival` in `gnome_standard.xml` comes after needs, wounds, squad orders and bell, before jobs. Squads on duty stay at their posts.
+- **Screen**: Resources, Mood (`prototype/rmlui/life_board.h`). News go into the alert list without stopping the game.
+- **State** is nested in the trade part of the save, like caravans and legends.
+- **Tests**: `squad_raid_test` (`KNOMIRA_ONLY_FEASTS=1` for these alone).

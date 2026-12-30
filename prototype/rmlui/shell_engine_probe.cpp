@@ -237,10 +237,11 @@ QString KnomiraShellEngineProbe::squadStatus() const {
     for (auto* gnome : gnomes->gnomes()) {
         if (!gnome || gnome->id() != selectedSettler_) continue;
         const auto* squad = military->getSquadForGnome(selectedSettler_);
-        return QStringLiteral("%1 (#%2) | %3 | Squads: %4")
+        return QStringLiteral("%1 (#%2) | %3 | Mood: %5 | Squads: %4")
             .arg(gnome->name()).arg(selectedSettler_)
             .arg(squad ? squad->name : QStringLiteral("Unassigned"))
-            .arg(military->squads().size());
+            .arg(military->squads().size())
+            .arg(Mood::word(gnome->need("Happiness")).toLower());
     }
     return QStringLiteral("Select a settler | %1 squads").arg(military->squads().size());
 }

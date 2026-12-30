@@ -1,3 +1,4 @@
+#include "life_board.h"
 #include "../../src/game/legends.h"
 #include "../../src/game/overworld.h"
 #include "../../src/game/trade.h"
@@ -1455,6 +1456,99 @@ static void legends(GameManager& manager, EventConnector* connector, const QStri
     require(easy.won && easy.left >= 6 && !hard.won, "Monsters are too strong or too weak");
 }
 
+static void festivals(GameManager& manager, EventConnector* connector, const QString& root) {
+    // Feelings: what happened last counts, bad ones too, and they pass.
+    for (const auto& one : Feeling::table()) require(one.value && *one.text && one.days >= 0 && Feeling::find(one.id) == &one, "A feeling without meaning");
+    Mood mood;
+    mood.feel("raw", 0, 14400); mood.feel("cooked", 10, 14400);
+    require(mood.all(20).size() == 1 && mood.target(20) == 56 && mood.target(20000) == 50, "Meals do not follow each other");
+    mood.feel("feast", 0, 14400); mood.feel("supper", 0, 14400);
+    require(mood.target(20) == 74, "Two feasts at once");
+    float value = 50; for (int i = 0; i < 24; ++i) value = mood.after(value, 20);
+    require(value == 74 && Mood::pace(value) == 95 && Mood::pace(85) == 90 && Mood::pace(50) == 100 && Mood::pace(10) == 110, "The mood does not settle");
+    Mood copy; copy.load(mood.serialize()); require(copy.target(20) == 74, "Feelings are not saved");
+
+    auto* game = fresh(manager, connector, 5);
+    GameState::peaceful = true;   // no raid of its own comes in between
+    const auto at = arena(game, 8);
+    const auto rest = [&] { for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 95); };
+    const auto have = [](Gnome* gnome, const char* what) { for (const auto* one : gnome->mood().all(GameState::tick)) if (QString(one->id) == what) return true; return false; };
+    for (auto* gnome : game->gm()->gnomes()) { gnome->forceMove(at); require(gnome->need("Happiness") == Mood::Normal, "A new settler has a mood already"); }
+    rest();
+    auto* feast = game->festivals();
+    require(feast->automatic && !feast->on() && feast->planned().isEmpty(), "A feast from the start");
+    while (game->inv()->numFoodItems()) { Position p = at; const auto id = game->inv()->getFoodItem(p); if (!id) break; game->inv()->destroyObject(id); }
+    if (game->inv()->numFoodItems() < Festivals::FoodEach * 4) require(feast->hold().contains("not enough food"), "A feast without food");
+    feast->cancel();
+    for (int i = 0; i < 60; ++i) { game->inv()->createItem(at, "Bread", "Wheat"); game->inv()->createItem(at, "Wine", "Apple"); }
+    require(feast->obstacle().isEmpty(), qPrintable("Why not? " + feast->obstacle()));
+    require(feast->setPlace(at).contains("here"), "No place for it");
+
+    // One evening. In the middle the colony is saved and loaded.
+    std::printf("%s\n", qPrintable(feast->hold()));
+    for (int i = 0; i < 2 * 14400 && !feast->on(); i += 30) { if (i % 1200 == 0) rest(); advance(manager, 30); }
+    require(feast->on() && GameState::hour == Festivals::Begins, "It never began");
+    rest();
+    const int food = game->inv()->numFoodItems(), drink = game->inv()->numDrinkItems();
+    advance(manager, 1200);
+    int here = 0;
+    for (auto* gnome : game->gm()->gnomes()) here += feast->there(gnome->getPos());
+    std::printf("%s Food %d to %d, drink %d to %d\n", qPrintable(feast->status()), food, game->inv()->numFoodItems(), drink, game->inv()->numDrinkItems());
+    require(here >= 3 && game->inv()->numFoodItems() <= food - 4 && game->inv()->numDrinkItems() <= drink - 4, "Nobody eats, drinks or comes");
+    const auto before = feast->serialize();
+    connector->onSaveGame();
+    QString folder = root + "/save";
+    for (int level = 0; level < 2; ++level) folder += "/" + QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time).first();
+    connector->onLoadGame(folder);
+    game = manager.game(); feast = game->festivals();
+    require(feast->serialize() == before && feast->on(), "The feast is not saved");
+    GameState::peaceful = true;
+    while (!feast->takeNews().isEmpty()) {}
+    advance(manager, 1500);
+    require(!feast->on(), "It never ends");
+    const auto told = feast->takeNews();
+    std::printf("%s\n", qPrintable(told));
+    require(told.contains("4 of 4") && feast->planned().isEmpty(), "Somebody missed it");
+    for (auto* gnome : game->gm()->gnomes()) require(have(gnome, "feast") && have(gnome, "cooked"), "Nobody remembers it");
+    rest(); advance(manager, 3 * 600);
+    for (auto* gnome : game->gm()->gnomes()) { require(gnome->need("Happiness") > Mood::Normal, "They are not happier"); std::printf("%s %d: %s\n", qPrintable(gnome->name()), gnome->need("Happiness"), qPrintable(LifeBoard::reasons(*gnome))); }
+
+    // Won battles and dead legends call for one, a siege does not. With feasts off nothing does.
+    std::vector<SquadRows::Row> rows;
+    LifeBoard::rows(game, rows);
+    require(rows.size() == 3 + 4u, "The list misses somebody");
+    for (const auto& row : rows) { int width = 0; for (const auto& cell : row.cells) width += cell.width; require(width == SquadRows::Units, "A row does not fit"); }
+    LifeBoard life;
+    const auto kill = [&](int count) {
+        QList<Monster*> foes;
+        const auto spot = game->gm()->gnomes().first()->getPos();
+        for (int i = 0; i < 3; ++i) { auto* foe = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", spot, Gender::MALE, true, false, 1)); foe->setRaider(); foes << foe; }
+        advance(manager, 31);
+        QList<unsigned int> ids; for (auto* foe : foes) ids << foe->id();
+        for (int i = 0; i < 3; ++i) if (auto* foe = game->cm()->monster(ids[i])) {
+            if (i < count) for (int n = 0; n < 200; ++n) foe->attack(DT_SLASH, AH_MIDDLE, 50, 60, foe->getPos(), 0);
+            else game->cm()->removeCreature(ids[i]);
+        }
+        advance(manager, 62);
+    };
+    life.act(game, "feast2", "feast_auto"); kill(3); require(feast->planned().isEmpty(), "They celebrate although they should not");
+    life.act(game, "feast2", "feast_auto"); kill(1); require(feast->planned().isEmpty(), "One dead goblin is no victory");
+    kill(3); require(feast->planned() == "victory" && have(game->gm()->gnomes().first(), "victory"), "Nobody celebrates a victory");
+    feast->suggest("harvest"); require(feast->planned() == "victory", "The lesser reason wins");
+    feast->suggest("legend"); require(feast->planned() == "legend", "A legend is worth less than goblins");
+    life.act(game, "feast2", "feast_cancel"); require(feast->planned().isEmpty(), "It is still planned");
+
+    // Raiders end it, and who was there too shortly remembers nothing new.
+    for (int i = 0; i < 80; ++i) { game->inv()->createItem(at, "Bread", "Wheat"); game->inv()->createItem(at, "Wine", "Apple"); }
+    life.act(game, "feast2", "feast_hold");
+    for (int i = 0; i < 2 * 14400 && !feast->on(); i += 30) { if (i % 1200 == 0) rest(); advance(manager, 30); }
+    require(feast->on(), "The second one never began");
+    while (!feast->takeNews().isEmpty()) {}
+    kill(3);
+    require(!feast->on() && feast->takeNews().contains("Danger"), "They dance while raiders come");
+    std::puts("Feasts and moods work");
+}
+
 // The same seed leads to the same ground, trees, plants and animals, whatever the clock says.
 static void sameMap(GameManager& manager, EventConnector* connector) {
     const auto look = [&] {
@@ -2186,6 +2280,7 @@ int main(int argc, char** argv) {
             }
             std::_Exit(0);
         }
+        if (qEnvironmentVariableIsSet("KNOMIRA_ONLY_FEASTS")) { festivals(manager, connector, root.path()); std::puts("PASS: feasts"); std::fflush(stdout); std::_Exit(0); }
         if (qEnvironmentVariableIsSet("KNOMIRA_ONLY_LEGENDS")) { legends(manager, connector, root.path()); std::puts("PASS: legends"); std::fflush(stdout); std::_Exit(0); }
 
         rules(manager, connector);
@@ -2203,6 +2298,7 @@ int main(int argc, char** argv) {
         weapons(manager, connector);
         raiders(manager, connector);
         legends(manager, connector, root.path());
+        festivals(manager, connector, root.path());
         sameMap(manager, connector);
         packBeasts(manager, connector, root.path());
         practice(manager, connector);

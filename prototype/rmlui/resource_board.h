@@ -6,6 +6,7 @@
 #include "squad_rows.h"
 #include "trade_board.h"
 #include "caravan_board.h"
+#include "life_board.h"
 #include "../../src/base/config.h"
 #include "makers.h"
 
@@ -14,9 +15,9 @@ struct ResourceBoard {
     using Row = SquadRows::Row;
     enum View { Stock, Made, Used, Views };
     enum Range { Season, Year, All, Ranges };
-    enum List { Goods, Shops, Fields, Trading, Roads, Lists };
+    enum List { Goods, Shops, Fields, Trading, Roads, Life, Lists };
     // The chart has nothing to say about these.
-    bool plain() const { return list == Trading || list == Roads; }
+    bool plain() const { return list == Trading || list == Roads || list == Life; }
     static constexpr int MostTips = 2;
 
     QStringList shown{"food", "drink"};     // position is the color, empty places are free colors
@@ -24,6 +25,7 @@ struct ResourceBoard {
     Adviser adviser;
     TradeBoard trade;
     CaravanBoard caravan;
+    LifeBoard life;
     ColonyWorkOrders* orders = nullptr;    // food and drink targets, set by the host
 
     struct Good { QString id, name; QStringList items; Adviser::Rate rate; int minimum = 0; bool settable = false; QString target, unit; bool automatic = false; };
@@ -138,6 +140,7 @@ struct ResourceBoard {
     static Position place(Game* game, const std::string& rowKey) {
         const auto key = QString::fromStdString(rowKey);
         const auto id = key.section(':',1).toUInt();
+        if (key.startsWith("life:")) { const auto* gnome = game->gm()->gnome(id); return gnome ? gnome->getPos() : Position(); }
         if (key.startsWith("shop:")) { auto* shop = game->wsm()->workshop(id); return shop ? shop->outputPos() : Position(); }
         if (key.startsWith("small:")) { for (const auto& [name, farms] : Makers::fields(game)) if (name == key) return farms.first()->pos(); return {}; }
         if (key.startsWith("field:")) { auto* farm = game->fm()->getFarm(id); return farm ? farm->pos() : Position(); }
@@ -157,8 +160,8 @@ struct ResourceBoard {
             out.push_back({"tip:" + tip.key.toStdString(),G::Top,"rule",{cell("",tip.text,750,G::Label),tip.act == Adviser::None ? cell("","",100,G::Label) : cell("tip",tip.button,100),cell("tip_away","Not now",100)}});
         }
         const auto foot = [&] {
-            out.push_back({"foot",G::Foot,"foot",{pick("list_goods","Goods",110,list == Goods),pick("list_shops","Workshops",140,list == Shops),pick("list_fields","Fields",110,list == Fields),pick("list_trade","Trade",100,list == Trading),pick("list_roads","Caravans",120,list == Roads),cell("","",20,G::Label),
-                cell("clear","Clear the chart",190),cell("close","Close (Esc)",160)}});
+            out.push_back({"foot",G::Foot,"foot",{pick("list_goods","Goods",110,list == Goods),pick("list_shops","Workshops",140,list == Shops),pick("list_fields","Fields",110,list == Fields),pick("list_trade","Trade",100,list == Trading),pick("list_roads","Caravans",120,list == Roads),pick("list_life","Mood",90,list == Life),
+                cell("clear","Clear chart",130),cell("close","Close (Esc)",150)}});
         };
         if (list == Trading) {
             out.clear();   // what the chart shows does not matter here
@@ -169,6 +172,12 @@ struct ResourceBoard {
         if (list == Roads) {
             out.clear();
             caravan.rows(game,out);
+            foot();
+            return out;
+        }
+        if (list == Life) {
+            out.clear();
+            LifeBoard::rows(game,out);
             foot();
             return out;
         }
@@ -217,6 +226,7 @@ struct ResourceBoard {
         if (act == "list_goods") return "Every kind of goods, with stock and targets.";
         if (act == "list_trade") return "Buy from and sell to the merchant at your market stall.";
         if (act == "list_roads") return "Send settlers with goods to a town of the world.";
+        if (const auto text = LifeBoard::hint(game,QString::fromStdString(rowKey),QString::fromStdString(act)); !text.isEmpty()) return text;
         if (const auto text = CaravanBoard::hint(QString::fromStdString(std::string(act))); !text.isEmpty()) return text;
         if (const auto text = TradeBoard::hint(QString::fromStdString(std::string(act))); !text.isEmpty()) return text;
         if (act == "list_shops") return "What each workshop makes and what holds it up. The ones with trouble come first.";
@@ -250,6 +260,8 @@ struct ResourceBoard {
         }
         if (act == "list_trade") { list = Trading; save(); return {}; }
         if (act == "list_roads") { list = Roads; save(); return {}; }
+        if (act == "list_life") { list = Life; save(); return {}; }
+        if (act.rfind("feast_",0) == 0 || act.rfind("life_",0) == 0) return life.act(game,QString::fromStdString(rowKey),QString::fromStdString(act));
         if (const auto name = QString::fromStdString(std::string(act)); name.startsWith("caravan_")) return caravan.act(game,limits,QString::fromStdString(rowKey),name,step < 0 ? -1 : 1);
         if (const auto name = QString::fromStdString(std::string(act)); name.startsWith("trade_") || name.startsWith("buy_") || name.startsWith("sell_")) return trade.act(game,limits,QString::fromStdString(rowKey),name,step < 0 ? -1 : 1);
         if (act == "list_goods" || act == "list_shops" || act == "list_fields") { list = act == "list_goods" ? Goods : act == "list_shops" ? Shops : Fields; save(); return {}; }

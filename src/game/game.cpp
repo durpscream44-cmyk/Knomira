@@ -18,6 +18,7 @@
 /** @file game.cpp
  *  @brief Implementation of the Game class: tick loop, clock/calendar, plant processing, save/load, and manager accessors.
  */
+#include "festivals.h"
 #include "game.h"
 
 #include "../base/config.h"
@@ -133,6 +134,7 @@ Game::Game( QObject* parent ) :
 	m_trade.reset( new Trade( this ) );
 	m_caravans.reset( new Caravans( this ) );
 	m_legends.reset( new Legends( this ) );
+	m_festivals.reset( new Festivals( this ) );
 	m_forest.reset( new Forest( this ) );
 	m_overworld.reset( new Overworld );
 	m_gnomeManager		= new GnomeManager( this );
@@ -287,6 +289,7 @@ void Game::loop()
 			m_trade->onTick( GameState::tick );
 			m_caravans->onTick( GameState::tick );
 			m_legends->onTick( GameState::dayChanged );
+			m_festivals->onTick( GameState::tick );
 			m_forest->onTick( GameState::dayChanged );
 			m_eventManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
 			m_mechanismManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
@@ -651,6 +654,11 @@ GnomeManager*		Game::gm(){ return m_gnomeManager; }
 TownBell* Game::bell()
 {
 	return m_bell.get();
+}
+
+Festivals* Game::festivals()
+{
+	return m_festivals.get();
 }
 
 Legends* Game::legends()

@@ -18,6 +18,7 @@
 /** @file gnome.cpp
  *  @brief Player-controlled gnome: tick logic, sprite building, need evaluation, and skill/schedule management.
  */
+#include "festivals.h"
 #include "caravans.h"
 #include "eventmanager.h"
 #include "gnome.h"
@@ -98,6 +99,7 @@ Gnome::Gnome( QVariantMap& in, Game* game ) :
 	m_skillPriorities = in.value( "SkillPriorities" ).toStringList();
 
 	m_needs = in.value( "Needs" ).toMap();
+	m_mood.load( in.value( "Feelings" ).toMap() );
 
 	if ( in.contains( "Profession" ) )
 	{
@@ -191,6 +193,7 @@ void Gnome::serialize( QVariantMap& out )
 	out.insert( "SkillPriorities", m_skillPriorities );
 	//basic needs
 	out.insert( "Needs", m_needs );
+	out.insert( "Feelings", m_mood.serialize() );
 	out.insert( "Equipment", m_equipment.serialize() );
 
 	out.insert( "Profession", m_profession );
@@ -520,6 +523,8 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "HasSquadPatient", std::bind( &Gnome::conditionHasSquadPatient, this, _1 ) );
 	m_behaviors.insert( "HasSquadMove", std::bind( &Gnome::conditionHasSquadMove, this, _1 ) );
 	m_behaviors.insert( "RingsBell", std::bind( &Gnome::conditionRingsBell, this, _1 ) );
+	m_behaviors.insert( "Celebrates", std::bind( &Gnome::conditionCelebrates, this, _1 ) );
+	m_behaviors.insert( "Celebrate", std::bind( &Gnome::actionCelebrate, this, _1 ) );
 	m_behaviors.insert( "RingBell", std::bind( &Gnome::actionRingBell, this, _1 ) );
 	m_behaviors.insert( "NeedsArms", std::bind( &Gnome::conditionNeedsArms, this, _1 ) );
 	m_behaviors.insert( "ArmUp", std::bind( &Gnome::actionArmUp, this, _1 ) );
@@ -863,6 +868,7 @@ void Gnome::die()
 		if ( m_needs.value( "Hunger" ).toFloat() < -100 ) reason = " starved";
 		else if ( m_needs.value( "Thirst" ).toFloat() < -100 ) reason = " died of thirst";
 		Global::logger().log( LogType::DEATH, m_name + reason + " at " + m_position.toString(), m_id );
+		if ( g->gm()->gnomes().contains( this ) ) g->festivals()->died();
 	}
 	Creature::die();
 	cleanUpJob( false );
@@ -927,6 +933,16 @@ bool Gnome::evalNeeds( bool seasonChanged, bool dayChanged, bool hourChanged, bo
 	unsigned char priority = 0;
 	QString action;
 	QString needKey;
+
+	if ( hourChanged && m_needs.contains( "Happiness" ) )
+	{
+		m_mood.now( "hungry", m_needs.value( "Hunger" ).toFloat() < 20 );
+		m_mood.now( "thirsty", m_needs.value( "Thirst" ).toFloat() < 20 );
+		m_mood.now( "tired", m_needs.value( "Sleep" ).toFloat() < 15 );
+		m_mood.now( "hurt", m_anatomy.worstPart() < .6f );
+		m_mood.now( "siege", g->festivals()->raid() );
+		m_needs.insert( "Happiness", m_mood.after( m_needs.value( "Happiness" ).toFloat(), GameState::tick ) );
+	}
 
 	if ( minuteChanged )
 	{

@@ -15,6 +15,7 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
+#include "festivals.h"
 #include "trade.h"
 
 #include "../base/db.h"
@@ -410,7 +411,7 @@ void Trade::onTick( quint64 tick )
 
 QVariantMap Trade::serialize() const
 {
-	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs }, { "Caravans", g->caravans()->serialize() }, { "Legends", g->legends()->serialize() } };
+	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs }, { "Caravans", g->caravans()->serialize() }, { "Legends", g->legends()->serialize() }, { "Festivals", g->festivals()->serialize() } };
 }
 
 void Trade::init()
@@ -428,4 +429,5 @@ void Trade::init()
 	m_needs        = in.value( "Needs" ).toStringList();
 	g->caravans()->load( in.value( "Caravans" ).toMap() );
 	g->legends()->load( in.value( "Legends" ).toMap() );
+	g->festivals()->load( in.value( "Festivals" ).toMap() );
 }

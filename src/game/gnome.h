@@ -22,6 +22,7 @@
 #pragma once
 
 #include "../base/behaviortree/bt_node.h"
+#include "mood.h"
 #include "canwork.h"
 #include "producers.h"
 
@@ -64,6 +65,9 @@ public:
 	bool evalNeeds( bool seasonChanged, bool dayChanged, bool hourChanged, bool minuteChanged );
 
 	void addNeed( QString id, float level );
+	/** @brief Something he will remember, see mood.cpp. */
+	void feel( const QString& id );
+	const Mood& mood() const { return m_mood; }
 	int need( QString id ) const;
 
 	void selectProfession( QString profession );
@@ -204,6 +208,13 @@ protected:
 	BT_RESULT actionSquadMove( bool halt = false );
 	BT_RESULT conditionRingsBell( bool halt = false );
 	BT_RESULT actionRingBell( bool halt = false );
+	BT_RESULT conditionCelebrates( bool halt = false );
+	BT_RESULT actionCelebrate( bool halt = false );
+	/** @brief Free to go to the feast: what he had in hand is done, or he has kept them waiting long enough. */
+	bool freeForFeast() const;
+	Mood m_mood;
+	quint64 m_mingle = 0; // stays at his place until then
+
 	BT_RESULT conditionIsInSafeRoom( bool halt );
 	BT_RESULT actionGetSafeRoomPosition( bool halt );
 	BT_RESULT conditionNeedsArms( bool halt = false );
