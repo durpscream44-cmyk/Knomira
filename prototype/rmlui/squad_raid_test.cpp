@@ -1,3 +1,6 @@
+#include "../../src/game/legends.h"
+#include "../../src/game/overworld.h"
+#include "../../src/game/trade.h"
 #include "../../src/game/overworld.h"
 #include <QCryptographicHash>
 // Shared combat: request rules, Magic Missile, healing, battle yak, Guard, save and a full raid.
@@ -1300,6 +1303,156 @@ static void raiders(GameManager& manager, EventConnector* connector) {
     require(!bled && blood && slow == 1 && fell > 60 && fell < 180 && left.contains("ChainHelm") && left.contains("Bone"), "Loot, blood or speed of raiders");
 }
 
+// Eight settlers with swords against one monster of the world.
+struct Hunt { bool won = false; int left = 0, ticks = 0; };
+static Hunt hunt(GameManager& manager, EventConnector* connector, const char* kind, int might, int seed, const QString& armor, int crew = 8) {
+    Global::newGameSettings->setNumGnomes(crew);
+    if (manager.game()) connector->onEndGame();
+    Global::repeatableRandom = true;
+    std::srand(120531);
+    connector->onStartNewGame();
+    Global::newGameSettings->setNumGnomes(4);
+    auto* game = manager.game();
+    std::srand(seed);
+    const auto at = arena(game, 14);
+    const auto squad = game->mil()->squads().first().id;
+    for (const auto& type : game->cm()->types()) game->mil()->onSetAttitude(squad, type, type == "Goblin" ? MilAttitude::HUNT : MilAttitude::FLEE);
+    auto* inv = game->inv();
+    const auto make = [&](const QString& what) {
+        QList<unsigned int> parts;
+        for (const auto& row : DB::selectRows("Items_Components", "ID", what)) parts << inv->createItem(at, row.value("ItemID").toString(), row.value("ItemID").toString() == "Hilt" ? QString("Oak") : QString("Iron"));
+        inv->createItem(at, what, parts);
+    };
+    int i = 0;
+    for (auto* gnome : game->gm()->gnomes()) {
+        gnome->forceMove(at);
+        gnome->setSkillLevel("Melee", 400);
+        gnome->setSkillLevel("Dodge", 100);
+        Gear::give(game, gnome, {"Sword", armor});
+        make("Sword");
+        for (const auto& slot : DB::selectRows("Uniform_Slots")) if (slot.value("Type").toString() == armor)
+            for (int n = 0; n < 2; ++n) inv->createItem(at, slot.value("ItemID").toString(), armor == "Leather" ? QString("CowLeather") : QString("Iron"));
+        for (int n = 0; n < 12; ++n) gnome->armNow();
+    }
+    // They dress by themselves.
+    const auto ready = [&] {
+        for (auto* gnome : game->gm()->gnomes()) if (const auto& e = gnome->equipment(); e.rightHandHeld.item != "Sword" || (armor != "None" && (!e.chest.itemID || !e.head.itemID || !e.leg.itemID || !e.foot.itemID))) return false;
+        return true;
+    };
+    for (int n = 0; n < 600 && !ready(); ++n) { for (auto* gnome : game->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 100); advance(manager, 10); }
+    require(ready(), "Could not arm the squad");
+    std::srand(seed);
+    for (auto* gnome : game->gm()->gnomes()) {
+        gnome->forceMove(Position(at.x, at.y - 2 + i++ % 5, at.z));
+        game->mil()->moveGnomeDown(gnome->id());
+    }
+    auto& world = *game->overworld();
+    require(!world.beasts().isEmpty(), "A world without a monster");
+    auto& beast = world.beast(0);
+    beast.kind = kind; beast.strength = might; beast.state = 0;
+    require(game->legends()->arrive(0, Position(at.x + 13, at.y, at.z)), "The monster did not arrive");
+    const quint64 start = GameState::tick;
+    while (int(game->cm()->animalsByType("Goblin").size()) && !game->gm()->gnomes().isEmpty() && GameState::tick - start < 20000) advance(manager, 1);
+    advance(manager, 5);
+    return {game->cm()->animalsByType("Goblin").isEmpty(), int(game->gm()->gnomes().size()), int(GameState::tick - start)};
+}
+
+static void legends(GameManager& manager, EventConnector* connector, const QString& root) {
+    // Every kind that can come has its pictures, its followers and a name.
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 14);
+    for (auto* gnome : game->gm()->gnomes()) gnome->forceMove(Position(at.x, at.y, at.z));
+    const Position far(at.x + 13, at.y, at.z);
+    auto& world = *game->overworld();
+    auto* tales = game->legends();
+    int come = 0;
+    for (const auto& kind : LegendKind::table()) {
+        require(kind.might && (kind.weight || kind.sealed), "A kind that is never made");
+        if (!*kind.look) continue;
+        ++come;
+        for (const auto& back : {"", "Back"}) for (const auto& row : DB::selectRows("Creature_Parts", QString(kind.look) + back))
+            require(DB::numRows("BaseSprites", row.value("BaseSprite").toString()) == 1, "A monster without a picture");
+        require(!DB::selectRows("Creature_Parts", QString(kind.look) + "Back").isEmpty() && DB::numRows("Monsters", kind.look) == 1, "A monster without a picture");
+        world.beast(0).kind = kind.id; world.beast(0).strength = kind.might; world.beast(0).state = 0;
+        const auto before = int(game->cm()->animalsByType("Goblin").size());
+        require(tales->arrive(0, far) && int(game->cm()->animalsByType("Goblin").size()) == before + 1 + kind.escorts, "It did not come with all who follow it");
+        for (auto* monster : game->cm()->monsters()) {
+            require(game->cm()->animalsByType("Goblin").contains(monster->id()), "Squads do not see it");
+            QVariantMap out, again;
+            monster->serialize(out);
+            Monster copy(out, game);
+            copy.serialize(again);
+            require(again.value("Anatomy") == out.value("Anatomy") && again.value("Legend") == out.value("Legend") && again.value("Blow") == out.value("Blow") && again.value("Speed") == out.value("Speed"), "It is another one after loading");
+        }
+        const auto all = game->cm()->monsters();
+        for (auto* monster : all) game->cm()->removeCreature(monster->id());
+    }
+    require(come >= 10 && game->cm()->types().filter("Golem").isEmpty(), "Few monsters, or squads need orders for each");
+
+    // One breaks its seal. History, alerts and the raid warning know, also after loading.
+    auto& beast = world.beast(0);
+    beast.kind = "troll"; beast.strength = 3; beast.state = 1; beast.by = "Old King Bor"; beast.since = -900;
+    tales->load({});
+    require(tales->send(0, GameState::tick + 4 * Global::util->ticksPerDay) && !tales->send(1, GameState::tick) && tales->coming() == 0 && !world.beasts()[0].state, "It did not set out, or two at once");
+    const auto news = tales->takeNews();
+    std::printf("%s\n", qPrintable(news));
+    require(news.contains("seal") && news.contains("Old King Bor") && news.contains("4 days") && world.events().last().text == news, "Nobody heard of it");
+    int relic = -1;
+    for (int i = 0; i < world.artifacts().size(); ++i) if (world.artifacts()[i].beast == 0) relic = i;
+    require(relic >= 0, "It guards nothing");
+    connector->onSaveGame();
+    QString folder = root + "/save";
+    for (int level = 0; level < 2; ++level) folder += "/" + QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time).first();
+    connector->onLoadGame(folder);
+    game = manager.game();
+    tales = game->legends();
+    require(tales->coming() == 0 && game->overworld()->artifacts()[relic].beast == 0, "It is forgotten after loading");
+    GameState::peaceful = false;
+    for (int i = 0; i < 6 * Global::util->ticksPerDay && game->cm()->animalsByType("Goblin").isEmpty(); i += 50) advance(manager, 50);
+    Monster* troll = nullptr;
+    for (auto* monster : game->cm()->monsters()) if (monster->legend() == 0) troll = monster;
+    require(troll && troll->isRaider(), "It never came");
+    std::printf("%s came with %d health\n", qPrintable(troll->name()), health(troll));
+
+    // Whoever kills it is remembered and wins what it guarded.
+    for (int i = 0; i < 400 && !troll->isDead(); ++i) troll->attack(DT_SLASH, AH_MIDDLE, 50, 60, troll->getPos(), game->gm()->gnomes().first()->id());
+    const auto id = troll->id();
+    advance(manager, 5);
+    const auto held = game->overworld()->artifacts()[relic].held;
+    require(!game->cm()->creature(id) && game->overworld()->beasts()[0].state == 2 && tales->coming() < 0, "Its death is not history");
+    require(held && game->inv()->itemExists(held) && tales->isRelic(held) && tales->owned() == 1 && !tales->keeper(relic).isEmpty(), "It left no relic");
+    require(!game->trade()->pieces(game->inv()->itemSID(held), game->inv()->materialSID(held)).contains(held), "A relic can be sold by mistake");
+    for (auto text = tales->takeNews(); !text.isEmpty(); text = tales->takeNews()) std::printf("%s\n", qPrintable(text));
+    Overworld copy;
+    copy.load(game->overworld()->serialize());
+    require(copy.artifacts()[relic].held == held, "The relic is not saved");
+
+    // The leader of a raid drops what he carries. Behind closed gates monsters go home, and keep theirs.
+    int theirs = -1;
+    for (int i = 0; i < copy.artifacts().size(); ++i) if (copy.artifacts()[i].town >= 0) theirs = i;
+    if (theirs >= 0) {
+        auto* chief = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", game->gm()->gnomes().first()->getPos(), Gender::MALE, true, false, 1));
+        const int plain = health(chief);
+        chief->setRaider();
+        std::printf("%s\n", qPrintable(tales->lead(*chief, theirs)));
+        require(health(chief) > plain && chief->relic() == theirs, "The leader is like the others");
+        for (int i = 0; i < 200; ++i) chief->attack(DT_SLASH, AH_MIDDLE, 50, 60, chief->getPos(), 0);
+        advance(manager, 5);
+        require(tales->owned() == 2, "The leader took it to the grave");
+    }
+    auto& last = game->overworld()->beast(1);
+    last.kind = "iron titan"; last.strength = 7; last.state = 0;
+    require(tales->arrive(1, game->gm()->gnomes().first()->getPos()), "No second one");
+    for (auto* monster : game->cm()->monsters()) if (monster->legend() == 1) tales->left(*monster);
+    require(tales->coming() < 0 && game->overworld()->beasts()[1].state == 0 && tales->owned() == (theirs >= 0 ? 2 : 1), "One that left counts as beaten");
+
+    // A few fights. KNOMIRA_LEGENDS makes a table of all of them.
+    const auto easy = hunt(manager, connector, "troll", 3, 1, "Chainmail");
+    const auto hard = hunt(manager, connector, "golden colossus", 10, 1, "None", 4);
+    std::printf("Eight in mail against a troll: %d left after %d ticks. Four without armor against the greatest colossus: %d left after %d\n", easy.left, easy.ticks, hard.left, hard.ticks);
+    require(easy.won && easy.left >= 6 && !hard.won, "Monsters are too strong or too weak");
+}
+
 // The same seed leads to the same ground, trees, plants and animals, whatever the clock says.
 static void sameMap(GameManager& manager, EventConnector* connector) {
     const auto look = [&] {
@@ -2022,6 +2175,17 @@ int main(int argc, char** argv) {
             std::_Exit(0);
         }
 
+        if (const int fights = qEnvironmentVariableIntValue("KNOMIRA_LEGENDS")) {
+            for (const auto& kind : LegendKind::table()) if (*kind.look) for (const char* armor : {"None", "Leather", "Chainmail"}) {
+                int won = 0, left = 0, ticks = 0;
+                for (int i = 0; i < fights; ++i) { const auto one = hunt(manager, connector, kind.id, kind.might, 50 + i, armor); won += one.won; left += one.left; ticks += one.ticks; }
+                std::printf("Legend %-16s %2d against 8 with swords, armor %-9s: won %d of %d, %.1f left, %d ticks\n", kind.id, kind.might, armor, won, fights, double(left) / fights, ticks / fights);
+                std::fflush(stdout);
+            }
+            std::_Exit(0);
+        }
+        if (qEnvironmentVariableIsSet("KNOMIRA_ONLY_LEGENDS")) { legends(manager, connector, root.path()); std::puts("PASS: legends"); std::fflush(stdout); std::_Exit(0); }
+
         rules(manager, connector);
         healing(manager, connector);
         yakAndGuard(manager, connector);
@@ -2036,6 +2200,7 @@ int main(int argc, char** argv) {
         duels(manager, connector);
         weapons(manager, connector);
         raiders(manager, connector);
+        legends(manager, connector, root.path());
         sameMap(manager, connector);
         packBeasts(manager, connector, root.path());
         practice(manager, connector);

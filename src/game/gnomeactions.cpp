@@ -19,6 +19,7 @@
  *  @brief Gnome behavior-tree action and condition callbacks (movement, jobs, eating, combat, missions, etc.).
  */
 #include "caravans.h"
+#include "legends.h"
 #include "../base/config.h"
 #include "../base/db.h"
 #include "../base/gamestate.h"
@@ -2493,6 +2494,7 @@ BT_RESULT Gnome::actionAttackTarget( bool halt )
 				if ( armed && !offHand ) swing.interval += qMax( 0, g->inv()->attackValue( m_equipment.rightHandHeld.itemID ) - 10 );
 				if ( !offHand && ( held == "Hammer" || held == "Warhammer" ) ) swing.stagger = held == "Hammer" ? 25 : 35;
 				if ( !offHand ) swing.penetration = Combat::penetration( held );
+				if ( armed && g->legends()->isRelic( offHand ? m_equipment.leftHandHeld.itemID : m_equipment.rightHandHeld.itemID ) ) swing.damage = qRound( swing.damage * Legends::Power );
 				if ( stab )
 				{
 					const auto side = Combat::sidearms().value( g->inv()->itemSID( m_sidearm ) );

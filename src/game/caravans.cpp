@@ -19,6 +19,7 @@
 #include "stockpile.h"
 #include "stockpilemanager.h"
 #include "trade.h"
+#include "legends.h"
 #include "workshop.h"
 #include "world.h"
 
@@ -393,6 +394,17 @@ double Caravans::danger( int town ) const
 	return qMin( .3, out );
 }
 
+// Old roads lead past old battlefields.
+void Caravans::search( Caravan& caravan )
+{
+	const auto& world = *g->overworld();
+	if ( caravan.town >= world.towns().size() || rand() % 100 >= Legends::Found ) return;
+	const auto& goal = world.towns().at( caravan.town );
+	for ( int i = 0; i <= 10 && caravan.relic < 0; ++i )
+		caravan.relic = g->legends()->lostNear( world.homeX() + ( goal.x - world.homeX() ) * i / 10., world.homeY() + ( goal.y - world.homeY() ) * i / 10., 2.5 );
+	if ( caravan.relic >= 0 ) caravan.diary << "On the way home they found " + g->legends()->title( caravan.relic ) + ".";
+}
+
 void Caravans::meetTrouble( Caravan& caravan )
 {
 	caravan.trouble = 0;
@@ -577,6 +589,7 @@ void Caravans::onTick( quint64 tick )
 			case OUTWARD:
 				if ( tick < caravan.next ) break;
 				trade( caravan );
+				search( caravan );
 				caravan.state   = HOMEWARD;
 				caravan.next    = tick + quint64( caravan.hours ) * Hour;
 				caravan.trouble = closed( caravan.town ).isEmpty() && rand() % 1000 < danger( caravan.town ) * 1000 ? tick + quint64( rand() % qMax( 1, caravan.hours ) ) * Hour : 0;
@@ -612,6 +625,7 @@ void Caravans::onTick( quint64 tick )
 				{
 					unload( caravan.cargo, store );
 					unload( caravan.bought, store );
+					if ( caravan.relic >= 0 && caravan.relic < g->overworld()->artifacts().size() ) g->legends()->win( caravan.relic, store, "The caravan found it on the way back from " + caravan.name + "." );
 					for ( const auto& cart : caravan.carts )
 					{
 						const auto v  = cart.toList();
@@ -688,7 +702,7 @@ QVariantMap Caravans::serialize() const
 		for ( auto id : c.pastures ) pastures << id;
 		all << QVariantMap { { "ID", c.id }, { "State", int( c.state ) }, { "Town", c.town }, { "Via", c.via }, { "Hours", c.hours }, { "Name", c.name }, { "People", people }, { "WantBeasts", c.wantBeasts }, { "WantCarts", c.wantCarts },
 							 { "Beasts", c.beasts }, { "Pastures", pastures }, { "Carts", c.carts }, { "Cargo", saved( c.cargo ) }, { "Wishes", saved( c.wishes ) }, { "Bought", saved( c.bought ) },
-							 { "Began", c.began }, { "Left", c.left }, { "Next", c.next }, { "Trouble", c.trouble }, { "Earned", c.earned }, { "Spent", c.spent }, { "Diary", c.diary } };
+							 { "Began", c.began }, { "Left", c.left }, { "Next", c.next }, { "Trouble", c.trouble }, { "Earned", c.earned }, { "Spent", c.spent }, { "Diary", c.diary }, { "Relic", c.relic } };
 	}
 	return { { "All", all }, { "Reports", m_reports } };
 }
@@ -723,6 +737,7 @@ void Caravans::load( const QVariantMap& in )
 		c.earned     = v.value( "Earned" ).toInt();
 		c.spent      = v.value( "Spent" ).toInt();
 		c.diary      = v.value( "Diary" ).toStringList();
+		c.relic      = v.value( "Relic", -1 ).toInt();
 		m_all.append( c );
 	}
 }

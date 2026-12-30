@@ -157,6 +157,8 @@ public:
 
 	void addTraderEvent( NeighborKingdom kingdom );
 	void addRaidEvent( NeighborKingdom kingdom );
+	/** @brief A monster of the world on its way here, see Legends. */
+	void addLegendEvent( int beast, quint64 arrival );
 
 	/** @brief Arrival tick of the next raid already on its way, or 0. */
 	quint64 nextRaid() const;

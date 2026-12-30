@@ -2,6 +2,7 @@
 #pragma once
 #include "world_map.h"
 #include "../../src/game/overworld.h"
+#include "../../src/game/legendkinds.h"
 #include <QRandomGenerator>
 #include <QStringList>
 #include <algorithm>
@@ -16,6 +17,8 @@ struct Atlas {
     int number = 0;                     // of the suggested place
     int since = 0;                      // history up to this year was there before more was asked for
     QList<QPair<double,double>> travellers; // caravans of the colony on the road, in cells
+    QMap<int,QString> keepers;          // who has the relics of the colony
+    QString announced;                  // the monster on its way here
     QString note;                       // what copying or pasting a code did
 
     void make() {
@@ -272,7 +275,7 @@ struct Atlas {
             QStringList wild;
             for (int i = 0; i < world.beasts().size(); ++i) {
                 const auto& b = world.beasts()[i];
-                if (b.state < 2 && i != beast && qMax(abs(b.x - x), abs(b.y - y)) <= 8) wild << QString("%1, a %2%3").arg(b.name,b.kind,b.state ? ", asleep" : "");
+                if (b.state < 2 && i != beast && qMax(abs(b.x - x), abs(b.y - y)) <= 8) wild << QString("%1, %2%3").arg(b.name,LegendKind::one(b.kind),b.state ? ", asleep" : "");
             }
             if (!wild.isEmpty()) { out += line("head", "Monsters nearby"); for (const auto& one : wild) out += line("text", one); }
         }
@@ -286,8 +289,8 @@ struct Atlas {
     static QString tale(const Overworld& world, int i) {
         const auto& b = world.beasts()[i];
         const auto where = world.whereabouts(b.x, b.y);
-        if (b.state == 1) return QString("%1, a %2, sealed %3 ago by %4 beneath %5.").arg(b.name,b.kind,years(qMax(1, world.year() - b.since)),b.by,where);
-        return QString("%1, a %2, has its lair in %3.%4").arg(b.name,b.kind,where,b.kills ? QString(" It has killed %1.").arg(people(qMax(10, b.kills))) : QString());
+        if (b.state == 1) return QString("%1, %2, sealed %3 ago by %4 beneath %5.").arg(b.name,LegendKind::one(b.kind),years(qMax(1, world.year() - b.since)),b.by,where);
+        return QString("%1, %2, has its lair in %3.%4").arg(b.name,LegendKind::one(b.kind),where,b.kills ? QString(" It has killed %1.").arg(people(qMax(10, b.kills))) : QString());
     }
 
     std::string entry(const Overworld& world, int id, const QString& more, const Overworld::Neighbor& near) const {
@@ -320,8 +323,11 @@ struct Atlas {
 
     std::string legends(const Overworld& world) const {
         std::string out;
+        if (world.settled() && !announced.isEmpty()) out += line("warn", announced);
+        if (std::any_of(world.artifacts().begin(), world.artifacts().end(), [](const auto& a) { return a.held; })) out += line("head", "Relics of your colony");
+        for (int i = 0; i < world.artifacts().size(); ++i) if (const auto& a = world.artifacts()[i]; a.held) out += line("good", QString("%1, %2, made by %3%4%5.").arg(a.name,Overworld::relicKind(a),a.maker,a.made > 0 ? QString(" in year %1").arg(a.made) : QString(),keepers.value(i).isEmpty() ? QString() : ", " + keepers.value(i)));
         QStringList asleep, awake;
-        for (int i = 0; i < world.beasts().size(); ++i) if (world.beasts()[i].state < 2) (world.beasts()[i].state ? asleep : awake) << tale(world, i);
+        for (int i = 0; i < world.beasts().size(); ++i) if (world.beasts()[i].state < 2 && !(world.settled() && announced.startsWith(world.beasts()[i].name + ","))) (world.beasts()[i].state ? asleep : awake) << tale(world, i);
         if (!asleep.isEmpty()) { out += line("head", "Sealed, for now"); for (const auto& one : asleep) out += line("text", one); }
         if (!awake.isEmpty()) { out += line("head", "Monsters that roam"); for (const auto& one : awake) out += line("text", one); }
         QList<const Overworld::Figure*> known;
@@ -333,10 +339,11 @@ struct Atlas {
             const auto life = f.died < 0 ? QString("born in year %1, still alive").arg(f.born) : QString("years %1 to %2, %3").arg(f.born).arg(f.died).arg(f.by);
             out += line("text", QString("%1, %2 of %3 (%4).").arg(f.name,f.role == 1 ? "hero" : "usurper",world.realms()[f.realm].people,life));
         }
-        if (!world.artifacts().isEmpty()) out += line("head", "Relics");
+        if (!world.artifacts().isEmpty()) out += line("head", "Relics of the world");
         for (const auto& a : world.artifacts()) {
+            if (a.held) continue;
             const auto where = a.town >= 0 ? "kept in " + world.towns()[a.town].name : a.beast >= 0 ? "in the hoard of " + world.beasts()[a.beast].name : "lost in " + world.whereabouts(a.x, a.y);
-            out += line("text", QString("%1, made by %2 in year %3, %4.").arg(a.name,a.maker).arg(a.made).arg(where));
+            out += line("text", QString("%1, %2, made by %3%4, %5.").arg(a.name,Overworld::relicKind(a),a.maker,a.made > 0 ? QString(" in year %1").arg(a.made) : QString(),where));
         }
         return out.empty() ? line("text", "This world is too young for legends.") : out;
     }

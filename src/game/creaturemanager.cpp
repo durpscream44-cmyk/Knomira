@@ -18,6 +18,7 @@
 /** @file creaturemanager.cpp
  *  Implementation of CreatureManager for ticking, spawning, and removing animals and monsters.
  */
+#include "legends.h"
 #include "creaturemanager.h"
 #include "../game/combat.h"
 #include "game.h"
@@ -88,7 +89,11 @@ void CreatureManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 					auto a = dynamic_cast<Animal*>( creature );
 					g->inv()->createItem( a->getPos(), "AnimalCorpse", { a->species() } );
 				}
-				if ( auto* raider = dynamic_cast<Monster*>( creature ) ) raider->dropLoot();
+				if ( auto* raider = dynamic_cast<Monster*>( creature ) )
+				{
+					raider->dropLoot();
+					g->legends()->slain( *raider );
+				}
 				toDestroy.append( creature->id() );
 				break;
 		}
@@ -437,7 +442,8 @@ QList<unsigned int> CreatureManager::animalsByType( QString type )
 {
 	auto out = m_creaturesPerType.value( type );
 	if ( type == "Goblin" )
-		for ( const auto& kin : { "Skeleton", "Zombie" } ) out += m_creaturesPerType.value( kin );
+		for ( const auto& kin : Monster::raiders() )
+			if ( kin != type ) out += m_creaturesPerType.value( kin );
 	return out;
 }
 

@@ -149,7 +149,7 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     target_link_libraries(knomira_world_probe_actions_test PRIVATE Qt6::Core)
 
     add_executable(knomira_colony_needs_test colony_needs_test.cpp)
-    add_executable(knomira_overworld_test overworld_test.cpp ../../src/game/overworld.cpp ../../src/game/traits.cpp ../../src/game/peoples.cpp)
+    add_executable(knomira_overworld_test overworld_test.cpp ../../src/game/overworld.cpp ../../src/game/traits.cpp ../../src/game/peoples.cpp ../../src/game/legendkinds.cpp)
     target_link_libraries(knomira_overworld_test PRIVATE Qt6::Core)
     set_target_properties(knomira_overworld_test PROPERTIES CXX_STANDARD 23)
 

@@ -1,4 +1,5 @@
 #include "overworld.h"
+#include "legendkinds.h"
 
 #include <QSet>
 
@@ -450,14 +451,16 @@ bool Overworld::newTribe( bool foe )
 
 void Overworld::addBeast( bool sealed )
 {
-	static const QStringList kinds { "troll", "giant", "ogre lord", "wyvern", "hydra", "great spider", "demon", "dragon", "colossus" };
-	static const int might[]       = { 3, 4, 4, 5, 6, 5, 8, 9, 7 };
+	const auto& kinds = LegendKind::table();
 	static const QStringList a { "Mor", "Vor", "Xal", "Skel", "Ygr", "Thul", "Az", "Bael", "Kro", "Nyx", "Ur", "Zeth" };
 	static const QStringList b { "gath", "drax", "thar", "mora", "kesh", "goroth", "vane", "ulon", "rix", "moth", "zar", "ith" };
 	static const QStringList c { "the Devourer", "the Pale", "the Ember", "Gate-Breaker", "the Hungry", "the Old", "Night-Walker", "the Unburied", "Crown-Eater", "the Red Ruin", "the Drowned", "World-Gnawer", "the Patient", "Child-Thief" };
 	Beast beast;
-	const int kind = sealed ? 6 + m_dice.roll( 3 ) : m_dice.roll( int( kinds.size() ) );
-	beast.kind     = kinds.at( kind );
+	int sum = 0, kind = 0;
+	for ( const auto& one : kinds ) sum += sealed ? one.sealed : one.weight;
+	for ( int point = m_dice.roll( sum ); kind + 1 < kinds.size(); ++kind )
+		if ( ( point -= sealed ? kinds.at( kind ).sealed : kinds.at( kind ).weight ) < 0 ) break;
+	beast.kind = kinds.at( kind ).id;
 	for ( int i = 0; i < 20; ++i )
 	{
 		const auto first = pick( a ) + pick( b );
@@ -466,7 +469,7 @@ void Overworld::addBeast( bool sealed )
 		for ( const auto& other : m_beasts ) used |= other.name.startsWith( first + " " );
 		if ( !used ) break;
 	}
-	beast.strength = qBound( 1, might[kind] + m_dice.roll( 3 ) - 1, 10 );
+	beast.strength = qBound( 1, kinds.at( kind ).might + m_dice.roll( 3 ) - 1, 10 );
 	beast.since    = m_year;
 	double best    = -1;
 	for ( int i = 0; i < 60; ++i )
@@ -517,7 +520,7 @@ void Overworld::populate()
 	for ( int i = 0; i < wild; ++i ) addBeast( false );
 	for ( int i = 0; i < m_beasts.size(); ++i )
 		if ( m_beasts[i].state == 1 )
-			m_events.append( { m_beasts[i].since, Monster, 3, -1, -1, -1, i, QString( "Before the first kingdoms, %1 sealed %2, a %3, beneath %4." ).arg( m_beasts[i].by, m_beasts[i].name, m_beasts[i].kind, whereabouts( m_beasts[i].x, m_beasts[i].y ) ) } );
+			m_events.append( { m_beasts[i].since, Monster, 3, -1, -1, -1, i, QString( "Before the first kingdoms, %1 sealed %2, %3, beneath %4." ).arg( m_beasts[i].by, m_beasts[i].name, LegendKind::one( m_beasts[i].kind ), whereabouts( m_beasts[i].x, m_beasts[i].y ) ) } );
 	std::sort( m_events.begin(), m_events.end(), []( const Event& a, const Event& b ) { return a.year < b.year; } );
 	for ( auto& event : m_events ) event.text[0] = event.text[0].toUpper();
 	m_year = 1;
@@ -1346,7 +1349,7 @@ void Overworld::roam()
 		if ( m_beasts[i].state == 1 && m_year > 1 && m_dice.chance( .00012 ) )
 		{
 			auto& beast = m_beasts[i];
-			tell( Monster, 3, QString( "The seal broke. %1, a %2 sealed %3 years ago by %4, walks again." ).arg( beast.name, beast.kind ).arg( m_year - beast.since ).arg( beast.by ), -1, -1, -1, i );
+			tell( Monster, 3, QString( "The seal broke. %1, %2 sealed %3 years ago by %4, walks again." ).arg( beast.name, LegendKind::one( beast.kind ) ).arg( m_year - beast.since ).arg( beast.by ), -1, -1, -1, i );
 			beast.state = 0;
 			beast.since = m_year;
 		}
@@ -1373,8 +1376,8 @@ void Overworld::roam()
 			beast.state     = seal ? 1 : 2;
 			beast.since     = m_year;
 			beast.by        = who.name;
-			tell( Monster, 3, seal ? QString( "%1 of %2 could not kill %3, a %4, and sealed it beneath %5." ).arg( who.name, m_realms[realm].people, beast.name, beast.kind, whereabouts( beast.x, beast.y ) )
-			                       : QString( "%1 of %2 slew %3, a %4, at %5." ).arg( who.name, m_realms[realm].people, beast.name, beast.kind, town ), realm, -1, prey, i );
+			tell( Monster, 3, seal ? QString( "%1 of %2 could not kill %3, %4, and sealed it beneath %5." ).arg( who.name, m_realms[realm].people, beast.name, LegendKind::one( beast.kind ), whereabouts( beast.x, beast.y ) )
+			                       : QString( "%1 of %2 slew %3, %4, at %5." ).arg( who.name, m_realms[realm].people, beast.name, LegendKind::one( beast.kind ), town ), realm, -1, prey, i );
 			for ( auto& relic : m_artifacts )
 				if ( relic.beast == i && !seal )
 				{
@@ -1403,10 +1406,10 @@ void Overworld::roam()
 		if ( m_towns[prey].people < 100 )
 		{
 			lose( prey, m_year );
-			tell( Monster, 3, QString( "%1, a %2, destroyed %3." ).arg( beast.name, beast.kind, town ), realm, -1, prey, i );
+			tell( Monster, 3, QString( "%1, %2, destroyed %3." ).arg( beast.name, LegendKind::one( beast.kind ), town ), realm, -1, prey, i );
 			checkFall( realm, -1 );
 		}
-		else tell( Monster, dead > 300 ? 2 : 1, QString( "%1, a %2, came down on %3. %4 died." ).arg( beast.name, beast.kind, town ).arg( dead ), realm, -1, prey, i );
+		else tell( Monster, dead > 300 ? 2 : 1, QString( "%1, %2, came down on %3. %4 died." ).arg( beast.name, LegendKind::one( beast.kind ), town ).arg( dead ), realm, -1, prey, i );
 	}
 }
 
@@ -1421,7 +1424,6 @@ void Overworld::craft()
 		{
 			static const QStringList items { "Sword", "Claymore", "BattleAxe", "Warhammer", "Crossbow", "PlateChest", "PlateHelm", "GemmedRing", "GemmedNecklace" };
 			static const QStringList metals { "Steel", "Silver", "Gold", "RoseGold", "Platinum" };
-			static const QHash<QString, QString> words { { "BattleAxe", "battle axe" }, { "PlateChest", "breastplate" }, { "PlateHelm", "helmet" }, { "GemmedRing", "ring" }, { "GemmedNecklace", "necklace" }, { "RoseGold", "rose gold" } };
 			const int t = rich.at( m_dice.roll( int( rich.size() ) ) );
 			Artifact relic;
 			relic.name     = relicName();
@@ -1431,7 +1433,7 @@ void Overworld::craft()
 			relic.made     = m_year;
 			relic.town     = t;
 			m_artifacts.append( relic );
-			tell( Relic, 2, QString( "%1 of %2 made %3, a %4 of %5." ).arg( relic.maker, m_towns[t].name, relic.name, words.value( relic.item, relic.item.toLower() ), words.value( relic.material, relic.material.toLower() ) ), m_towns[t].realm, -1, t );
+			tell( Relic, 2, QString( "%1 of %2 made %3, %4." ).arg( relic.maker, m_towns[t].name, relic.name, relicKind( relic ) ), m_towns[t].realm, -1, t );
 		}
 	}
 	// Something new crawls out now and then.
@@ -1444,7 +1446,7 @@ void Overworld::craft()
 		if ( m_beasts.size() > count )
 		{
 			const auto& beast = m_beasts.last();
-			tell( Monster, 2, QString( "%1, a %2, was first seen in %3." ).arg( beast.name, beast.kind, whereabouts( beast.x, beast.y ) ), -1, -1, -1, int( count ) );
+			tell( Monster, 2, QString( "%1, %2, was first seen in %3." ).arg( beast.name, LegendKind::one( beast.kind ), whereabouts( beast.x, beast.y ) ), -1, -1, -1, int( count ) );
 		}
 	}
 }
@@ -1517,6 +1519,36 @@ void Overworld::turnAge()
 	if ( now <= m_age ) return; // no way back
 	m_age = now;
 	tell( Age, 3, QString( "The %1 began." ).arg( age() ) );
+}
+
+void Overworld::note( Kind kind, int weight, const QString& text, int beast )
+{
+	tell( kind, weight, text, -1, -1, -1, beast );
+}
+
+QString Overworld::relicKind( const Artifact& relic )
+{
+	static const QHash<QString, QString> words { { "BattleAxe", "battle axe" }, { "PlateChest", "breastplate" }, { "PlateHelm", "helmet" }, { "GemmedRing", "ring" }, { "GemmedNecklace", "necklace" }, { "RoseGold", "rose gold" } };
+	return "a " + words.value( relic.item, relic.item.toLower() ) + " of " + words.value( relic.material, relic.material.toLower() );
+}
+
+int Overworld::forge()
+{
+	static const QStringList items { "Sword", "Claymore", "BattleAxe", "Warhammer", "PlateChest", "PlateHelm" }, metals { "Steel", "Silver", "Gold", "Platinum" };
+	Artifact relic;
+	relic.name     = relicName();
+	relic.item     = pick( items );
+	relic.material = pick( metals );
+	relic.maker    = "a smith nobody remembers";
+	relic.made     = -m_dice.roll( 900 );
+	m_artifacts.append( relic );
+	return int( m_artifacts.size() ) - 1;
+}
+
+QString Overworld::someone( Folk folk )
+{
+	const auto& speech = Speech::table().at( People::table().at( folk ).speech );
+	return speech.first.at( rand() % speech.first.size() ) + " " + speech.last.at( rand() % speech.last.size() );
 }
 
 QString Overworld::age() const
@@ -1801,7 +1833,7 @@ QVariantMap Overworld::serialize() const
 	for ( const auto& r : m_realms ) realms << QVariant( QVariantList { r.name, r.people, People::table().at( r.folk ).id, r.capital, r.ruler, r.founded, r.fell, r.temper, r.craft, r.rest, r.before, r.trend, r.toPlayer, r.rank, marked( r.marks ), r.hub, goods( r.stock ), numbers( r.route ), r.foe } );
 	for ( const auto& f : m_figures ) figures << QVariant( QVariantList { f.name, f.realm, f.born, f.died, f.life, f.role, f.deeds, f.by } );
 	for ( const auto& b : m_beasts ) beasts << QVariant( QVariantList { b.name, b.kind, b.x, b.y, b.strength, b.state, b.since, b.kills, b.by } );
-	for ( const auto& a : m_artifacts ) relics << QVariant( QVariantList { a.name, a.item, a.material, a.maker, a.made, a.town, a.beast, a.x, a.y } );
+	for ( const auto& a : m_artifacts ) relics << QVariant( QVariantList { a.name, a.item, a.material, a.maker, a.made, a.town, a.beast, a.x, a.y, a.held } );
 	for ( const auto& w : m_wars ) wars << QVariant( QVariantList { w.name, w.a, w.b, w.began, w.steps, w.wonA, w.wonB } );
 	for ( const auto& e : m_events ) events << QVariant( QVariantList { e.year, int( e.kind ), e.weight, e.a, e.b, e.town, e.beast, e.text } );
 	for ( auto it = m_relations.begin(); it != m_relations.end(); ++it ) relations << QVariant( QVariantList { it.key(), it.value() } );
@@ -1866,7 +1898,7 @@ bool Overworld::load( const QVariantMap& in )
 			for ( const auto& one : v[17].toList() ) realm.route << one.toInt(); } ) &&
 		each( "Figures", 8, [&]( const QVariantList& v ) { world.m_figures.append( { v[0].toString(), v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toString() } ); } ) &&
 		each( "Beasts", 9, [&]( const QVariantList& v ) { world.m_beasts.append( { v[0].toString(), v[1].toString(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toString() } ); } ) &&
-		each( "Relics", 9, [&]( const QVariantList& v ) { world.m_artifacts.append( { v[0].toString(), v[1].toString(), v[2].toString(), v[3].toString(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toInt() } ); } ) &&
+		each( "Relics", 9, [&]( const QVariantList& v ) { world.m_artifacts.append( { v[0].toString(), v[1].toString(), v[2].toString(), v[3].toString(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toInt(), v.size() > 9 ? v[9].toUInt() : 0u } ); } ) &&
 		each( "Wars", 7, [&]( const QVariantList& v ) { world.m_wars.append( { v[0].toString(), v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt() } ); } ) &&
 		each( "Events", 8, [&]( const QVariantList& v ) { world.m_events.append( { v[0].toInt(), Kind( v[1].toInt() ), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toString() } ); } ) &&
 		each( "Relations", 2, [&]( const QVariantList& v ) { world.m_relations.insert( v[0].toInt(), v[1].toInt() ); } );

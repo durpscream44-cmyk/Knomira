@@ -535,3 +535,13 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Screen**: resource screen, "Caravans" (`prototype/rmlui/caravan_board.h`), or a town on the world map and "Send a caravan here". Caravans on the road are drawn on that map. Saved inside the trade data, so older saves load.
 - **Tests**: `trade_test` (refusals, calling back, load, robbers, a full save on the way, coming home). `KNOMIRA_CARAVANS=1` lets a long run send them by itself.
 - "Pack what they need" takes the dearest pieces first and keeps a season of food and drink at home. Two colonies sent 88 caravans in about 340 days with 52 raids, nobody was lost. They live on surplus food: goods for the market still run out once wood and stone reach their limits.
+
+## T164: Legendary monsters and relics
+
+- **Monsters of the world come to the colony** (`src/game/legends.*`). Each season from year 3 on, by the threat of the world (none on the lowest), something may leave its lair or break its seal. The news comes 4 to 9 days ahead. It arrives as an ordinary invasion event, so gates, squads, bell and alerts need nothing new. Only what a colony of that age can hope to beat comes: strength at most the year plus one. At least sixty days pass between two. Behind closed gates it goes home after a day and keeps its hoard.
+- **Kinds** are one line each in `src/game/legendkinds.cpp`: might, how often, may be sealed, looks, body, blows, skin, speed, followers. Eleven kinds have pictures from `mobs.png` that were never used: troll, five golems, wraith, ooze, giant beetle. Dragon, demon, hydra, wyvern and great spider live in the histories only until they have pictures (rows in `Monsters`, `BaseSprites`, `Creature_Parts`, `Translation`, and the name in `look`).
+- **Squads** see all of them as raiders (`Monster::raiders`, `Monster::foe`).
+- **Relics** (`Overworld::Artifact::held`) are real items of the best quality. Won from the hoard of a monster, from the leader of a raid (a quarter of the raids of a kingdom that has one, from year 3), or found by a caravan that passes where one was lost. A relic weapon does a quarter more damage. They are not for sale. If one is destroyed, the world hears of it. Killing a monster makes every friendly kingdom like the colony more.
+- **Recipe 2**: the new kinds change the worlds, so codes of T162 and T163 say that they come from another version. Saved games are not affected.
+- **Numbers** (`KNOMIRA_LEGENDS=<fights>` prints a table): eight with swords beat every kind at its usual strength in chainmail, with one or two lost against the greatest. Without armor the barrow king wins.
+- **Tests**: `squad_raid_test` (`KNOMIRA_ONLY_LEGENDS=1` for these alone), `trade_test`, `overworld_test`.

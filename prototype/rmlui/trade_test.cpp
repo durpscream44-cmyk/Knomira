@@ -7,6 +7,8 @@
 #include "../../src/base/io.h"
 #include "../../src/base/io_data_root.h"
 #include "../../src/base/util.h"
+#include "../../src/game/legends.h"
+#include "../../src/game/overworld.h"
 #include "../../src/game/gamemanager.h"
 #include "../../src/game/gnome.h"
 #include "../../src/game/gnomemanager.h"
@@ -497,6 +499,28 @@ int main(int argc, char** argv) {
             std::printf("Robbers: driven off %d times, took something %d times\n", fought, lost);
             require(lost && fought, "Robbers always win or always lose");
             roads->load(kept);
+            // A relic that was lost near the way turns up sooner or later, one far away never.
+            {
+                auto& lands = *game->overworld();
+                const int relic = lands.forge();
+                auto away = roads->all().first();
+                auto& lost = lands.relic(relic);
+                for (int i = 0; i < relic; ++i) if (lands.artifacts()[i].town < 0 && lands.artifacts()[i].beast < 0) lands.relic(i).x = lands.relic(i).y = 1000;
+                lost.x = lost.y = 1000;
+                for (int i = 0; i < 300; ++i) roads->search(away);
+                require(away.relic < 0, "They found something at the end of the world");
+                lost.x = lands.towns()[goal].x; lost.y = lands.towns()[goal].y;
+                int tries = 0;
+                while (away.relic < 0 && ++tries < 300) roads->search(away);
+                require(away.relic == relic && away.diary.last().contains(lost.name), "They walked past a relic");
+                const auto item = game->legends()->win(relic, home, "The caravan found it.");
+                const auto sid = inv->itemSID(item), made = inv->materialSID(item);
+                require(game->legends()->isRelic(item) && !trade->pieces(sid, made).contains(item) && game->legends()->keeper(relic) == "kept in your colony", "A relic is for sale");
+                std::printf("%s\n", qPrintable(game->legends()->takeNews()));
+                inv->destroyObject(item);
+                game->legends()->onTick(true);
+                require(!game->legends()->owned() && game->legends()->takeNews().contains("gone"), "A relic that is gone is still ours");
+            }
             require(roads->serialize() == kept, "A caravan on the road is not saved");
             // The whole game saved and loaded while they are away.
             connector->onSaveGame();

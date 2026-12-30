@@ -1,4 +1,5 @@
 #pragma once
+#include "../../src/game/legends.h"
 #include "caravan_board.h"
 #include "../../src/game/forest.h"
 #include "colony_work_orders.h"
@@ -339,6 +340,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 }
                 if (const auto sold = market.update(game,none,gathering,game->tactics()->raidAlert()); !sold.isEmpty()) std::printf("Market %llu %s Credit %d, %d unsold\n",(unsigned long long)now,qPrintable(sold),game->trade()->credit(),Handicraft::unsold(game));
             }
+            for (auto tale = game->legends()->takeNews(); !tale.isEmpty(); tale = game->legends()->takeNews()) std::printf("Legend %llu %s\n",(unsigned long long)now,qPrintable(tale));
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);
             if (shelter.active() && !wasActive) ++raidClosings;

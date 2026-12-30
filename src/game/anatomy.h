@@ -87,6 +87,8 @@ public:
 	float bleeding() const { return m_bleeding; }
 	/** @brief First aid without a bandage. */
 	void pressWound() { m_bleeding /= 2; }
+	/** @brief A larger body takes this many times as much. */
+	void toughen( double times );
 	/** @brief Dresses the worst wound. It heals half as fast again until a full night's healing is used up. */
 	void dress();
 	bool dressed() const { return m_dressing > 0; }
@@ -118,6 +120,7 @@ private:
 
 	bool m_isAquatic = false;
 
+	double m_tough = 1;
 	float m_blood    = 5000;
 	float m_bleeding = 0.0;
 	float m_healing  = 0.0; // share healed since the last full round, so small parts gain whole HP in step

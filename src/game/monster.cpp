@@ -32,6 +32,7 @@
 #include "../game/gnomemanager.h"
 #include "../game/inventory.h"
 #include "../game/trade.h"
+#include "../game/legends.h"
 #include "../gfx/sprite.h"
 #include "../gfx/spritefactory.h"
 #include "../game/world.h"
@@ -54,7 +55,8 @@ Monster::Monster( QString species, int level, Position& pos, Gender gender, Game
 	m_btName = mvm.value( "BehaviorTree" ).toString();
 
 	updateSprite();
-	if ( isUndead( species ) ) updateMoveSpeed();
+	m_bleeds = !isUndead( species );
+	if ( !m_bleeds ) updateMoveSpeed();
 
 	m_anatomy.init( "Humanoid", false );
 }
@@ -74,6 +76,12 @@ Monster::Monster( QVariantMap in, Game* game ) :
 	m_leavingSince = in.value( "LeavingSince" ).value<quint64>();
 	m_armor        = in.value( "Armor" ).toString();
 	m_loot         = in.value( "Loot" ).toStringList();
+	m_legend       = in.value( "Legend", -1 ).toInt();
+	m_relic        = in.value( "Relic", -1 ).toInt();
+	m_blow         = in.value( "Blow" ).toInt();
+	m_hide         = in.value( "Hide" ).toInt();
+	m_heals        = in.value( "Heals" ).toBool();
+	m_bleeds       = in.value( "Bleeds", !isUndead( m_species ) ).toBool();
 	setArmor( m_armor );
 
 	updateSprite();
@@ -88,6 +96,12 @@ void Monster::serialize( QVariantMap& out )
 	out.insert( "Raider", m_raider );
 	if ( !m_armor.isEmpty() ) out.insert( "Armor", m_armor );
 	if ( !m_loot.isEmpty() ) out.insert( "Loot", m_loot );
+	if ( m_legend >= 0 ) out.insert( "Legend", m_legend );
+	if ( m_relic >= 0 ) out.insert( "Relic", m_relic );
+	if ( m_blow ) out.insert( "Blow", m_blow );
+	if ( m_hide ) out.insert( "Hide", m_hide );
+	if ( m_heals ) out.insert( "Heals", true );
+	out.insert( "Bleeds", m_bleeds );
 	out.insert( "BlockedSince", m_blockedSince );
 	out.insert( "LeavingSince", m_leavingSince );
 	Creature::serialize( out );
@@ -98,11 +112,48 @@ void Monster::setArmor( const QString& kind )
 	static const QMap<QString, QPair<float, QString>> kinds { { "Leather", { 2, "leather" } }, { "Chainmail", { 4, "chainmail" } }, { "Plate", { 6, "plate" } } };
 	const bool known    = kinds.contains( kind );
 	m_armor             = known ? kind : QString();
-	m_equipment.natural = known ? kinds.value( kind ).first : 0;
+	m_equipment.natural = ( known ? kinds.value( kind ).first : 0 ) + m_hide;
 	const auto split    = m_name.indexOf( " in " );
 	if ( split > 0 ) m_name.truncate( split );
 	if ( known ) m_name += " in " + kinds.value( kind ).second;
 	updateSprite();
+}
+
+const QStringList& Monster::raiders()
+{
+	static const QStringList all = [] {
+		QStringList out { "Goblin", "Skeleton", "Zombie" };
+		for ( const auto& kind : LegendKind::table() )
+			if ( *kind.look && !out.contains( kind.look ) ) out << kind.look;
+		return out;
+	}();
+	return all;
+}
+
+void Monster::setLegend( int beast, const LegendKind& kind, int might, const QString& name )
+{
+	m_legend = beast;
+	m_name   = name;
+	m_hide   = kind.hide;
+	m_heals  = kind.heals;
+	m_bleeds = kind.bleeds;
+	m_blow   = qRound( ( 5 + might * .9 ) * kind.blow );
+	m_moveSpeed = kind.speed;
+	m_anatomy.toughen( ( 4 + might * .8 ) * kind.body );
+	setSkillLevel( "Unarmed", 100 * might );
+	setSkillLevel( "Dodge", qMax( 0, ( kind.speed - 30 ) * 10 ) );
+	updateAttackValues();
+	setArmor( kind.armor );
+}
+
+void Monster::setChampion( int relic, const QString& name )
+{
+	m_relic = relic;
+	m_blow  = 7;
+	m_hide  = 1;
+	m_name  = name;
+	m_anatomy.toughen( 1.6 );
+	setArmor( m_armor.isEmpty() || m_armor == "Leather" ? QString( "Chainmail" ) : QString( "Plate" ) );
 }
 
 QString Monster::dropLoot()
@@ -344,6 +395,8 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		Global::logger().log( LogType::RAID, m_name + " gave up the siege.", m_id );
 	}
 
+	if ( m_heals && tickNumber % 20 == 0 ) m_anatomy.heal( .002f );
+
 	if ( Combat::fainted( *this ) )
 	{
 		m_lastOnTick = tickNumber;
@@ -354,6 +407,7 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 	{
 		if ( leaveMap() )
 		{
+			g->legends()->left( *this );
 			g->w()->removeCreatureFromPosition( m_position, m_id );
 			destroy();
 			m_lastOnTick = tickNumber;
@@ -486,7 +540,7 @@ BT_RESULT Monster::actionAttackTarget( bool halt )
 			swing.targetID   = m_currentAttackTarget;
 			swing.type       = DT_BLUNT;
 			swing.skill      = getSkillLevel( "Unarmed" );
-			swing.damage     = qMin( 5, attribute( "Str" ) );
+			swing.damage     = m_blow ? m_blow : qMin( 5, attribute( "Str" ) );
 			swing.interval   = qMax( 5, 20 - m_rightHandAttackSkill );
 			const auto status = g->combat()->request( swing ).status;
 			if ( status == AttackStatus::NO_TARGET || status == AttackStatus::NOT_HOSTILE )

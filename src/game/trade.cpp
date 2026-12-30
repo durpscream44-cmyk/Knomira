@@ -29,6 +29,7 @@
 #include "inventory.h"
 #include "overworld.h"
 #include "caravans.h"
+#include "legends.h"
 #include "../gui/strings.h"
 #include "squadtactics.h"
 #include "workshop.h"
@@ -145,6 +146,8 @@ QList<unsigned int> Trade::pieces( const QString& item, const QString& material 
 {
 	auto* inv = g->inv();
 	auto out  = inv->tradeInventory( item, material );
+	// Nobody sells a relic by mistake.
+	if ( g->legends()->owned() ) out.removeIf( [this]( unsigned int id ) { return g->legends()->isRelic( id ); } );
 	if ( !isTradeGood( item ) ) return out;
 	// What nobody has a pile for stays on the bench it was made at.
 	for ( auto* shop : g->wsm()->workshops() )
@@ -407,7 +410,7 @@ void Trade::onTick( quint64 tick )
 
 QVariantMap Trade::serialize() const
 {
-	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs }, { "Caravans", g->caravans()->serialize() } };
+	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs }, { "Caravans", g->caravans()->serialize() }, { "Legends", g->legends()->serialize() } };
 }
 
 void Trade::init()
@@ -424,4 +427,5 @@ void Trade::init()
 	m_comingVia    = in.value( "ComingVia", -1 ).toInt();
 	m_needs        = in.value( "Needs" ).toStringList();
 	g->caravans()->load( in.value( "Caravans" ).toMap() );
+	g->legends()->load( in.value( "Legends" ).toMap() );
 }

@@ -84,7 +84,7 @@ public:
 	/** @brief A number as it is, anything else as the number its letters make. */
 	static quint32 seedOf( const QString& word );
 	/** @brief Goes up whenever the same settings give another world than before: other rules, or changes in the tables. */
-	static constexpr int Recipe = 1;
+	static constexpr int Recipe = 2;
 	/** @brief Share of kingdoms that are hostile, and how that changes their raids. */
 	static double foes( int threat ) { static const double share[] = { 0, .2, .4, .6, .8 }; return share[qBound( 0, threat, 4 )]; }
 	/** @brief Times the usual time between two raids. */
@@ -170,6 +170,7 @@ public:
 		int town  = -1; // where it is kept
 		int beast = -1; // in whose hoard
 		int x = 0, y = 0; // where it was lost, if neither
+		unsigned int held = 0; // the item, once the colony has it
 	};
 	struct Strife
 	{
@@ -276,6 +277,16 @@ public:
 	const QList<Artifact>& artifacts() const { return m_artifacts; }
 	const QList<Strife>& wars() const { return m_wars; }
 	const QList<Event>& events() const { return m_events; }
+	Beast& beast( int i ) { return m_beasts[i]; }
+	Artifact& relic( int i ) { return m_artifacts[i]; }
+	/** @brief Writes something that happened in the colony into the history. */
+	void note( Kind kind, int weight, const QString& text, int beast = -1 );
+	/** @brief Makes a relic from a time nobody remembers. Returns its place in the list. */
+	int forge();
+	/** @brief "a sword of steel". */
+	static QString relicKind( const Artifact& relic );
+	/** @brief A name of this people, by the chance of the running game, not of the world. */
+	static QString someone( Folk folk );
 	QString age() const;
 	int relation( int a, int b ) const { return a == b ? 100 : m_relations.value( pair( a, b ), 0 ); }
 	bool atWar( int a, int b ) const;

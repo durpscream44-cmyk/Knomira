@@ -21,6 +21,7 @@
 #pragma once
 
 #include "../game/creature.h"
+#include "legendkinds.h"
 
 /** @brief Hostile creature that attacks gnomes based on an aggro list.
  *
@@ -59,8 +60,17 @@ public:
 	QString dropLoot();
 	static constexpr int ArmorDrop = 30, GoodsDrop = 25; // percent
 	/** @brief What squads know it as. Everything that comes in raids counts as a goblin, so one order covers all of them. */
-	static QString foe( const QString& species ) { return isUndead( species ) ? QString( "Goblin" ) : species; }
-	static bool isUndead( const QString& species ) { return species == "Skeleton" || species == "Zombie"; }
+	static QString foe( const QString& species ) { return raiders().contains( species ) ? QString( "Goblin" ) : species; }
+	/** @brief Every species that comes from outside to fight. */
+	static const QStringList& raiders();
+	static bool isUndead( const QString& species ) { return species == "Skeleton" || species == "Zombie" || species == "Wraith"; }
+	/** @brief Turns it into one of the monsters of the world. */
+	void setLegend( int beast, const LegendKind& kind, int might, const QString& name );
+	int legend() const { return m_legend; }
+	/** @brief Leads a raid with a relic: tougher than the others, and with a name. */
+	void setChampion( int relic, const QString& name );
+	int relic() const { return m_relic; }
+	bool bleeds() const { return m_bleeds; }
 	bool isRaider() const { return m_raider; }
 	/** @brief True once this raider has given up and is walking off the map. */
 	bool isLeaving() const { return m_leavingSince != 0; }
@@ -85,6 +95,10 @@ private:
 
 	QString m_armor;
 	QStringList m_loot;
+	int m_legend = -1, m_relic = -1; // in the overworld
+	int m_blow   = 0;  // damage of its fists, 0 for an ordinary raider
+	int m_hide   = 0;
+	bool m_heals = false, m_bleeds = true;
 	bool m_raider = false;
 	quint64 m_blockedSince = 0; // first tick without a reachable target
 	quint64 m_leavingSince = 0;

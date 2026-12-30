@@ -20,6 +20,7 @@
  */
 #include "eventmanager.h"
 #include "overworld.h"
+#include "legends.h"
 #include "game.h"
 
 #include "../base/config.h"
@@ -390,6 +391,11 @@ void EventManager::spawnGnome( Position location, int amount )
  */
 void EventManager::spawnInvasion( Position location, int amount, QVariantMap data )
 {
+	if ( data.contains( "Beast" ) )
+	{
+		g->legends()->arrive( data.value( "Beast" ).toInt(), location );
+		return;
+	}
 	const auto types = data.value( "Species" ).toString().split( ' ', Qt::SkipEmptyParts );
 	if ( types.isEmpty() ) return;
 	const auto folk = data.value( "Folk" ).toString();
@@ -408,6 +414,8 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 			raider->setLoot( loot );
 			// Most peoples have no pictures of their own yet and look like goblins, but they have a name.
 			if ( !folk.isEmpty() ) raider->setName( raider->name().replace( type, folk ) );
+			if ( const int relic = data.value( "Relic", -1 ).toInt(); !i && relic >= 0 && relic < g->overworld()->artifacts().size() && g->overworld()->artifacts().at( relic ).town >= 0 )
+				Global::logger().log( LogType::RAID, g->legends()->lead( *raider, relic ), uid );
 		}
 		Global::logger().log( LogType::RAID, ( folk.isEmpty() ? type : folk ) + " arrived at " + location.toString(), uid );
 	}
@@ -700,12 +708,24 @@ void EventManager::addRaidEvent( NeighborKingdom kingdom )
 		if ( species == "Goblin" && QString( folk.id ) != "goblins" ) data.insert( "Folk", folk.one );
 		data.insert( "Gear", host.gear );
 		data.insert( "Loot", host.loot.join( ' ' ) );
+		if ( const int relic = g->legends()->carried( kingdom.realm ); relic >= 0 ) data.insert( "Relic", relic );
 	}
 	data.insert( "Amount", amount );
 	data.insert( "Species", species );
 	data.insert( "Kingdom", kingdom.name );
 	e.data = data;
 
+	m_eventList.append( e );
+}
+
+void EventManager::addLegendEvent( int beast, quint64 arrival )
+{
+	auto e    = createEvent( "EventInvasion" );
+	e.tick    = arrival;
+	auto data = e.data.toMap();
+	data.insert( "Beast", beast );
+	data.insert( "Amount", 1 );
+	e.data = data;
 	m_eventList.append( e );
 }
 

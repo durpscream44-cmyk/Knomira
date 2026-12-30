@@ -1,6 +1,7 @@
 // Critical events that should not pass unnoticed: raids, attacks, settlers close to death and problems the
 // colony cannot solve alone. The screen pauses and jumps to them unless the player switched that off.
 #pragma once
+#include "../../src/game/legends.h"
 #include "farm_manager.h"
 #include "worker_coverage.h"
 #include "../../src/game/anatomy.h"
@@ -57,13 +58,17 @@ struct ColonyAlerts {
         for (auto* monster : game->cm()->monsters())
             if (monster->isRaider() && !monster->isDead() && !monster->isLeaving() && !raiders++) gate = monster->getPos();
         const bool raid = raiders;
-        if (raid && !raided) add(raiders == 1 ? QString("Raid! A raider has arrived.") : QString("Raid! %1 raiders have arrived.").arg(raiders),gate);
+        QString legend;
+        if (raid && !raided) for (auto* monster : game->cm()->monsters()) if (monster->legend() >= 0) legend = game->legends()->announcement();
+        if (raid && !raided) add(!legend.isEmpty() ? legend + (raiders == 1 ? QString(", is here!") : QString(", is here, with %1 others!").arg(raiders - 1)) : raiders == 1 ? QString("Raid! A raider has arrived.") : QString("Raid! %1 raiders have arrived.").arg(raiders),gate);
         raided = raid;
         if (raid) lastFight = GameState::tick;     // the raid itself was already told
         if (struck) {
             if (!lastFight || GameState::tick - lastFight > Quiet) add(struck->name() + " is under attack.",struck->getPos());
             lastFight = GameState::tick;
         }
+        // The world comes to the colony. Worth a stop, whether it is a monster or a treasure.
+        for (auto news = game->legends()->takeNews(); !news.isEmpty(); news = game->legends()->takeNews()) add(news,ColonyShelter::homeTile(game));
         // Good news goes into the list without stopping the game.
         if (const auto* merchant = game->trade()->merchant(); merchant && merchant->id() != welcomed) {
             welcomed = merchant->id();

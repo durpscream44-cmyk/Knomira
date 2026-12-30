@@ -1268,7 +1268,7 @@ void Creature::applyBlow( DamageType dt, AnatomyHeight da, AnatomySide ds, int s
 {
 	auto blow = m_anatomy.damage( &m_equipment, dt, da, ds, strength, penetration );
 	// The dead have nothing left to bleed.
-	if ( isMonster() && Monster::isUndead( m_species ) )
+	if ( const auto* monster = isMonster() ? static_cast<const Monster*>( this ) : nullptr; monster && !monster->bleeds() )
 	{
 		m_anatomy.stopBleeding();
 		blow.bleeding = false;

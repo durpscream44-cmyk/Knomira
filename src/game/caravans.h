@@ -69,6 +69,7 @@ public:
 		quint64 trouble = 0; // when something happens on the way, or 0
 		int earned = 0, spent = 0;
 		QStringList diary;
+		int relic = -1; // found on the way
 	};
 
 	/** @brief Empty if this caravan can go, else what is missing. */
@@ -118,6 +119,9 @@ public:
 
 	QVariantMap serialize() const;
 	void load( const QVariantMap& in );
+
+	/** @brief They may find a relic that was lost near the way. */
+	void search( Caravan& caravan );
 
 private:
 	void depart( Caravan& caravan );

@@ -56,6 +56,7 @@
 #include "../../src/base/gamestate.h"
 #include "../../src/base/selection.h"
 #include "../../src/game/caravans.h"
+#include "../../src/game/legends.h"
 #include "../../src/game/game.h"
 #include "../../src/game/stockpilemanager.h"
 #include "../../src/game/farmingmanager.h"
@@ -959,6 +960,12 @@ public:
         atlasWindow_ = window;
         if (map) {
             auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
+            atlas_.keepers.clear();
+            atlas_.announced.clear();
+            if (atlasOpen_ && game) {
+                for (int i = 0; i < world.artifacts().size(); ++i) if (world.artifacts()[i].held) atlas_.keepers[i] = game->legends()->keeper(i);
+                if (game->legends()->coming() >= 0) atlas_.announced = game->legends()->announcement() + (game->legends()->arrival() > quint64(GameState::tick) ? QString(", is on its way to you. It will be here in %1.").arg(TradeBoard::hours(game->legends()->arrival() - GameState::tick)) : QString(", is here."));
+            }
             atlas_.travellers = atlasOpen_ && game ? game->caravans()->places() : QList<QPair<double,double>>();
             if (auto* element = WorldMap::From(document_->GetElementById("atlas_map"))) element->Set(atlas_.picture(world));
             std::string labels;

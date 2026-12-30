@@ -22,6 +22,7 @@
 #include "game.h"
 
 #include "overworld.h"
+#include "legends.h"
 #include "newgamesettings.h"
 #include "../base/gamestate.h"
 #include "../base/global.h"
@@ -244,6 +245,7 @@ void NeighborManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 	{
 		const auto news = g->overworld()->step();
 		adopt();
+		g->legends()->season();
 		QSet<int> known;
 		for ( const auto& kingdom : m_kingdoms ) known.insert( kingdom.realm );
 		for ( const auto& event : news )

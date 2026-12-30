@@ -112,6 +112,16 @@ void Anatomy::init( QString type, bool isAquatic )
  *
  * @return A QVariantMap containing all anatomy state data.
  */
+void Anatomy::toughen( double times )
+{
+	m_tough *= times;
+	for ( auto& part : m_parts )
+	{
+		part.hp    = qMax( 1, qRound( part.hp * times ) );
+		part.maxHP = qMax( 1, qRound( part.maxHP * times ) );
+	}
+}
+
 QVariantMap Anatomy::serialize() const
 {
 	QVariantMap out;
@@ -126,6 +136,7 @@ QVariantMap Anatomy::serialize() const
 		out.insert( "Dressing", m_dressing );
 	}
 	out.insert( "Status", m_status );
+	if ( m_tough != 1 ) out.insert( "Tough", m_tough );
 	out.insert( "Aquatic", m_isAquatic );
 
 	QVariantList vlParts;
@@ -155,6 +166,8 @@ void Anatomy::deserialize( QVariantMap in )
 {
 	m_type = in.value( "Type" ).toString();
 	init( m_type, in.value( "Aquatic" ).toBool() );
+	m_tough = 1;
+	toughen( in.value( "Tough", 1. ).toDouble() );
 
 	m_statusChanged = true;
 	m_status        = (AnatomyStatus)in.value( "Status" ).toUInt();

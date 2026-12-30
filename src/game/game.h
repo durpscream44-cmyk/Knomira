@@ -51,6 +51,7 @@ class Packs;
 class Producers;
 class Trade;
 class Caravans;
+class Legends;
 class Forest;
 class Overworld;
 class EventManager;
@@ -133,6 +134,7 @@ public:
 	Producers* producers();
 	Trade* trade();
 	Caravans* caravans();
+	Legends* legends();
 	Forest* forest();
 	Overworld* overworld();
 	EventManager* em();
@@ -155,6 +157,7 @@ private:
 	QScopedPointer<Producers> m_producers;
 	QScopedPointer<Trade> m_trade;
 	QScopedPointer<Caravans> m_caravans;
+	QScopedPointer<Legends> m_legends;
 	QScopedPointer<Forest> m_forest;
 	QScopedPointer<Overworld> m_overworld;
 
