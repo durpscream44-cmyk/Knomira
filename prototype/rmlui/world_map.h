@@ -12,7 +12,9 @@
 #include <vector>
 
 struct WorldPicture {
-    enum Sign { Town, Capital, Ruin, Monster, Sleeper, Home };
+    enum Sign { Town, Capital, Ruin, Monster, Sleeper, Home, Market };
+    struct Road { int x = 0, y = 0, toX = 0, toY = 0; };
+    std::vector<Road> roads;     // of the caravans of the chosen trade city
     struct Mark { int x = 0, y = 0; Sign sign = Town; int color = 0; };
     int width = 0, height = 0;
     std::string land;            // letters of Overworld::Land
@@ -137,6 +139,16 @@ public:
             }
         }
         const Rml::Colourb ink(24, 22, 26, 255);
+        for (const auto& road : p.roads) {
+            const float ax = (float(road.x) + .5f) * w, ay = (float(road.y) + .5f) * h, dx = float(road.toX - road.x) * w, dy = float(road.toY - road.y) * h;
+            const int dots = std::max(2, int(std::max(std::abs(dx), std::abs(dy)) / (w * .7f)));
+            const float t = std::max(2.f, w * .22f);
+            for (int i = 1; i < dots; ++i) {
+                const float x = ax + dx * float(i) / float(dots), y = ay + dy * float(i) / float(dots);
+                box(x - t / 2 - 1, y - t / 2 - 1, t + 2, t + 2, ink);
+                box(x - t / 2, y - t / 2, t, t, {255, 232, 150, 255});
+            }
+        }
         for (const auto& mark : p.marks) {
             const float cx = (float(mark.x) + .5f) * w, cy = (float(mark.y) + .5f) * h;
             const auto house = [&](float r, Rml::Colourb c) {
@@ -147,6 +159,7 @@ public:
             switch (mark.sign) {
                 case WorldPicture::Town: house(r * .38f, realm(mark.color, 255)); break;
                 case WorldPicture::Capital: house(r * .62f, realm(mark.color, 255)); break;
+                case WorldPicture::Market: box(cx - r * .95f, cy - r * .95f, r * 1.9f, r * 1.9f, ink); box(cx - r * .8f, cy - r * .8f, r * 1.6f, r * 1.6f, {255, 206, 60, 255}); house(r * .45f, realm(mark.color, 255)); break;
                 case WorldPicture::Ruin: box(cx - r * .4f, cy - r * .1f, r * .3f, r * .5f, {70, 66, 64, 255}); box(cx + r * .1f, cy - r * .35f, r * .3f, r * .75f, {70, 66, 64, 255}); break;
                 case WorldPicture::Monster: diamond(cx, cy, r * .75f, ink); diamond(cx, cy, r * .55f, {226, 44, 36, 255}); diamond(cx, cy, r * .2f, {255, 226, 120, 255}); break;
                 case WorldPicture::Sleeper: diamond(cx, cy, r * .75f, ink); diamond(cx, cy, r * .55f, {128, 72, 190, 255}); diamond(cx, cy, r * .2f, {226, 206, 255, 255}); break;

@@ -108,7 +108,7 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
     configureEmbarkWorld(embark, settlers);
     Overworld::chosen.clear();
     if (world && world->settled()) {
-        applyClimate(embark, world->land(world->homeX(), world->homeY()));
+        applyClimate(embark, *world);
         Overworld::chosen = world->serialize();
     }
     manager_->eventConnector()->onStartNewGame();

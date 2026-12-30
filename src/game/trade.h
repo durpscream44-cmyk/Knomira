@@ -22,6 +22,7 @@
 #include <QList>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 
 class Game;
@@ -33,13 +34,16 @@ class Workshop;
  *
  * Selling adds to the colony's credit, buying takes from it. The credit stays for the next merchant.
  * A merchant has only so much to spend on one visit.
+ *
+ * He comes from a town of the world around. What it makes and what it lacks decides what he brings and what he pays more for.
  */
 class Trade
 {
 public:
 	Trade( Game* game ) : g( game ) {}
 
-	static constexpr int Every     = 10; // days between two visits, give or take three
+	static constexpr int Every     = 10; // days between two visits, give or take three, of those who come from nowhere
+	static constexpr int Loading = 4, Soonest = 6, Latest = 16; // days to pack a caravan, and until the next one comes in all
 	static constexpr int First     = 2;  // days until the first one, once there is a stall
 	static constexpr int StaysFor  = 2;  // days
 	static constexpr int PurseBase = 1500;
@@ -51,6 +55,7 @@ public:
 		QString item, material;
 		int quality = 0, count = 0, value = 0;
 		bool trade = false; // made for sale, no use in the colony
+		bool wanted = false; // short where the merchant comes from
 	};
 
 	/** @brief The merchant who stands at his stall now, or nothing. */
@@ -58,7 +63,25 @@ public:
 	/** @brief One who is on the map, at the stall or on his way. */
 	GnomeTrader* visitor() const;
 	Workshop* stall() const;
+	static constexpr int WaresEach = 5, SeedsEach = 10, WaresMixed = 3, FromHub = 2; // kinds he brings of one sort of goods
+	static QString inWords( const QStringList& goods );
 	static QString kindOf( const GnomeTrader& merchant );
+	static constexpr double Wanted  = 1.4; // times the usual price for what his town needs
+	static constexpr int FarthestHours = 300; // on foot. Nobody comes from farther away
+	/** @brief "Millham, a city of the Kingdom of Elmar", or empty for one from nowhere. */
+	QString origin() const;
+	int town() const { return m_town; }
+	/** @brief The trade city this one, or the next one, passed through. A town or -1. */
+	int via() const { return visitor() ? m_via : m_comingVia; }
+	/** @brief Who is on the road to the colony. A town or -1. */
+	int coming() const { return m_coming; }
+	const QStringList& needs() const { return m_needs; }
+	/** @brief The word in traits.h for a kind of item, or empty. */
+	static QString goodOf( const QString& itemSID );
+	/** @brief What can be had of such goods, as rows of Traders_Items. */
+	static QList<QVariantMap> shelf( const QString& good );
+	/** @brief What the merchant who is here pays for one piece. */
+	int value( const QString& item, const QString& material, int quality ) const;
 
 	int credit() const { return m_credit; }
 	int purse() const { return m_purse; }
@@ -80,6 +103,8 @@ public:
 	void onTick( quint64 tick );
 	/** @brief Sends one now. For the tests, and for the visit that is due. */
 	bool arrive( const QString& type = QString() );
+	/** @brief Sends one from this town of the world. */
+	bool arriveFrom( int town );
 
 	QVariantMap serialize() const;
 	void init();
@@ -87,7 +112,13 @@ public:
 private:
 	/** @brief Free pieces in a stockpile or on the output of a workshop. */
 	QList<unsigned int> pieces( const QString& item, const QString& material ) const;
+	int choose( int& via, int& hours ) const; // a town, near ones and busy ones more often
+	void plan();
+	bool send( const QString& type, int town );
 	Game* g;
+	int m_town = -1, m_lastTown = -1, m_via = -1;
+	int m_coming = -1, m_comingVia = -1;
+	QStringList m_needs;
 	int m_credit    = 0;
 	int m_purse     = 0;
 	quint64 m_next  = 0;

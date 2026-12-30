@@ -33,8 +33,9 @@ inline void configureEmbarkWorld(NewGameSettings* embark, int settlers) {
     pack("Knife", 1, "Iron", "Pine");
 }
 
-// Trees and wild plants of the place chosen on the world map.
-inline void applyClimate(NewGameSettings* embark, Overworld::Land land) {
+// Trees, wild plants and animals of the place chosen on the world map.
+inline void applyClimate(NewGameSettings* embark, const Overworld& world) {
+    const auto land = world.land(world.homeX(), world.homeY());
     int trees = 45, plants = 60;
     switch (land) {
         case Overworld::Forest: trees = 75; plants = 50; break;
@@ -46,4 +47,10 @@ inline void applyClimate(NewGameSettings* embark, Overworld::Land land) {
     }
     embark->setTreeDensity(trees);
     embark->setPlantDensity(plants);
+    static const int wild[] = {0, 30, 100, 200}, each[] = {0, 2, 0, 0};
+    const int level = qBound(0, world.settings().wildlife, 3);
+    embark->setNumWildAnimals(embark->numWildAnimals() * wild[level] / 100);
+    if (each[level]) embark->setMaxPerType(qMin(embark->globalMaxPerType(), each[level]));
+    else if (level == 3) embark->setMaxPerType(embark->globalMaxPerType() * 2);
+    embark->setPeaceful(!world.settings().threat);
 }

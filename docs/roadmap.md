@@ -48,6 +48,10 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Any dish from what is there, meals in free time | done (T160) |
 | Festivals and parties | open, next |
 | Generated world with kingdoms and history, choice of a place, world map | done (T161) |
+| Modifiers for towns and kingdoms: trade, needs, raiders, loot | done (T162) |
+| Trade cities with caravans, merchants from real towns | done (T162) |
+| 23 peoples, threat, wildlife, world size, more years, world codes | done (T162) |
+| Sprites for the approved races, as raiders, merchants and settlers | open |
 | Caravans the player sends to the towns of the world | open, next |
 | Legendary monsters and relics of the history in raids and loot | open |
 | Raids that fit the kingdom that sends them, wars that reach the colony | open |

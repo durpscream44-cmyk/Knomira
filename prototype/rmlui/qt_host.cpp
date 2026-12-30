@@ -270,10 +270,14 @@ constexpr std::array<const char*, 98> WorldButtonIds{
     "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
     "world_save_test", "world_reload_test", 
     "world_save_menu", "world_export", "auto_snapshots", "exit_world_probe"};
-constexpr std::array<const char*, 15> EmbarkButtonIds{
-    "embark_start", "embark_settlers", "embark_name", "atlas_suggest", "embark_back", "embark_seed", "atlas_size", "atlas_kingdoms",
-    "atlas_people", "atlas_monsters", "atlas_years", "atlas_place", "atlas_realms", "atlas_legends", "atlas_history"};
-constexpr std::array<const char*, 6> AtlasButtonIds{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_home", "atlas_close"};
+// The last ones, from the threat on, are only there while the settings are open.
+constexpr std::array<const char*, 45> EmbarkButtonIds{
+    "embark_start", "embark_settlers", "embark_name", "embark_back", "embark_seed", "atlas_more", "atlas_copy", "atlas_paste", "atlas_suggest",
+    "atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_options",
+    "atlas_threat", "atlas_monsters", "atlas_wildlife", "atlas_size", "atlas_kingdoms", "atlas_people", "atlas_years", "atlas_plain",
+    "atlas_race_0", "atlas_race_1", "atlas_race_2", "atlas_race_3", "atlas_race_4", "atlas_race_5", "atlas_race_6", "atlas_race_7", "atlas_race_8", "atlas_race_9", "atlas_race_10", "atlas_race_11", "atlas_race_12", "atlas_race_13", "atlas_race_14", "atlas_race_15", "atlas_race_16", "atlas_race_17", "atlas_race_18", "atlas_race_19", "atlas_race_20", "atlas_race_21", "atlas_race_22"};
+constexpr int EmbarkAlways = 14;
+constexpr std::array<const char*, 7> AtlasButtonIds{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_home", "atlas_share", "atlas_close"};
 constexpr std::array<const char*, 4> EmbarkNames{
     "Knomira Colony", "Cedar Hollow", "Amber Vale", "Stonebrook"};
 #endif
@@ -912,6 +916,7 @@ public:
         if (squadsOpen_) CloseSquads();
         atlasOpen_ = true;
         atlasButton_ = 0;
+        atlas_.note.clear();
         atlas_.x = game->overworld()->homeX(); atlas_.y = game->overworld()->homeY();
         atlas_.tab = Atlas::Place;
         worldHudIndex_ = -1;
@@ -963,11 +968,23 @@ public:
             put("atlas_labels",labels);
             atlasEvents_ = world.events().size();
         }
+        const bool options = !atlasOpen_ && atlas_.tab == Atlas::Options;
         put("atlas_text",atlas_.text(world));
-        static constexpr std::array<const char*, 4> tabs{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history"};
-        for (int i = 0; i < 4; ++i) if (auto* e = document_->GetElementById(tabs[size_t(i)])) e->SetClass("atlas_on",atlas_.tab == i);
+        show("atlas_text",options ? "none" : "block");
+        show("atlas_choices",options ? "block" : "none");
+        show("atlas_options",atlasOpen_ ? "none" : "block");
+        put("atlas_help",atlas_.note.isEmpty() ? std::string("Click the map, or Shift and the arrow keys, or the right stick.") : EscapeRmlText(atlas_.note));
+        static constexpr std::array<const char*, 5> tabs{"atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_options"};
+        for (int i = 0; i < 5; ++i) if (auto* e = document_->GetElementById(tabs[size_t(i)])) e->SetClass("atlas_on",atlas_.tab == i);
         if (!atlasOpen_) {
-            for (const char* id : {"embark_seed", "atlas_size", "atlas_kingdoms", "atlas_people", "atlas_monsters", "atlas_years"}) put(id,EscapeRmlText(atlas_.label(id)));
+            for (const char* id : EmbarkButtonIds) if (const auto text = atlas_.label(id); !text.isEmpty()) put(id,EscapeRmlText(text));
+            put("atlas_threat_text",EscapeRmlText(atlas_.threatText()));
+            for (int i = 0; i < 24; ++i) if (auto* race = document_->GetElementById("atlas_race_" + std::to_string(i))) {
+                const bool there = i < People::table().size();
+                race->SetProperty("display",there ? "block" : "none");
+                race->SetClass("atlas_off",there && !atlas_.settings.folk(i));
+                race->SetClass("atlas_much",there && atlas_.settings.folk(i) == 3);
+            }
             put("embark_name",std::string("Name: ") + EmbarkNames[size_t(embarkNameIndex_)]);
             put("embark_settlers","Settlers: " + std::to_string(embarkSettlers_));
             if (auto* start = document_->GetElementById("embark_start")) start->SetClass("atlas_no",!world.refusal(atlas_.x,atlas_.y).isEmpty());
@@ -984,17 +1001,27 @@ public:
         else if (id == "atlas_realms") atlas_.tab = Atlas::Realms;
         else if (id == "atlas_legends") atlas_.tab = Atlas::Legends;
         else if (id == "atlas_history") atlas_.tab = Atlas::History;
+        else if (id == "atlas_copy" || id == "atlas_share") {
+            const auto code = atlasOpen_ ? AtlasWorld().code() : atlas_.code();
+            QGuiApplication::clipboard()->setText(code);
+            atlas_.note = "Copied: " + code;
+            RefreshAtlas(false);
+            return;
+        }
         else if (atlasOpen_) return;
+        else if (id == "atlas_options") atlas_.tab = Atlas::Options;
+        else if (id == "atlas_paste") atlas_.paste(QGuiApplication::clipboard()->text());
         else if (id == "atlas_suggest") atlas_.suggest();
         else atlas_.change(QString::fromStdString(id));
         RefreshAtlas();
-        if (auto* text = document_->GetElementById("atlas_text")) text->SetScrollTop(0.f);
+        if (auto* text = document_->GetElementById("atlas_text"); text && !id.starts_with("atlas_race")) text->SetScrollTop(0.f);
     }
 
     void AtlasPick(int x, int y) {
         if (!AtlasWorld().inside(x,y)) return;
         atlas_.x = x; atlas_.y = y;
         atlas_.tab = Atlas::Place;
+        atlas_.note.clear();
         RefreshAtlas();
         if (auto* text = document_->GetElementById("atlas_text")) text->SetScrollTop(0.f);
     }
@@ -1713,7 +1740,7 @@ public:
 #endif
         }
 #ifdef KNOMIRA_SHELL_WORLD_RENDERER
-        if (showingEmbark_) buttonCount = int(EmbarkButtonIds.size());
+        if (showingEmbark_) buttonCount = atlas_.tab == Atlas::Options ? int(EmbarkButtonIds.size()) : EmbarkAlways;
 #endif
         if (confirmingExit_) buttonCount = 2; // Cancel (default), Confirm
 #endif
@@ -3343,6 +3370,9 @@ private:
             button->Focus(true); // Enables CSS :focus-visible highlight.
 #ifdef KNOMIRA_GAME_SHELL
             if (showingSettings_) pendingScrollToFocus_ = true;
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+            if (showingEmbark_ && selectedButton_ >= EmbarkAlways) button->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
+#endif
 #endif
         }
         requestUpdate();
@@ -3750,11 +3780,7 @@ private:
                                "toggle_stockpile_designation", "toggle_farm_designation", "toggle_room_designation", "toggle_dorm", "toggle_bed", "toggle_floor_designation", "toggle_wall_designation", "toggle_granite_wall", "toggle_pasture_designation", "cycle_farm_crop", "cycle_pasture_animal", "toggle_farm_harvest", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material", "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop", "toggle_sawmill", "queue_planks", "toggle_kitchen", "mill_flour", "bake_bread", "repeat_milling", "repeat_baking", "cancel_kitchen_repeats", "toggle_distillery", "brew_beer", "repeat_brewing", "cancel_brewing",
                                "world_save_test", "world_reload_test", "world_save_menu", "world_export", "save_import", "save_library",
                                "auto_snapshots",
-                               "embark_start", "embark_settlers", "embark_name", "atlas_suggest", "embark_back", "embark_seed", "atlas_size", "atlas_kingdoms",
-                               "atlas_people", "atlas_monsters", "atlas_years", "atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_home", "atlas_close",
-                               
-                               
-                               
+                               "atlas_home", "atlas_share", "atlas_close",
                                "world_pause", "world_resume", "world_normal", "world_fast", "alert_goto", "alert_pause",
 #endif
                                "controls_reset", "controls_back",
@@ -3765,6 +3791,10 @@ private:
             if (auto* option = document_->GetElementById(id))
                 option->AddEventListener("click", &events_);
         }
+#ifdef KNOMIRA_SHELL_WORLD_RENDERER
+        for (const char* id : EmbarkButtonIds)
+            if (auto* option = document_->GetElementById(id)) option->AddEventListener("click", &events_);
+#endif
 #endif
         SetStatus("Use arrows / Tab or Xbox D-pad / stick to navigate. Enter / A selects.");
         selectedButton_ = 0;

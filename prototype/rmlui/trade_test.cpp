@@ -38,6 +38,7 @@
 static void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
+static void require(bool condition, const std::string& message) { require(condition, message.c_str()); }
 
 static void advance(GameManager& manager, int ticks) {
     auto* game = manager.game();
@@ -132,7 +133,7 @@ int main(int argc, char** argv) {
         require(stall, "No room for a stall");
         auto* trade = game->trade();
         run(200);
-        require(trade->nextVisit() > GameState::tick && TradeBoard::status(game).contains("next merchant"), "No visit is planned");
+        require(trade->nextVisit() > GameState::tick && TradeBoard::status(game).contains("A caravan from"), "No visit is planned");
         require(trade->arrive("SeedTrader") && !trade->arrive(), "The merchant does not come, or two do");
         require(!trade->merchant() && !trade->sell("Statuette", "Pine", 2, 1), "Traded with someone who is not there yet");
         ColonyAlerts alerts;
@@ -341,6 +342,64 @@ int main(int argc, char** argv) {
             auto* carve = shop("Stonecarver");
             auto* cut = shop("Stonecutter");
             require(carve && cut && Handicraft::useful(game, "RawStone") && !Handicraft::useful(game, "RawSoil"), "Stone is of no use with a stonecarver");
+        }
+
+        // Every kind of goods a modifier can name exists, has a price above what he pays himself, and is counted as that kind.
+        {
+            for (const auto& trait : Trait::table()) for (const auto& good : Trait::words(trait.sells) + Trait::words(trait.needs)) require(!Trade::shelf(good).isEmpty(), "Nothing on the shelf for " + good.toStdString());
+            for (const char* good : {"food", "drink", "seeds", "wood", "stone", "ore", "metal", "gems", "cloth", "leather", "weapons", "armor", "tools", "trinkets", "bones"}) for (const auto& row : Trade::shelf(good)) {
+                const auto item = row.value("Item").toString(), material = row.value("Material").toString();
+                require(Trade::goodOf(item) == good, (item + " is not " + good).toStdString());
+                require(!DB::selectRow("Items", item).isEmpty() && !DB::selectRow("Materials", material).isEmpty() && !S::s("$ItemName_" + item).startsWith("$") && !S::s("$MaterialName_" + material).startsWith("$") && inv->getTradeValue(item, material, 2) > 0, ("Bad ware " + item + " " + material).toStdString());
+                const auto id = inv->createItem(home, item, material);
+                require(id && inv->itemSID(id) == item && inv->materialSID(id) == material, "A ware cannot be made");
+                inv->destroyObject(id);
+            }
+            // A merchant from a town, one from a trade city, and one who passed through it.
+            require(shop("MarketStall"), "No room for another stall");
+            const auto& world = *game->overworld();
+            const auto ways = world.journeys(world.homeX(), world.homeY());
+            int visits = 0, mixed = 0, passed = 0;
+            for (int t = 0; t < world.towns().size() && visits < 12; ++t) {
+                const auto& town = world.towns()[t];
+                if (town.ruined >= 0 || world.realms()[town.realm].foe) continue;
+                if (visits > 8 && !world.isHub(t) && ways[t].hub < 0) continue;
+                if (trade->visitor()) { trade->visitor()->setLeavesOn(GameState::tick); require(until([&] { return !trade->visitor(); }, 20000), "The last merchant does not leave"); }
+                if (!trade->arriveFrom(t)) { run(600); require(trade->arriveFrom(t), "No merchant from " + town.name.toStdString()); }
+                require(until([&] { return trade->merchant(); }, 20000), "The merchant of a town never arrives");
+                ++visits;
+                const auto market = world.market(t);
+                const auto& stock = trade->merchant()->inventory();
+                std::printf("%s\n   %s%s Purse %d, %d wares\n", qPrintable(trade->origin()), qPrintable(Trade::kindOf(*trade->merchant())), trade->via() >= 0 ? qPrintable(", by way of " + world.towns()[trade->via()].name + ".") : ".", trade->purse(), int(stock.size()));
+                require(trade->town() == t && trade->via() == ways[t].hub && !stock.isEmpty(), "Wrong merchant");
+                require(trade->needs() == market.needs, "He forgot what his town needs");
+                QSet<QString> brought;
+                for (int i = 0; i < stock.size(); ++i) {
+                    const auto& ware = stock[i];
+                    const auto good = ware.type == "Animal" ? QString("animals") : Trade::goodOf(ware.itemSID);
+                    brought.insert(good);
+                    require(!market.needs.contains(good), "He sells what his town needs");
+                    require(ware.type == "Animal" || trade->price(i) > trade->value(ware.itemSID, ware.materialSID, ware.quality ? ware.quality : 2), "Goods can be sold back at a profit");
+                    mixed += !ware.maker.isEmpty();
+                    require(market.sells.contains(good) || (trade->via() >= 0 && !ware.maker.isEmpty()), "He has what his town does not sell");
+                }
+                for (const auto& good : market.sells) require(brought.contains(good), "He left something at home");
+                passed += trade->via() >= 0;
+                for (const auto& row : screen.rows(game, limits, 80, 80)) { int width = 0; for (const auto& cell : row.cells) width += cell.width; require(width <= SquadRows::Units, "A row is too wide"); }
+                for (const auto& need : market.needs) if (need != "animals") {
+                    const auto row = Trade::shelf(need).first();
+                    const auto item = row.value("Item").toString(), material = row.value("Material").toString();
+                    require(trade->value(item, material, 2) == int(inv->getTradeValue(item, material, 2) * Trade::Wanted + .5), "He does not pay more for what he needs");
+                }
+                const auto saved = trade->serialize();
+                GameState::trade = saved;
+                trade->init();
+                require(trade->serialize() == saved, "Where he comes from is not saved");
+            }
+            require(visits > 3 && mixed, "Too few merchants to try");
+            std::printf("%d merchants, %d by way of a trade city\n", visits, passed);
+            trade->visitor()->setLeavesOn(GameState::tick);
+            require(until([&] { return !trade->visitor() && trade->coming() >= 0; }, 40000), "Nobody is planned after him");
         }
 
         // Every recipe for the market can be ordered somewhere and has a value.

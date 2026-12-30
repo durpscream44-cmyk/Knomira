@@ -31,6 +31,7 @@
 #include "../game/creaturemanager.h"
 #include "../game/gnomemanager.h"
 #include "../game/inventory.h"
+#include "../game/trade.h"
 #include "../gfx/sprite.h"
 #include "../gfx/spritefactory.h"
 #include "../game/world.h"
@@ -53,6 +54,7 @@ Monster::Monster( QString species, int level, Position& pos, Gender gender, Game
 	m_btName = mvm.value( "BehaviorTree" ).toString();
 
 	updateSprite();
+	if ( isUndead( species ) ) updateMoveSpeed();
 
 	m_anatomy.init( "Humanoid", false );
 }
@@ -71,6 +73,7 @@ Monster::Monster( QVariantMap in, Game* game ) :
 	m_blockedSince = in.value( "BlockedSince" ).value<quint64>();
 	m_leavingSince = in.value( "LeavingSince" ).value<quint64>();
 	m_armor        = in.value( "Armor" ).toString();
+	m_loot         = in.value( "Loot" ).toStringList();
 	setArmor( m_armor );
 
 	updateSprite();
@@ -84,6 +87,7 @@ void Monster::serialize( QVariantMap& out )
 	out.insert( "Level", m_level );
 	out.insert( "Raider", m_raider );
 	if ( !m_armor.isEmpty() ) out.insert( "Armor", m_armor );
+	if ( !m_loot.isEmpty() ) out.insert( "Loot", m_loot );
 	out.insert( "BlockedSince", m_blockedSince );
 	out.insert( "LeavingSince", m_leavingSince );
 	Creature::serialize( out );
@@ -101,8 +105,38 @@ void Monster::setArmor( const QString& kind )
 	updateSprite();
 }
 
-QString Monster::raidArmor( int year, int i, int amount )
+QString Monster::dropLoot()
 {
+	if ( !m_raider ) return QString();
+	QString item, material;
+	int quality = 0;
+	if ( !m_armor.isEmpty() && rand() % 100 < ArmorDrop )
+	{
+		static const QMap<QString, QStringList> pieces { { "Leather", { "LeatherHelm", "LeatherCuirass" } }, { "Chainmail", { "ChainHelm", "ChainShirt" } }, { "Plate", { "PlateHelm", "PlateChest" } } };
+		item     = pieces.value( m_armor ).at( rand() % 2 );
+		material = m_armor == "Leather" ? "CowLeather" : "Copper";
+	}
+	else if ( !m_loot.isEmpty() && rand() % 100 < GoodsDrop )
+	{
+		const auto rows = Trade::shelf( m_loot.at( rand() % m_loot.size() ) );
+		if ( rows.isEmpty() ) return QString();
+		const auto row = rows.at( rand() % rows.size() );
+		if ( row.value( "Type" ).toString() == "Animal" ) return QString();
+		item     = row.value( "Item" ).toString();
+		material = row.value( "Material" ).toString();
+		quality  = 1;
+	}
+	if ( item.isEmpty() ) return QString();
+	// Worn and battered, but real.
+	const auto id = g->inv()->createItem( m_position, item, material );
+	if ( id && DB::select( "HasQuality", "Items", item ).toBool() ) g->inv()->setQuality( id, quality );
+	return item;
+}
+
+QString Monster::raidArmor( int year, int i, int amount, int gear )
+{
+	// The first two years come bare, whoever sends them. Later good smiths are years ahead of others.
+	if ( year >= 3 ) year = qMax( 0, year + 2 * gear );
 	if ( year < 3 || i >= ( year < 6 ? amount / 3 : amount / 2 ) ) return QString();
 	return year < 5 ? "Leather" : year < 8 ? ( i % 2 ? "Leather" : "Chainmail" ) : ( i % 3 ? "Chainmail" : "Plate" );
 }
@@ -209,7 +243,7 @@ void Monster::updateMoveSpeed()
 {
 	//TODO add monster values to movespeed table
 	//int skill = getSkillLevel( "Hauling" );
-	int speed   = 50; //DB::execQuery( "SELECT Speed FROM MoveSpeed WHERE CREATURE = \"Gnome\" AND SkillLevel = \"" + QString::number( skill ) + "\"" ).toInt();
+	int speed   = m_species == "Zombie" ? 35 : 50; //DB::execQuery( "SELECT Speed FROM MoveSpeed WHERE CREATURE = \"Gnome\" AND SkillLevel = \"" + QString::number( skill ) + "\"" ).toInt();
 	m_moveSpeed = qMax( 30, speed );
 }
 

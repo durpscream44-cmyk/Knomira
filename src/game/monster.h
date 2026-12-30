@@ -48,11 +48,19 @@ public:
 
 	/** @brief Marks this monster as part of a raid, so it leaves once the siege is hopeless. */
 	void setRaider() { m_raider = true; }
-	/** @brief Leather, Chainmail or Plate, worn all over. Part of the raider, nothing to loot. */
+	/** @brief Leather, Chainmail or Plate, worn all over. */
 	void setArmor( const QString& kind );
 	const QString& armor() const { return m_armor; }
 	/** @brief What raider number i of a raid in this year wears. The first two years come bare. */
-	static QString raidArmor( int year, int i, int amount );
+	static QString raidArmor( int year, int i, int amount, int gear = 0 );
+	/** @brief The goods its kingdom deals in, as in traits.h. One of them may be on it when it dies. */
+	void setLoot( const QStringList& goods ) { m_loot = goods; }
+	/** @brief Leaves behind what it wore or carried, now and then. Returns what it was. */
+	QString dropLoot();
+	static constexpr int ArmorDrop = 30, GoodsDrop = 25; // percent
+	/** @brief What squads know it as. Everything that comes in raids counts as a goblin, so one order covers all of them. */
+	static QString foe( const QString& species ) { return isUndead( species ) ? QString( "Goblin" ) : species; }
+	static bool isUndead( const QString& species ) { return species == "Skeleton" || species == "Zombie"; }
 	bool isRaider() const { return m_raider; }
 	/** @brief True once this raider has given up and is walking off the map. */
 	bool isLeaving() const { return m_leavingSince != 0; }
@@ -76,6 +84,7 @@ private:
 	bool leaveMap();
 
 	QString m_armor;
+	QStringList m_loot;
 	bool m_raider = false;
 	quint64 m_blockedSince = 0; // first tick without a reachable target
 	quint64 m_leavingSince = 0;

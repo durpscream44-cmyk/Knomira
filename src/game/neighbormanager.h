@@ -34,8 +34,8 @@ struct Mission;
 enum class KingdomType
 {
 	NONE,
-	GNOME,
-	GOBLIN,
+	GNOME,  // or another folk that trades
+	GOBLIN, // or another that raids
 	OTHER
 };
 

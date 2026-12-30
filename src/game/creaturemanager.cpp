@@ -88,6 +88,7 @@ void CreatureManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 					auto a = dynamic_cast<Animal*>( creature );
 					g->inv()->createItem( a->getPos(), "AnimalCorpse", { a->species() } );
 				}
+				if ( auto* raider = dynamic_cast<Monster*>( creature ) ) raider->dropLoot();
 				toDestroy.append( creature->id() );
 				break;
 		}
@@ -434,7 +435,10 @@ PriorityQueue<Animal*, int> CreatureManager::animalsByDistance( Position pos, QS
  */
 QList<unsigned int> CreatureManager::animalsByType( QString type )
 {
-	return m_creaturesPerType.value( type );
+	auto out = m_creaturesPerType.value( type );
+	if ( type == "Goblin" )
+		for ( const auto& kin : { "Skeleton", "Zombie" } ) out += m_creaturesPerType.value( kin );
+	return out;
 }
 
 /** @brief Forces all creatures at a given position to move to a new position.
@@ -464,9 +468,10 @@ QList<QString> CreatureManager::types()
 	// Raiders have not spawned when the first squads are created. List every
 	// monster species so a squad can be told to engage them before a raid.
 	auto types = m_countPerType.keys();
+	types.removeIf( []( const QString& type ) { return Monster::foe( type ) != type; } );
 	for ( const auto& id : DB::ids( "Monsters" ) )
 	{
-		if ( !types.contains( id ) )
+		if ( !types.contains( id ) && Monster::foe( id ) == id )
 		{
 			types.append( id );
 		}

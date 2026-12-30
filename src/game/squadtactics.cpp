@@ -323,7 +323,7 @@ bool SquadTactics::wanted( const Squad& squad, const Creature& enemy, const Gnom
 {
 	for ( const auto& prio : squad.priorities )
 	{
-		if ( prio.type != enemy.species() ) continue;
+		if ( prio.type != Monster::foe( enemy.species() ) ) continue;
 		const auto dist = from.getPos().distSquare( enemy.getPos() );
 		switch ( prio.attitude )
 		{

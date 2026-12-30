@@ -291,8 +291,23 @@ int main(int argc, char** argv) {
                                     status = 24;
                                 }
                             };
-                            for (const char* id : {"embark_start", "embark_settlers", "embark_name", "atlas_suggest", "embark_back", "embark_seed", "atlas_size", "atlas_kingdoms",
-                                                   "atlas_people", "atlas_monsters", "atlas_years", "atlas_place", "atlas_realms", "atlas_legends", "atlas_history"}) reach(id);
+                            for (const char* id : {"embark_start", "embark_settlers", "embark_name", "atlas_suggest", "embark_back", "embark_seed", "atlas_more", "atlas_copy", "atlas_paste",
+                                                   "atlas_place", "atlas_realms", "atlas_legends", "atlas_history", "atlas_options"}) reach(id);
+                            // The settings: the first ones at once, all the peoples by scrolling.
+                            element("atlas_choices")->SetProperty("display", "block");
+                            element("atlas_choices")->SetScrollTop(0);
+                            element("atlas_text")->SetProperty("display", "none");
+                            context->Update();
+                            for (const char* id : {"atlas_threat", "atlas_monsters", "atlas_wildlife", "atlas_size", "atlas_kingdoms", "atlas_people", "atlas_years", "atlas_plain"}) reach(id);
+                            for (int race = 0; race < 24; ++race) {
+                                const auto id = "atlas_race_" + std::to_string(race);
+                                element(id.c_str())->ScrollIntoView();
+                                context->Update();
+                                reach(id.c_str());
+                            }
+                            element("atlas_choices")->SetProperty("display", "none");
+                            element("atlas_text")->SetProperty("display", "block");
+                            context->Update();
                             int x = 0, y = 0;
                             const auto corner = map->GetAbsoluteOffset(Rml::BoxArea::Content);
                             const auto box = map->GetBox().GetSize(Rml::BoxArea::Content);
@@ -300,7 +315,7 @@ int main(int argc, char** argv) {
                             element("atlas_view")->SetProperty("display", "flex");
                             element("atlas_setup")->SetProperty("display", "none");
                             context->Update();
-                            reach("atlas_home"); reach("atlas_close");
+                            reach("atlas_home"); reach("atlas_share"); reach("atlas_close");
                         }
                         element("atlas_screen")->SetProperty("display", "none");
                         const auto mesh = LineChart::Build({{{0, {{0, 0}, {1, 1}}}}, {}, {}, {}}, {200, 100});

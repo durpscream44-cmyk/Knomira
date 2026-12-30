@@ -260,12 +260,21 @@
     .atlas_entry { display: block; position: relative; padding-left: 22px; margin: 0px 0px 8px 0px; }
     .atlas_swatch { display: block; position: absolute; left: 0px; top: 3px; width: 14px; height: 14px; border: 1px #101010; }
     .atlas_name { display: block; font-size: 15px; line-height: 20px; color: #faf0dd; }
+    .atlas_like { display: block; font-size: 13px; line-height: 17px; color: #e3c27a; }
     .atlas_small { display: block; font-size: 13px; line-height: 17px; color: #b9c8c4; }
     #atlas_foot { display: block; position: absolute; left: 12px; right: 12px; top: 90vh; height: 84px; }
     .atlas_row { display: flex; flex-direction: row; position: absolute; left: 0px; right: 0px; top: 0px; height: 42px; }
     #atlas_row2 { top: 42px; }
     #atlas_screen button { display: block; flex: 1; width: auto; min-height: 0px; height: 34px; line-height: 20px; box-sizing: border-box; margin: 4px 3px 0px 3px; padding: 5px 4px; font-size: 14px; white-space: nowrap; overflow: hidden; }
     #atlas_tabs button { margin-top: 0px; }
+    #atlas_choices { display: none; position: absolute; left: 0px; right: 0px; top: 40px; bottom: 0px; overflow-y: auto; padding: 4px 8px; background-color: #101b20; }
+    #atlas_choices scrollbarvertical { width: 12px; }
+    #atlas_choices scrollbarvertical slidertrack { width: 12px; background-color: #101b20; }
+    #atlas_choices scrollbarvertical sliderbar { width: 12px; min-height: 30px; background-color: #bc9760; }
+    .atlas_grid { display: flex; flex-direction: row; flex-wrap: wrap; width: 100%; }
+    #atlas_screen .atlas_grid button { flex: 0 0 auto; width: 48%; height: 28px; line-height: 18px; margin: 2px 1% 2px 1%; padding: 3px 2px; font-size: 12px; }
+    #atlas_screen .atlas_grid button.atlas_off { background-color: #2a2424; color: #9c8c86; }
+    #atlas_screen .atlas_grid button.atlas_much { background-color: #3f6b4c; }
     #atlas_screen button.atlas_on { background-color: #3f6b4c; border-color: #e4bd78; }
     #atlas_screen #embark_start { background-color: #5d7a45; }
     #atlas_screen #embark_start.atlas_no { background-color: #4a3530; color: #b9a29c; }
@@ -590,22 +599,61 @@
         <button id="atlas_realms">Kingdoms</button>
         <button id="atlas_legends">Legends</button>
         <button id="atlas_history">History</button>
+        <button id="atlas_options">Settings</button>
       </div>
       <div id="atlas_text"></div>
+      <div id="atlas_choices">
+        <div class="atlas_grid">
+          <button id="atlas_threat">Threat</button>
+          <button id="atlas_monsters">Monsters</button>
+          <button id="atlas_wildlife">Wildlife</button>
+          <button id="atlas_size">Size</button>
+          <button id="atlas_kingdoms">Kingdoms</button>
+          <button id="atlas_people">Towns</button>
+          <button id="atlas_years">History</button>
+          <button id="atlas_plain">Usual settings</button>
+        </div>
+        <div id="atlas_threat_text" class="atlas_text"></div>
+        <div class="atlas_head">Who lives in this world</div>
+        <div class="atlas_grid">
+          <button id="atlas_race_0">Race</button>
+          <button id="atlas_race_1">Race</button>
+          <button id="atlas_race_2">Race</button>
+          <button id="atlas_race_3">Race</button>
+          <button id="atlas_race_4">Race</button>
+          <button id="atlas_race_5">Race</button>
+          <button id="atlas_race_6">Race</button>
+          <button id="atlas_race_7">Race</button>
+          <button id="atlas_race_8">Race</button>
+          <button id="atlas_race_9">Race</button>
+          <button id="atlas_race_10">Race</button>
+          <button id="atlas_race_11">Race</button>
+          <button id="atlas_race_12">Race</button>
+          <button id="atlas_race_13">Race</button>
+          <button id="atlas_race_14">Race</button>
+          <button id="atlas_race_15">Race</button>
+          <button id="atlas_race_16">Race</button>
+          <button id="atlas_race_17">Race</button>
+          <button id="atlas_race_18">Race</button>
+          <button id="atlas_race_19">Race</button>
+          <button id="atlas_race_20">Race</button>
+          <button id="atlas_race_21">Race</button>
+          <button id="atlas_race_22">Race</button>
+          <button id="atlas_race_23">Race</button>
+        </div>
+      </div>
     </div>
     <div id="atlas_foot">
       <div id="atlas_setup">
         <div class="atlas_row">
           <button id="embark_seed">World</button>
-          <button id="atlas_size">Size</button>
-          <button id="atlas_kingdoms">Kingdoms</button>
-          <button id="atlas_people">Towns</button>
-          <button id="atlas_monsters">Monsters</button>
-          <button id="atlas_years">History</button>
+          <button id="atlas_more">50 years more</button>
+          <button id="atlas_copy">Copy world code</button>
+          <button id="atlas_paste">Paste code or word</button>
+          <button id="atlas_suggest">Suggest a place</button>
         </div>
         <div id="atlas_row2" class="atlas_row">
           <button id="embark_back">Back to main menu</button>
-          <button id="atlas_suggest">Suggest a place</button>
           <button id="embark_name">Colony name</button>
           <button id="embark_settlers">Starting settlers</button>
           <button id="embark_start">Start colony</button>
@@ -613,6 +661,7 @@
       </div>
       <div id="atlas_view" class="atlas_row">
         <button id="atlas_home">Back to my colony</button>
+        <button id="atlas_share">Copy world code</button>
         <button id="atlas_close">Close (M or Esc)</button>
       </div>
     </div>

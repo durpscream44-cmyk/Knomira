@@ -203,7 +203,7 @@ void NeighborManager::adopt()
 	for ( const auto& near : world.neighbors() )
 	{
 		const auto& realm  = world.realms().at( near.realm );
-		const bool goblins = realm.folk == Overworld::Goblins;
+		const bool goblins = realm.foe;
 		if ( count[goblins] >= Near || ( goblins && GameState::peaceful ) ) continue;
 		++count[goblins];
 		NeighborKingdom nk;
@@ -258,7 +258,7 @@ void NeighborManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 			// As many raids a year as five kingdoms would send, however many there are.
 			int raiders = 0;
 			for ( const auto& one : m_kingdoms ) raiders += one.type == KingdomType::GOBLIN;
-			kingdom.nextRaid = GameState::tick + Global::util->ticksPerDayRandomized( 10 ) * Global::util->daysPerSeason * 4 * qBound( 1, raiders, Near ) / Near;
+			kingdom.nextRaid = GameState::tick + Global::util->ticksPerDayRandomized( 10 ) * Global::util->daysPerSeason * 4 * qBound( 1, raiders, Near ) / Near * Overworld::calm( g->overworld()->settings().threat );
 		}
 	}
 }

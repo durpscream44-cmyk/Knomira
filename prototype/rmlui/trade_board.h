@@ -5,6 +5,8 @@
 #include "../../src/base/db.h"
 #include "../../src/game/gnometrader.h"
 #include "../../src/game/trade.h"
+#include "../../src/game/overworld.h"
+#include "../../src/game/game.h"
 #include "../../src/gui/strings.h"
 
 struct TradeBoard {
@@ -27,15 +29,21 @@ struct TradeBoard {
         const auto of = S::s("$MaterialName_" + material), what = S::s("$ItemName_" + item);
         return upper(grade + (what.contains(of,Qt::CaseInsensitive) ? what : of + " " + what));
     }
-    static QString wareName(const TraderItem& ware) { return ware.type == "Animal" ? upper(ware.gender.toLower() + " " + S::s("$CreatureName_" + ware.itemSID)) : name(ware.itemSID,ware.materialSID); }
+    static QString wareName(const TraderItem& ware) { return ware.type == "Animal" ? upper(ware.gender.toLower() + " " + S::s("$CreatureName_" + ware.itemSID)) : name(ware.itemSID,ware.materialSID,ware.quality ? ware.quality : 2); }
     static QString hours(quint64 ticks) { const int hours = int((ticks + 599) / 600); return hours > 48 ? QString("%1 days").arg((hours + 12) / 24) : QString("%1 hours").arg(hours); }
 
     static QString status(Game* game) {
         auto* trade = game->trade();
         if (!trade->stall()) return "No market stall. Build one (Build, Misc), then a merchant comes about every ten days.";
         if (const auto* merchant = trade->merchant())
-            return QString("%1 sells %2. Leaves in %3. Can still spend %4.").arg(merchant->name(),Trade::kindOf(*merchant),hours(merchant->leavesOn() > GameState::tick ? merchant->leavesOn() - GameState::tick : 0)).arg(trade->purse());
+            return QString("%1%2 sells %3. Leaves in %4. Can spend %5.").arg(merchant->name(),trade->origin().isEmpty() ? QString() : " from " + trade->origin().section(',',0,0),Trade::kindOf(*merchant),hours(merchant->leavesOn() > GameState::tick ? merchant->leavesOn() - GameState::tick : 0)).arg(trade->purse());
         if (const auto* visitor = trade->visitor()) return visitor->leaving() ? "The merchant is leaving." : "A merchant is on his way to the stall.";
+        const auto& world = *game->overworld();
+        if (trade->coming() >= 0 && trade->coming() < world.towns().size() && trade->nextVisit() > GameState::tick) {
+            const auto& town = world.towns()[trade->coming()];
+            const bool stop = trade->via() >= 0 && trade->via() < world.towns().size();
+            return QString("A caravan from %1%2 is due in %3.").arg(town.name,stop ? ", by way of " + world.towns()[trade->via()].name + "," : QString(),hours(trade->nextVisit() - GameState::tick));
+        }
         return trade->nextVisit() > GameState::tick ? QString("The next merchant comes in about %1.").arg(hours(trade->nextVisit() - GameState::tick)) : QString("A merchant comes soon.");
     }
 
@@ -51,6 +59,8 @@ struct TradeBoard {
             cell("trade_extra",crafts.extra ? QString("Extra in store: %1").arg(crafts.extra) : QString("Extra in store: none"),220,crafts.active && crafts.extra ? G::On : G::Off),
             cell("trade_trees",QString("Trees to leave: %1 (").arg(crafts.trees) + (dorm ? QString("now %1)").arg(standing) : QString("no dorm yet)")),290,standing > crafts.trees ? G::On : G::Warn)}});
         auto* merchant = trade->merchant();
+        if (merchant && !trade->origin().isEmpty())
+            out.push_back({"origin",G::Top,"head",{cell("","From " + trade->origin() + (trade->via() >= 0 ? ", by way of " + game->overworld()->towns().value(trade->via()).name : QString()) + ". " + (trade->needs().isEmpty() ? QString("They lack nothing.") : "They need " + Trade::inWords(trade->needs()) + ", and pay 40% more for it."),950,G::Label)}});
         if (merchant) {
             out.push_back({"wares",G::Body,"head",{cell("","He sells",410,G::Label),cell("","Price",100,G::Label),cell("","Has",100,G::Label),cell("","",340,G::Label)}});
             const auto& stock = merchant->inventory();
@@ -60,7 +70,7 @@ struct TradeBoard {
                 any = true;
                 const int price = trade->price(i);
                 const auto style = [&](int amount) { return trade->credit() >= price * amount && stock.at(i).amount >= amount ? G::Button : G::Off; };
-                out.push_back({"ware:" + std::to_string(i),G::Body,"member",{cell("",wareName(stock.at(i)),410,G::Label),cell("",QString::number(price),100,G::Label),cell("",QString::number(stock.at(i).amount),100,G::Label),
+                out.push_back({"ware:" + std::to_string(i),G::Body,"member",{cell("",wareName(stock.at(i)) + (stock.at(i).maker.isEmpty() ? QString() : " from " + stock.at(i).maker),410,G::Label),cell("",QString::number(price),100,G::Label),cell("",QString::number(stock.at(i).amount),100,G::Label),
                     cell("buy_1","Buy 1",100,style(1)),cell("buy_10","Buy 10",120,style(10)),cell("buy_all","Buy all",120,style(stock.at(i).amount))}});
             }
             if (!any) out.push_back({"none",G::Body,"info",{cell("","Everything is sold.",950,G::Label)}});
@@ -70,7 +80,7 @@ struct TradeBoard {
         int shown = 0;
         for (const auto& good : goods) {
             if (++shown > MostGoods) break;
-            G::Row row{key(good),G::Body,"member",{cell("",name(good.item,good.material,good.quality),410,good.trade ? G::On : G::Label),cell("",QString::number(good.value),100,G::Label),cell("",QString::number(good.count),100,G::Label)}};
+            G::Row row{key(good),G::Body,"member",{cell("",name(good.item,good.material,good.quality) + (good.wanted ? " (needed)" : ""),410,good.trade || good.wanted ? G::On : G::Label),cell("",QString::number(good.value),100,G::Label),cell("",QString::number(good.count),100,G::Label)}};
             const auto style = merchant && trade->purse() >= good.value ? G::Button : G::Off;
             row.cells.push_back(cell("sell_1","Sell 1",100,style));
             row.cells.push_back(cell("sell_10","Sell 10",120,good.count >= 10 ? style : G::Off));

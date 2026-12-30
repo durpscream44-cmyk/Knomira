@@ -26,16 +26,13 @@ QString Overworld::pick( const QStringList& words )
 
 QString Overworld::townName( Folk folk )
 {
-	static const QStringList first { "Elm", "Oak", "Copper", "Barrow", "Thistle", "Moss", "Fern", "Amber", "Stone", "Mill", "Honey", "Hollow", "Bramble", "Clover", "Lantern", "Cinder", "Apple", "Silver", "Winter", "Kettle", "Badger", "Heather", "Willow", "Tinker", "Marrow", "Raven", "Salt", "Dusk", "Bright", "Alder" };
-	static const QStringList last { "brook", "ford", "wick", "ham", "dale", "hollow", "stead", "bridge", "gate", "burrow", "haven", "field", "moor", "well", "fell", "watch", "rest", "march", "cross", "ton" };
-	static const QStringList rough { "Gra", "Zog", "Mur", "Skar", "Ruk", "Vash", "Nag", "Ghol", "Drub", "Krath", "Ush", "Bol", "Thrag", "Snik", "Urz", "Gash", "Hruk", "Yag", "Dur", "Mog" };
-	static const QStringList tail { "gash", "nar", "duk", "mok", "rend", "ashar", "zug", "gol", "thak", "burz", "nak", "lug", "gar", "ruk", "mauth", "dush" };
+	const auto& speech = Speech::table().at( People::table().at( folk ).speech );
 	QSet<QString> used;
 	for ( const auto& town : m_towns ) used.insert( town.name );
 	QString name;
 	for ( int i = 0; i < 30; ++i )
 	{
-		const auto a = pick( folk == Goblins ? rough : first ), b = pick( folk == Goblins ? tail : last );
+		const auto a = pick( speech.townFirst ), b = pick( speech.townLast );
 		if ( a.toLower() == b ) continue;
 		name = a + b;
 		if ( !used.contains( name ) ) return name;
@@ -49,29 +46,24 @@ QString Overworld::townName( Folk folk )
 
 QString Overworld::personName( Folk folk )
 {
-	static const QStringList first { "Bartle", "Dimble", "Fizz", "Wilda", "Tansy", "Orrin", "Hob", "Nettie", "Quill", "Marta", "Jory", "Pim", "Rosalin", "Tobin", "Edda", "Corwin", "Ysolde", "Bram", "Odette", "Alaric", "Merry", "Gideon", "Hazel", "Lucan", "Wren", "Ambrose", "Isolde", "Percy", "Brunhild", "Osric" };
-	static const QStringList house { "Copperkettle", "Underhill", "Thornwood", "Brightwater", "Ironbottom", "Fairweather", "Goldleaf", "Pennywhistle", "Stonemantle", "Blackbarrow", "Lampwick", "Deepwell", "Hartsong", "Mossbeard", "Greycloak", "Oakenshaw", "Larkspur", "Nightingale", "Tallow", "Ashford" };
-	static const QStringList rough { "Grukk", "Zarna", "Mogg", "Skarn", "Uzga", "Vrak", "Snagga", "Drogh", "Hurza", "Krell", "Nazg", "Bolga", "Thrug", "Yazra", "Gorm", "Rhuk" };
-	static const QStringList clan { "Bonegnaw", "Red-Hand", "Skullsplit", "Ash-Eater", "Ironfang", "Blacktooth", "Wolfkin", "Rotmaw", "Half-Ear", "Stormcaller", "Man-Bane", "Nine-Fingers" };
-	return folk == Goblins ? pick( rough ) + " " + pick( clan ) : pick( first ) + " " + pick( house );
+	const auto& speech = Speech::table().at( People::table().at( folk ).speech );
+	const auto first   = pick( speech.first ); // in this order on every machine
+	return first + " " + pick( speech.last );
 }
 
-QString Overworld::realmName( Folk folk, QString& people )
+QString Overworld::realmName( Folk folk, QString& people, int rank )
 {
-	static const QStringList a { "El", "Bran", "Cor", "Thal", "Wen", "Ald", "Mar", "Os", "Dun", "Fal", "Hel", "Ist", "Kar", "Lor", "Nor", "Per", "Rav", "Sel", "Tar", "Val" };
-	static const QStringList b { "mar", "oria", "wick", "dor", "land", "eth", "mere", "ovia", "ion", "gard", "wen", "ia" };
-	static const QStringList c { "Zar", "Grim", "Mok", "Ur", "Drak", "Gnash", "Khaz", "Shug", "Vor", "Brak" };
-	static const QStringList d { "gul", "ruk", "dash", "mog", "nak", "goth", "zul", "bur" };
-	static const QStringList crown { "Kingdom of %1", "Realm of %1", "Crown of %1", "Duchy of %1", "League of %1", "Principality of %1" };
-	static const QStringList horde { "%1 Horde", "Clans of %1", "%1 Warhost", "Tribes of %1", "Dominion of %1" };
-	for ( int i = 0; i < 60; ++i )
+	const auto& speech = Speech::table().at( People::table().at( folk ).speech );
+	const bool known   = !people.isEmpty(); // then it only gets another title
+	for ( int i = 0; i < 60 && !known; ++i )
 	{
-		people    = folk == Goblins ? pick( c ) + pick( d ) : pick( a ) + pick( b );
+		people    = pick( speech.realmFirst );
+		people += pick( speech.realmLast );
 		bool used = false;
 		for ( const auto& realm : m_realms ) used |= realm.people == people;
 		if ( !used ) break;
 	}
-	return QString( "the " ) + pick( folk == Goblins ? horde : crown ).arg( people );
+	return QString( "the " ) + pick( speech.titles[qBound( 0, rank, 3 )] ).arg( people );
 }
 
 QString Overworld::relicName()
@@ -158,7 +150,7 @@ double noise( quint32 seed, double x, double y, double size )
 
 void Overworld::raise()
 {
-	static const int sizes[3][2] = { { 48, 30 }, { 64, 40 }, { 96, 60 } };
+	static const int sizes[5][2] = { { 48, 30 }, { 64, 40 }, { 96, 60 }, { 128, 80 }, { 40, 25 } };
 	m_width  = sizes[m_settings.size][0];
 	m_height = sizes[m_settings.size][1];
 	const int cells = m_width * m_height;
@@ -256,10 +248,12 @@ double Overworld::fertility( int x, int y ) const
 
 double Overworld::room( const Town& town ) const
 {
-	// Goblins live well enough where nobody else would.
+	// Everyone lives better at home than a stranger would.
 	const auto here   = land( town.x, town.y );
-	const double rich = fertility( town.x, town.y ) + ( m_realms.value( town.realm ).folk == Goblins && here != Plain && here != Forest ? .1 : 0 );
-	return 300 + 3200 * rich * ( m_realms.value( town.realm ).capital >= 0 && &m_towns[m_realms[town.realm].capital] == &town ? 1.8 : 1 );
+	const auto folk   = m_realms.at( town.realm ).folk;
+	const bool native = here != Plain && QString( People::table().at( folk ).lands ).contains( QLatin1Char( char( here ) ) );
+	const double rich = fertility( town.x, town.y ) + ( native ? ( here == Forest ? .25 : .35 ) : 0 );
+	return ( 300 + 3200 * rich ) * all( town, &Trait::room ) * ( folk == People::undead() ? .8 : 1 ) * ( m_realms.at( town.realm ).capital >= 0 && &m_towns.at( m_realms.at( town.realm ).capital ) == &town ? 1.8 : 1 );
 }
 
 int Overworld::gap( int x, int y ) const
@@ -353,6 +347,7 @@ int Overworld::build( int realm, int x, int y, double people )
 	town.founded = m_year;
 	town.people  = people;
 	town.wealth  = people;
+	roll( m_dice, town );
 	m_towns.append( town );
 	return int( m_towns.size() ) - 1;
 }
@@ -369,15 +364,17 @@ int Overworld::crown( int realm, const QString& house )
 	return m_realms[realm].ruler = int( m_figures.size() ) - 1;
 }
 
-int Overworld::found( Folk folk, int x, int y )
+int Overworld::found( Folk folk, bool foe, int x, int y )
 {
 	Realm realm;
 	realm.name    = realmName( folk, realm.people );
 	realm.folk    = folk;
+	realm.foe     = foe;
 	realm.founded = m_year;
-	realm.temper  = folk == Goblins ? 55 + m_dice.roll( 45 ) : 10 + m_dice.roll( 60 );
+	realm.temper  = foe ? 55 + m_dice.roll( 45 ) : 10 + m_dice.roll( 60 );
 	const auto here = land( x, y );
 	realm.craft   = here == Hills || here == Mountain ? 3 : here == Forest ? 2 : here == Plain ? ( m_dice.roll( 2 ) ? 1 : 4 ) : 0;
+	roll( m_dice, realm );
 	m_realms.append( realm );
 	const int id = int( m_realms.size() ) - 1;
 	m_realms[id].capital = build( id, x, y, 250 + m_dice.roll( 200 ) );
@@ -385,19 +382,37 @@ int Overworld::found( Folk folk, int x, int y )
 	return id;
 }
 
-bool Overworld::newTribe( Folk folk )
+bool Overworld::newTribe( bool foe )
 {
-	// Goblins like it rough, gnomes green.
+	const auto folk = some( foe );
+	if ( folk < 0 ) return false;
+	// The dead rise where a town died.
+	if ( folk == People::undead() )
+	{
+		QList<int> graves;
+		for ( int t = 0; t < m_towns.size(); ++t )
+			if ( m_towns[t].ruined >= 0 && m_towns[t].ruined < m_year - 8 && gap( m_towns[t].x, m_towns[t].y ) >= 3 ) graves.append( t );
+		if ( !graves.isEmpty() && m_dice.chance( .7 ) )
+		{
+			const int t   = graves.at( m_dice.roll( int( graves.size() ) ) );
+			const int id  = found( folk, foe, m_towns[t].x, m_towns[t].y );
+			auto& town    = m_towns[m_realms[id].capital];
+			const int ago = m_year - m_towns[t].ruined;
+			tell( Founding, 3, QString( "The dead of %1 rose, %2 years after its end, and %3 led them. They call the place %4 now, and themselves %5." ).arg( m_towns[t].name ).arg( ago ).arg( m_figures[m_realms[id].ruler].name, town.name, m_realms[id].name ), id, -1, m_realms[id].capital );
+			return true;
+		}
+	}
+	// To their own kind of land, if there is any left.
+	const QString homeland = People::table().at( folk ).lands;
 	double best = 0;
 	int bx = -1, by = -1;
 	for ( int i = 0; i < 80; ++i )
 	{
 		const int x = 1 + m_dice.roll( m_width - 2 ), y = 1 + m_dice.roll( m_height - 2 );
-		if ( land( x, y ) == Sea || land( x, y ) == Mountain ) continue;
+		if ( land( x, y ) == Sea || ( land( x, y ) == Mountain && !homeland.contains( '^' ) ) ) continue;
 		const int away = gap( x, y );
 		if ( away < 4 ) continue;
-		const bool rough   = land( x, y ) == Hills || land( x, y ) == Swamp || land( x, y ) == Tundra || land( x, y ) == Desert;
-		const double score = ( folk == Goblins ? ( rough ? 1.2 : .6 ) : fertility( x, y ) ) + qMin( away, 14 ) * .08 + m_dice.unit() * .1;
+		const double score = ( homeland.contains( QLatin1Char( char( land( x, y ) ) ) ) ? 1.25 : .35 + fertility( x, y ) * .3 ) + qMin( away, 14 ) * .08 + m_dice.unit() * .1;
 		if ( score > best ) { best = score; bx = x; by = y; }
 	}
 	if ( bx < 0 )
@@ -414,10 +429,12 @@ bool Overworld::newTribe( Folk folk )
 		Realm realm;
 		realm.name    = realmName( folk, realm.people );
 		realm.folk    = folk;
+		realm.foe     = foe;
 		realm.founded = m_year;
-		realm.temper  = folk == Goblins ? 55 + m_dice.roll( 45 ) : 10 + m_dice.roll( 60 );
+		realm.temper  = foe ? 55 + m_dice.roll( 45 ) : 10 + m_dice.roll( 60 );
 		realm.capital = prey;
 		realm.rest    = 8;
+		roll( m_dice, realm );
 		m_realms.append( realm );
 		const int id        = int( m_realms.size() ) - 1;
 		m_towns[prey].realm = id;
@@ -425,7 +442,7 @@ bool Overworld::newTribe( Folk folk )
 		tell( Founding, 3, QString( "%1 seized %2 from %3 and founded %4 there." ).arg( m_figures[m_realms[id].ruler].name, m_towns[prey].name, m_realms[loser].name, m_realms[id].name ), id, loser, prey );
 		return true;
 	}
-	const int id     = found( folk, bx, by );
+	const int id     = found( folk, foe, bx, by );
 	const auto& town = m_towns[m_realms[id].capital];
 	tell( Founding, 3, QString( "%1 founded %2 in %3." ).arg( m_figures[m_realms[id].ruler].name, m_realms[id].name, town.name ), id, -1, m_realms[id].capital );
 	return true;
@@ -494,8 +511,9 @@ void Overworld::bury( int figure, const QString& how )
 void Overworld::populate()
 {
 	// Before anyone counted the years.
-	const int great = 1 + m_settings.monsters, wild = ( 3 + 4 * m_settings.monsters ) * ( m_settings.size + 2 ) / 3;
-	for ( int i = 0; i < great; ++i ) addBeast( true );
+	// None, or a few more on more land.
+	const int all = great() < 0 ? 0 : 1 + great(), wild = great() < 0 ? 0 : ( 3 + 4 * great() ) * ( m_width + 32 ) / 96 + 1;
+	for ( int i = 0; i < all; ++i ) addBeast( true );
 	for ( int i = 0; i < wild; ++i ) addBeast( false );
 	for ( int i = 0; i < m_beasts.size(); ++i )
 		if ( m_beasts[i].state == 1 )
@@ -503,32 +521,420 @@ void Overworld::populate()
 	std::sort( m_events.begin(), m_events.end(), []( const Event& a, const Event& b ) { return a.year < b.year; } );
 	for ( auto& event : m_events ) event.text[0] = event.text[0].toUpper();
 	m_year = 1;
-	for ( int i = 0; i < m_settings.kingdoms; ++i ) newTribe( i % 5 == 1 || i % 5 == 3 ? Goblins : Gnomes );
+	const double share = foes( m_settings.threat );
+	for ( int i = 0; i < m_settings.kingdoms; ++i ) newTribe( int( ( i + 1 ) * share + .3 ) > int( i * share + .3 ) );
 }
 
 void Overworld::generate( const Settings& settings )
 {
 	*this      = Overworld();
 	m_settings = settings;
-	m_settings.size     = qBound( 0, settings.size, 2 );
+	m_settings.size     = qBound( 0, settings.size, 4 );
 	m_settings.kingdoms = qBound( MinKingdoms, settings.kingdoms, MaxKingdoms );
 	m_settings.years    = qBound( 0, settings.years, MaxYears );
-	m_settings.monsters = qBound( 0, settings.monsters, 2 );
+	m_settings.monsters = qBound( 0, settings.monsters, 3 );
+	m_settings.threat   = qBound( 0, settings.threat, 4 );
+	m_settings.wildlife = qBound( 0, settings.wildlife, 3 );
 	m_settings.people   = qBound( 0, settings.people, 2 );
 	m_dice.state        = quint64( settings.seed ) * 2654435761ull + 11;
 	raise();
 	populate();
 	for ( int i = 0; i < m_settings.years * 4; ++i ) step();
 	// There is always someone to trade with, someone to fear, and something that sleeps.
-	int folk[2] = { 0, 0 };
+	int side[2] = { 0, 0 };
 	for ( const auto& realm : m_realms )
-		if ( realm.fell < 0 ) ++folk[realm.folk];
-	for ( const auto kind : { Gnomes, Goblins } )
-		for ( int n = folk[kind]; n < qMax( 1, m_settings.kingdoms / 4 ); ++n ) newTribe( kind );
+		if ( realm.fell < 0 && !realm.hub ) ++side[realm.foe];
+	const double foesShare = foes( m_settings.threat );
+	for ( const bool foe : { false, true } )
+	{
+		const double part = foe ? foesShare : 1 - foesShare;
+		for ( int n = side[foe]; part > 0 && n < qMax( 1, int( m_settings.kingdoms * part * .6 ) ); ++n ) newTribe( foe );
+	}
 	bool sleeper = false;
 	for ( const auto& beast : m_beasts ) sleeper |= beast.state == 1;
-	if ( !sleeper ) addBeast( true );
+	if ( !sleeper && great() >= 0 ) addBeast( true );
+	bool market = false;
+	for ( const auto& realm : m_realms ) market |= realm.hub && realm.fell < 0;
+	if ( !market && newHub() )
+		for ( int i = 0; i < 4; ++i ) caravans();
 	claim();
+}
+
+// ---------------------------------------------------------------- what makes them different
+
+double Overworld::all( const Town& town, double Trait::*what ) const
+{
+	const auto& table = Trait::table();
+	double out        = 1;
+	for ( const auto& mark : town.marks ) out *= table.at( mark.trait ).*what;
+	for ( const auto& mark : m_realms.at( town.realm ).marks ) out *= table.at( mark.trait ).*what;
+	return out;
+}
+
+Overworld::Folk Overworld::some( bool foe )
+{
+	const auto& table = People::table();
+	QHash<int, int> known;
+	for ( const auto& realm : m_realms ) known[realm.folk] += realm.fell < 0;
+	QList<QPair<int, int>> open;
+	int sum = 0;
+	for ( int i = 0; i < table.size(); ++i )
+	{
+		static const int often[] = { 0, 1, 4, 16 };
+		if ( !table.at( i ).weight || !m_settings.folk( i ) || table.at( i ).side == ( foe ? People::Friendly : People::Hostile ) ) continue;
+		sum += qMax( 1, table.at( i ).weight * often[qBound( 0, m_settings.folk( i ), 3 )] * 3 / ( 1 + ( m_settings.folk( i ) == 3 ? 1 : 2 ) * known.value( i ) ) );
+		open.append( { i, sum } );
+	}
+	if ( open.isEmpty() ) return -1;
+	const int point = m_dice.roll( sum );
+	for ( const auto& one : open )
+		if ( point < one.second ) return one.first;
+	return -1;
+}
+
+int Overworld::draw( Dice& dice, Trait::Scope scope, Folk folk, bool foe, const Town& place, const QList<Mark>& has, const char* group, bool passing )
+{
+	const auto& table = Trait::table();
+	const QString of  = group, who = People::table().at( folk ).id;
+	const bool dead   = folk == People::undead();
+	const char here   = inside( place.x, place.y ) ? char( land( place.x, place.y ) ) : char( Sea );
+	bool water        = false;
+	for ( int dy = -1; dy <= 1; ++dy )
+		for ( int dx = -1; dx <= 1; ++dx )
+			if ( inside( place.x + dx, place.y + dy ) ) water |= river( place.x + dx, place.y + dy ) || land( place.x + dx, place.y + dy ) == Sea;
+	// How many have it already: what is common becomes rare, so that neighbors differ.
+	QHash<int, int> known;
+	if ( scope == Trait::Realm )
+	{
+		for ( const auto& realm : m_realms )
+			for ( const auto& mark : realm.marks ) known[mark.trait] += realm.fell < 0;
+	}
+	else
+	{
+		for ( const auto& town : m_towns )
+			for ( const auto& mark : town.marks ) known[mark.trait] += town.ruined < 0;
+	}
+	QList<QPair<int, int>> open;
+	int sum = 0;
+	for ( int i = 0; i < table.size(); ++i )
+	{
+		const auto& trait = table.at( i );
+		if ( trait.scope != scope || trait.weight <= 0 || ( *trait.folk && who != trait.folk ) || ( ( trait.who & Trait::Living ) && dead ) || ( trait.who == Trait::Friendly && foe ) || ( trait.who == Trait::Hostile && !foe ) || ( trait.years > 0 ) != passing || ( !of.isEmpty() && of != trait.group ) ) continue;
+		const QString lands = trait.lands;
+		if ( !lands.isEmpty() && !lands.contains( QLatin1Char( here ) ) && !( water && lands.contains( 'w' ) ) ) continue;
+		bool taken = false;
+		for ( const auto& mark : has ) taken |= QString( table.at( mark.trait ).group ) == trait.group;
+		if ( taken ) continue;
+		const int weight = qMax( 1, trait.weight * 12 / ( 2 + ( scope == Trait::Realm ? 4 : 1 ) * known.value( i ) ) );
+		sum += weight;
+		open.append( { i, sum } );
+	}
+	const int point = dice.roll( sum );
+	for ( const auto& one : open )
+		if ( point < one.second ) return one.first;
+	return -1;
+}
+
+void Overworld::roll( Dice& dice, Realm& realm )
+{
+	Town seat;
+	if ( realm.capital >= 0 && realm.capital < m_towns.size() ) seat = m_towns.at( realm.capital );
+	const auto add = [&]( const char* group ) {
+		const int trait = draw( dice, Trait::Realm, realm.folk, realm.foe, seat, realm.marks, group, false );
+		if ( trait < 0 ) return;
+		realm.marks.append( { trait, -1 } );
+		realm.temper = qBound( 5, realm.temper + Trait::table().at( trait ).temper, 100 );
+	};
+	if ( realm.folk == People::undead() ) add( "dead" );
+	const bool arms = dice.chance( .65 ), ways = dice.chance( .55 );
+	if ( realm.folk != People::undead() && ( dice.chance( .8 ) || ( !arms && !ways ) ) ) add( "hearth" );
+	if ( arms && realm.folk != People::undead() ) add( "arms" );
+	if ( ways ) add( "ways" );
+}
+
+void Overworld::roll( Dice& dice, Town& town )
+{
+	const auto folk = town.realm >= 0 && town.realm < m_realms.size() ? m_realms.at( town.realm ).folk : 0;
+	const bool foe  = town.realm >= 0 && town.realm < m_realms.size() && m_realms.at( town.realm ).foe;
+	const auto add  = [&]( const char* group ) {
+		const int trait = draw( dice, Trait::Town, folk, foe, town, town.marks, group, false );
+		if ( trait >= 0 ) town.marks.append( { trait, -1 } );
+	};
+	const bool place = dice.chance( .5 );
+	if ( dice.chance( .8 ) || !place ) add( "trade" );
+	if ( place ) add( "place" );
+}
+
+bool Overworld::afflict( QList<Mark>& marks, const char* id )
+{
+	const int trait = Trait::find( id );
+	if ( trait < 0 ) return false;
+	const int until = m_year + qMax( 1, Trait::table().at( trait ).years );
+	for ( auto& mark : marks )
+		if ( mark.trait == trait ) { mark.until = until; return false; }
+	marks.append( { trait, until } );
+	return true;
+}
+
+void Overworld::fortunes()
+{
+	const auto& table = Trait::table();
+	const auto over   = [&]( QList<Mark>& marks, const QString& name, int realm, int town ) {
+		for ( int i = int( marks.size() ) - 1; i >= 0; --i )
+		{
+			if ( marks[i].until < 0 || marks[i].until > m_year ) continue;
+			const QString ends = table.at( marks[i].trait ).ends;
+			marks.removeAt( i );
+			if ( !ends.isEmpty() ) tell( Turn, 1, ends.arg( name ), realm, -1, town );
+		}
+	};
+	const auto begin = [&]( QList<Mark>& marks, const Town& place, Trait::Scope scope, const QString& name, int realm, int town ) {
+		const int trait = draw( m_dice, scope, m_realms.at( realm ).folk, m_realms.at( realm ).foe, place, marks, "", true );
+		if ( trait < 0 ) return;
+		marks.append( { trait, m_year + qMax( 1, table.at( trait ).years / 2 + m_dice.roll( table.at( trait ).years + 1 ) ) } );
+		if ( const QString begins = table.at( trait ).begins; !begins.isEmpty() ) tell( Turn, scope == Trait::Realm ? 2 : 1, begins.arg( name ), realm, -1, town );
+	};
+	for ( int t = 0; t < m_towns.size(); ++t )
+	{
+		if ( m_towns[t].ruined >= 0 ) continue;
+		over( m_towns[t].marks, m_towns[t].name, m_towns[t].realm, t );
+		if ( m_dice.chance( .016 ) ) begin( m_towns[t].marks, m_towns[t], Trait::Town, m_towns[t].name, m_towns[t].realm, t );
+	}
+	for ( int i = 0; i < m_realms.size(); ++i )
+	{
+		if ( m_realms[i].fell >= 0 ) continue;
+		over( m_realms[i].marks, m_realms[i].name, i, -1 );
+		if ( m_dice.chance( .014 ) ) begin( m_realms[i].marks, m_towns[m_realms[i].capital], Trait::Realm, m_realms[i].name, i, -1 );
+	}
+}
+
+// A place with as many different neighbors as can be, and with water.
+bool Overworld::newHub()
+{
+	double best = -1;
+	int bx = -1, by = -1;
+	for ( int i = 0; i < 160; ++i )
+	{
+		const int x = 1 + m_dice.roll( m_width - 2 ), y = 1 + m_dice.roll( m_height - 2 );
+		if ( land( x, y ) == Sea || land( x, y ) == Mountain || gap( x, y ) < 3 || beastAt( x, y ) >= 0 ) continue;
+		QSet<int> realms, folks;
+		double near = 0;
+		for ( const auto& town : m_towns )
+		{
+			const int d = qMax( abs( town.x - x ), abs( town.y - y ) );
+			if ( town.ruined >= 0 || d > HubReach ) continue;
+			if ( m_realms.at( town.realm ).hub ) near -= 4; // one market is enough here
+			realms << town.realm;
+			folks << m_realms.at( town.realm ).folk;
+			near += .1;
+		}
+		const double score = realms.size() + folks.size() * .7 + near + fertility( x, y );
+		if ( score > best ) { best = score; bx = x; by = y; }
+	}
+	if ( bx < 0 ) return false;
+	const int folk = some( false ), id = found( folk < 0 ? 0 : folk, false, bx, by );
+	auto& realm  = m_realms[id];
+	auto& town   = m_towns[realm.capital];
+	realm.hub    = true;
+	realm.people = town.name;
+	realm.name   = pick( { "the Trade City of %1", "the Free Port of %1", "the Market City of %1" } ).arg( town.name );
+	realm.temper = 5;
+	realm.craft  = 0;
+	town.people  = 900;
+	town.wealth  = 1800;
+	realm.marks.clear();
+	town.marks.clear();
+	if ( const int trait = Trait::find( "tradecity" ); trait >= 0 ) realm.marks.append( { trait, -1 } );
+	if ( const int trait = Trait::find( "crossroads" ); trait >= 0 ) town.marks.append( { trait, -1 } );
+	if ( settled() ) realm.toPlayer = 40;
+	tell( Founding, 3, QString( "Merchants of many peoples founded %1 in %2, open to all and at war with none." ).arg( realm.name, whereabouts( bx, by ) == town.name ? "the " + landName( land( bx, by ) ).toLower() : whereabouts( bx, by ) ), id, -1, realm.capital );
+	return true;
+}
+
+// Each season a trade city sends out some caravans. What they bring home is what it can sell, to whoever comes, or to the colony.
+void Overworld::caravans()
+{
+	for ( int i = 0; i < m_realms.size(); ++i )
+	{
+		if ( !m_realms.at( i ).hub || m_realms.at( i ).fell >= 0 ) continue;
+		const int home = m_realms.at( i ).capital;
+		// What is not sold in time is given away or rots.
+		auto& stock = m_realms[i].stock;
+		for ( auto& ware : stock ) ware.amount *= .75;
+		stock.removeIf( []( const Ware& ware ) { return ware.amount < .15; } );
+		if ( !m_season || m_realms.at( i ).route.isEmpty() )
+		{
+			// The nearest towns, but not more than two of one kingdom.
+			QList<QPair<int, int>> near;
+			for ( int t = 0; t < m_towns.size(); ++t )
+			{
+				const int d = qMax( abs( m_towns.at( t ).x - m_towns.at( home ).x ), abs( m_towns.at( t ).y - m_towns.at( home ).y ) );
+				if ( t != home && m_towns.at( t ).ruined < 0 && d <= HubReach && !isHub( t ) ) near.append( { d, t } );
+			}
+			std::sort( near.begin(), near.end() );
+			QMap<int, int> each;
+			QList<int> route;
+			for ( const auto& one : near )
+				if ( route.size() < HubTowns && ++each[m_towns.at( one.second ).realm] <= 2 ) route << one.second;
+			m_realms[i].route = route;
+		}
+		const auto route = m_realms.at( i ).route;
+		if ( route.isEmpty() ) continue;
+		for ( int n = 0; n < 3; ++n )
+		{
+			const int t = route.at( m_dice.roll( int( route.size() ) ) );
+			if ( m_towns.at( t ).ruined >= 0 ) continue;
+			if ( m_dice.chance( .012 ) )
+			{
+				m_towns[home].wealth *= .97;
+				tell( Turn, 1, QString( "A caravan from %1 to %2 never arrived." ).arg( m_towns.at( home ).name, m_towns.at( t ).name ), i, m_towns.at( t ).realm, home );
+				continue;
+			}
+			const auto there = market( t );
+			// It brings what they lack, if it has any. Bread ends a hunger sooner.
+			for ( auto& ware : m_realms[i].stock )
+				if ( there.needs.contains( ware.good ) && ware.from != t && ware.amount > .3 )
+				{
+					ware.amount *= .7;
+					if ( ware.good == "food" )
+						for ( auto& mark : m_towns[t].marks )
+							if ( mark.until > m_year && QString( Trait::table().at( mark.trait ).group ) == "food" && *Trait::table().at( mark.trait ).needs ) --mark.until;
+				}
+			const int kinds = qMin( 2, int( there.sells.size() ) );
+			for ( int k = 0; k < kinds; ++k )
+			{
+				const auto good = there.sells.at( ( k + m_dice.roll( int( there.sells.size() ) ) ) % int( there.sells.size() ) );
+				Ware* same      = nullptr;
+				for ( auto& ware : m_realms[i].stock )
+					if ( ware.good == good && ware.from == t ) same = &ware;
+				if ( same ) same->amount = qMin( 3., same->amount + there.volume * .7 );
+				else m_realms[i].stock.append( { good, t, there.volume * .7 } );
+			}
+			m_towns[t].wealth *= 1.015;
+			m_towns[home].wealth += m_towns.at( home ).people * .02;
+		}
+	}
+}
+
+QList<Overworld::Journey> Overworld::journeys( int x, int y ) const
+{
+	QList<Journey> out;
+	const auto direct = travel( x, y );
+	QList<QPair<int, QVector<int>>> hubs;
+	for ( const auto& realm : m_realms )
+		if ( realm.hub && realm.fell < 0 ) hubs.append( { realm.capital, travel( m_towns.at( realm.capital ).x, m_towns.at( realm.capital ).y ) } );
+	for ( int t = 0; t < m_towns.size(); ++t )
+	{
+		const int place = at( m_towns.at( t ).x, m_towns.at( t ).y );
+		Journey one { direct.at( place ), -1 };
+		if ( !isHub( t ) )
+		{
+			int best = one.hours + one.hours * 6 / 10; // sixty percent more is still worth the company and the market
+			for ( const auto& hub : hubs )
+			{
+				const int way = hub.second.at( place ) + 12 + direct.at( at( m_towns.at( hub.first ).x, m_towns.at( hub.first ).y ) );
+				if ( way < best ) { best = way; one = { way, hub.first }; }
+			}
+		}
+		out.append( one );
+	}
+	return out;
+}
+
+void Overworld::rename( int realm, int rank )
+{
+	auto& r        = m_realms[realm];
+	const auto was = r.name;
+	r.rank         = rank;
+	r.name         = realmName( r.folk, r.people, rank );
+	tell( Turn, rank > 1 ? 2 : 1, QString( "%1 had grown. It called itself %2 from then on." ).arg( was, r.name ), realm );
+}
+
+int Overworld::tier( int town ) const
+{
+	const double people = m_towns.at( town ).people;
+	return people < 300 ? 0 : people < 1000 ? 1 : people < 3000 ? 2 : people < 6000 ? 3 : 4;
+}
+
+QString Overworld::tierName( int tier )
+{
+	static const QStringList names { "Hamlet", "Village", "Town", "City", "Great city" };
+	return names.at( qBound( 0, tier, 4 ) );
+}
+
+Overworld::Market Overworld::market( int town ) const
+{
+	static const char* const living[] = { "trinkets cloth", "seeds food", "wood", "ore stone", "animals leather" }; // as KingdomEconomy
+	Market out;
+	const auto& place = m_towns.at( town );
+	const auto& realm = m_realms.at( place.realm );
+	const auto& table = Trait::table();
+	const auto add    = []( QStringList& to, const QStringList& words ) { for ( const auto& word : words ) if ( !to.contains( word ) ) to << word; };
+	// The town first: with little to offer, that is what is left.
+	for ( const auto* marks : { &place.marks, &realm.marks } )
+		for ( const auto& mark : *marks )
+		{
+			add( out.sells, Trait::words( table.at( mark.trait ).sells ) );
+			add( out.needs, Trait::words( table.at( mark.trait ).needs ) );
+		}
+	add( out.sells, Trait::words( living[realm.craft] ) );
+	const auto here = land( place.x, place.y );
+	if ( realm.folk != People::undead() && ( here == Desert || here == Tundra || here == Mountain ) ) add( out.needs, { "food" } );
+	for ( const auto& war : m_wars )
+		if ( war.a == place.realm || war.b == place.realm ) { add( out.needs, { "weapons", "armor" } ); break; }
+	if ( realm.hub )
+	{
+		// Whatever the caravans brought, the most of it first, and what the towns on the way ask for.
+		out.sells.clear();
+		out.needs.clear();
+		QMap<QString, double> much, asked;
+		for ( const auto& ware : realm.stock )
+		{
+			much[ware.good] += ware.amount;
+			if ( !out.from[ware.good].contains( ware.from ) ) out.from[ware.good] << ware.from;
+		}
+		out.sells = much.keys();
+		std::stable_sort( out.sells.begin(), out.sells.end(), [&]( const QString& a, const QString& b ) { return much[a] > much[b]; } );
+		out.sells = out.sells.mid( 0, MostWares + 3 );
+		for ( int t : realm.route )
+			if ( m_towns.at( t ).ruined < 0 && !isHub( t ) )
+				for ( const auto& word : market( t ).needs ) asked[word] += 1;
+		auto wish = asked.keys();
+		std::stable_sort( wish.begin(), wish.end(), [&]( const QString& a, const QString& b ) { return asked[a] > asked[b]; } );
+		for ( const auto& word : wish )
+			if ( out.needs.size() < 3 && !out.sells.contains( word ) ) out.needs << word;
+	}
+	for ( const auto& need : out.needs ) out.sells.removeAll( need );
+	static const double sizes[] = { .5, .75, 1, 1.3, 1.6 };
+	const double trade = all( place, &Trait::trade ), wealth = all( place, &Trait::wealth );
+	out.volume         = qBound( .25, sizes[tier( town )] * trade, 3. );
+	out.purse          = qBound( .3, sizes[tier( town )] * qMin( 1.5, .5 + trade / 2 ) * wealth, 3. );
+	// A few things each, what the town itself is known for first, so that it matters where one goes.
+	if ( !realm.hub ) out.sells = out.sells.mid( 0, trade < .7 ? 2 : MostWares );
+	return out;
+}
+
+Overworld::Host Overworld::host( int realm ) const
+{
+	Host out;
+	const auto& r     = m_realms.at( realm );
+	const auto& table = Trait::table();
+	const auto add    = []( QStringList& to, const QStringList& words ) { for ( const auto& word : words ) if ( !to.contains( word ) ) to << word; };
+	for ( const auto* marks : { &r.marks, &m_towns.at( r.capital ).marks } )
+		for ( const auto& mark : *marks )
+		{
+			const auto& trait = table.at( mark.trait );
+			out.size *= trait.raid;
+			out.gear += trait.gear;
+			add( out.species, Trait::words( trait.sends ) );
+			add( out.loot, Trait::words( trait.sells ) );
+		}
+	if ( out.species.isEmpty() ) out.species = r.folk == People::undead() ? QStringList { "Skeleton", "Zombie" } : QStringList { "Goblin" };
+	static const double more[] = { 1, .8, 1, 1.2, 1.5 };
+	static const int better[]  = { 0, -1, 0, 0, 1 };
+	out.size = qBound( .5, out.size * .9 * more[m_settings.threat], 2.5 );
+	out.gear = qBound( -3, out.gear + better[m_settings.threat], 4 );
+	return out;
 }
 
 // ---------------------------------------------------------------- history
@@ -539,9 +945,11 @@ QList<Overworld::Event> Overworld::step()
 	grow();
 	fight();
 	roam();
+	caravans();
 	if ( ++m_season == 4 )
 	{
 		m_season = 0;
+		fortunes();
 		rule();
 		deal();
 		craft();
@@ -568,11 +976,16 @@ void Overworld::grow()
 	for ( auto& town : m_towns )
 	{
 		if ( town.ruined >= 0 ) continue;
-		town.people += town.people * .009 * ( 1 - town.people / room( town ) );
-		town.wealth += ( town.people * living[m_realms[town.realm].craft] * ( m_realms[town.realm].rest ? .8 : 1.1 ) - town.wealth ) * .03;
-		if ( town.people > 900 && m_dice.chance( .0006 ) )
+		double toll = 0;
+		for ( const auto& mark : town.marks ) toll += Trait::table().at( mark.trait ).toll;
+		for ( const auto& mark : m_realms.at( town.realm ).marks ) toll += Trait::table().at( mark.trait ).toll;
+		town.people += town.people * ( .009 * ( 1 - town.people / room( town ) ) - toll );
+		town.people = qMax( town.people, 60. );
+		town.wealth += ( town.people * all( town, &Trait::wealth ) * living[m_realms[town.realm].craft] * ( m_realms[town.realm].rest ? .8 : 1.1 ) - town.wealth ) * .03;
+		if ( town.people > 900 && m_realms.at( town.realm ).folk != People::undead() && m_dice.chance( .0006 ) )
 		{
 			town.people *= .65 + m_dice.unit() * .2;
+			afflict( town.marks, "sickness" );
 			tell( Plague, 1, QString( "A plague emptied the streets of %1." ).arg( town.name ), town.realm, -1, int( &town - m_towns.data() ) );
 		}
 	}
@@ -584,19 +997,20 @@ void Overworld::grow()
 	{
 		auto& realm = m_realms[i];
 		if ( realm.rest ) --realm.rest;
-		if ( realm.fell >= 0 || alive >= full * ( townsOf( i ) < 2 ? 2 : 1 ) || !m_dice.chance( .035 ) ) continue;
+		if ( realm.fell >= 0 || realm.hub || alive >= full * ( townsOf( i ) < 2 ? 2 : 1 ) || !m_dice.chance( .035 ) ) continue;
 		QList<int> own;
 		for ( int t = 0; t < m_towns.size(); ++t )
 			if ( m_towns[t].realm == i && m_towns[t].ruined < 0 && m_towns[t].people > 550 ) own.append( t );
 		if ( own.isEmpty() ) continue;
 		const int from = own.at( m_dice.roll( int( own.size() ) ) );
+		const QString homeland = People::table().at( realm.folk ).lands;
 		double best = .3;
 		int bx = -1, by = -1;
 		for ( int n = 0; n < 24; ++n )
 		{
 			const int x = m_towns[from].x + m_dice.roll( 17 ) - 8, y = m_towns[from].y + m_dice.roll( 17 ) - 8;
-			if ( !inside( x, y ) || land( x, y ) == Sea || land( x, y ) == Mountain || gap( x, y ) < 3 || beastAt( x, y ) >= 0 ) continue;
-			const double score = fertility( x, y ) + m_dice.unit() * .3;
+			if ( !inside( x, y ) || land( x, y ) == Sea || ( land( x, y ) == Mountain && !homeland.contains( '^' ) ) || gap( x, y ) < 3 || beastAt( x, y ) >= 0 ) continue;
+			const double score = fertility( x, y ) + m_dice.unit() * .3 + ( homeland.contains( QLatin1Char( char( land( x, y ) ) ) ) ? .45 : 0 );
 			if ( score > best ) { best = score; bx = x; by = y; }
 		}
 		if ( bx < 0 ) continue;
@@ -611,6 +1025,13 @@ void Overworld::grow()
 			town.realm  = i;
 			town.ruined = -1;
 			town.people = town.wealth = 150;
+			town.marks.clear();
+			roll( m_dice, town );
+			if ( const int ashes = Trait::find( "burned" ); ashes >= 0 && m_dice.chance( .5 ) )
+			{
+				town.marks.removeIf( []( const Mark& mark ) { return QString( Trait::table().at( mark.trait ).group ) == "place"; } );
+				town.marks.append( { ashes, -1 } );
+			}
 			tell( Founding, 1, QString( "Settlers from %1 rebuilt the ruins of %2." ).arg( m_towns[from].name, town.name ), i, -1, ruin );
 		}
 		else
@@ -639,16 +1060,59 @@ void Overworld::rule()
 			m_figures[next].role  = 2;
 			m_figures[next].deeds = 1;
 			m_realms[i].temper    = qMin( 100, m_realms[i].temper + 30 );
+			afflict( m_realms[i].marks, "tyranny" );
 			tell( Ruler, 2, QString( "%1 murdered %2 and took the throne of %3." ).arg( m_figures[next].name, m_figures[old].name, m_realms[i].name ), i );
 		}
 		else if ( age )
 		{
 			bury( old, "died of old age" );
 			const bool tyrant = m_figures[old].role == 2;
-			const int next    = crown( i, m_dice.chance( .8 ) && m_realms[i].folk == Gnomes ? m_figures[old].name.section( ' ', 1 ) : QString() );
+			const int next    = crown( i, m_dice.chance( .8 ) && Speech::table().at( People::table().at( m_realms[i].folk ).speech ).houses ? m_figures[old].name.section( ' ', 1 ) : QString() );
 			m_realms[i].temper = qBound( 5, m_realms[i].temper + m_dice.roll( 21 ) - 10 - ( tyrant ? 25 : 0 ), 100 );
 			tell( Ruler, 1, QString( "%1 followed %2 as ruler of %3." ).arg( m_figures[next].name, m_figures[old].name, m_realms[i].name ), i );
-			if ( tyrant && m_dice.chance( .2 ) )
+			// Another ruler, other ways.
+			if ( !m_realms[i].hub && m_dice.chance( .12 ) )
+			{
+				auto& realm = m_realms[i];
+				static const char* const groups[] = { "arms", "hearth", "ways" };
+				const QString group = groups[m_dice.roll( 3 )];
+				QList<Mark> kept;
+				for ( const auto& mark : realm.marks )
+					if ( group != Trait::table().at( mark.trait ).group ) kept.append( mark );
+				const int next2 = draw( m_dice, Trait::Realm, realm.folk, realm.foe, m_towns.at( realm.capital ), kept, group.toLatin1().constData(), false );
+				bool same       = false;
+				for ( const auto& mark : realm.marks ) same |= mark.trait == next2;
+				if ( next2 >= 0 && !same )
+				{
+					realm.marks = kept;
+					realm.marks.append( { next2, -1 } );
+					realm.temper = qBound( 5, realm.temper + Trait::table().at( next2 ).temper, 100 );
+					tell( Turn, 2, QString( "Under %1, %2 became known for something new: %3." ).arg( m_figures[next].name, realm.name, QString( Trait::table().at( next2 ).title ).toLower() ), i );
+				}
+			}
+			if ( tyrant && !m_realms[i].hub && m_settings.threat && m_settings.folk( People::undead() ) && m_realms[i].folk != People::undead() && m_dice.chance( .05 ) )
+			{
+				auto& realm        = m_realms[i];
+				const auto was     = realm.name;
+				realm.folk         = People::undead();
+				realm.foe          = true;
+				realm.name         = realmName( realm.folk, realm.people, realm.rank );
+				realm.temper       = qMax( realm.temper, 70 );
+				realm.marks.clear();
+				roll( m_dice, realm );
+				for ( int b = 0; b < m_realms.size(); ++b )
+					if ( b != i && m_realms[b].fell < 0 ) m_relations[pair( i, b )] = -60;
+				if ( realm.toPlayer ) realm.toPlayer = -80;
+				m_figures[next].died = m_year;
+				m_figures[next].by   = "was the first to die that night";
+				const int lord       = crown( i );
+				m_figures[lord].name = m_figures[old].name.section( ' ', 0, 0 ) + " the Deathless";
+				m_figures[lord].role = 2;
+				m_figures[lord].deeds = 3;
+				tell( Turn, 3, QString( "The tyrant %1 rose from the tomb, and the dead of %2 rose too. It is %3 now." ).arg( m_figures[old].name, was, realm.name ), i );
+				continue;
+			}
+			if ( tyrant && great() >= 0 && m_dice.chance( .2 ) )
 			{
 				Beast lich;
 				lich.name     = m_figures[old].name + " the Undying";
@@ -698,8 +1162,10 @@ double Overworld::army( int realm ) const
 	const auto& r = m_realms[realm];
 	double out    = 0;
 	for ( const auto& town : m_towns )
-		if ( town.realm == realm && town.ruined < 0 ) out += town.people * .06 + town.wealth * .03;
-	return out * ( .6 + r.temper * .008 );
+		if ( town.realm == realm && town.ruined < 0 ) out += ( town.people * .06 + town.wealth * .03 ) * all( town, &Trait::army );
+	// In a calm world the wild peoples are no match for the others, in a brutal one it is the other way round.
+	static const double might[] = { 1, .5, .7, .95, 1.5 };
+	return out * ( .6 + r.temper * .008 ) * ( r.foe ? might[m_settings.threat] : 1 );
 }
 
 void Overworld::deal()
@@ -711,8 +1177,14 @@ void Overworld::deal()
 			const int gap = realmGap( a, b );
 			if ( gap > 24 ) continue; // too far to care
 			auto& now        = m_relations[pair( a, b )];
+			if ( m_realms[a].hub || m_realms[b].hub )
+			{
+				// Everybody needs the market more than the loot.
+				now = 30;
+				continue;
+			}
 			const int heat   = ( m_realms[a].temper + m_realms[b].temper ) / 2;
-			const int nature = ( m_realms[a].folk == m_realms[b].folk ? 30 : -35 ) - ( heat - 45 ) - ( gap < 7 ? 12 : 0 );
+			const int nature = ( m_realms[a].foe != m_realms[b].foe ? -35 : m_realms[a].folk == m_realms[b].folk ? 30 : m_realms[a].foe ? -5 : 20 ) - ( heat - 45 ) - ( gap < 7 ? 12 : 0 );
 			const int was    = now;
 			now              = qBound( -100, now + ( nature - now ) / 12 + m_dice.roll( 25 ) - 12, 100 );
 			if ( was < 70 && now >= 70 && [&] {
@@ -749,6 +1221,7 @@ void Overworld::lose( int town, int year )
 	auto& t  = m_towns[town];
 	t.ruined = year;
 	t.people = t.wealth = 0;
+	t.marks.clear();
 	for ( auto& relic : m_artifacts )
 		if ( relic.town == town ) { relic.town = -1; relic.x = t.x; relic.y = t.y; }
 }
@@ -802,16 +1275,21 @@ void Overworld::fight()
 					const double loot = m_towns[to].wealth * .5;
 					m_towns[to].wealth -= loot;
 					m_towns[from].wealth += loot * .6;
+					// The dead recruit from both sides.
+					if ( m_realms[attacker].folk == People::undead() ) m_towns[from].people += m_towns[to].people * .06;
 					m_towns[to].people *= .7;
+					afflict( m_towns[to].marks, "wartorn" );
 					for ( auto& relic : m_artifacts )
 						if ( relic.town == to )
 						{
 							relic.town = m_realms[attacker].capital;
 							tell( Relic, 2, QString( "%1 was carried off from %2 to %3." ).arg( relic.name, where, m_towns[relic.town].name ), attacker, defender, relic.town );
 						}
-					if ( m_towns[to].people < 130 || m_dice.chance( m_realms[attacker].folk == Goblins ? .22 : .06 ) )
+					if ( m_towns[to].people < 130 || m_dice.chance( m_realms[attacker].foe ? .22 : .06 ) )
 					{
 						lose( to, m_year );
+						for ( int t = 0; t < m_towns.size(); ++t )
+							if ( m_towns[t].realm == defender && m_towns[t].ruined < 0 && m_dice.chance( .35 ) && afflict( m_towns[t].marks, "refugees" ) ) break;
 						tell( Battle, 2, QString( "%1 burned %2 to the ground." ).arg( us, where ), attacker, defender, to );
 					}
 					else if ( m_dice.chance( .4 ) )
@@ -956,7 +1434,7 @@ void Overworld::craft()
 	// Something new crawls out now and then.
 	int awake = 0;
 	for ( const auto& beast : m_beasts ) awake += !beast.state;
-	if ( awake < 2 + m_settings.monsters * 3 && m_dice.chance( .02 + .015 * m_settings.monsters ) )
+	if ( great() >= 0 && awake < 2 + great() * 3 && m_dice.chance( .02 + .015 * great() ) )
 	{
 		const auto count = m_beasts.size();
 		addBeast( false );
@@ -970,9 +1448,9 @@ void Overworld::craft()
 
 void Overworld::split()
 {
-	int alive = 0, folk[2] = { 0, 0 };
+	int alive = 0, side[2] = { 0, 0 };
 	for ( const auto& realm : m_realms )
-		if ( realm.fell < 0 ) { ++alive; ++folk[realm.folk]; }
+		if ( realm.fell < 0 && !realm.hub ) { ++alive; ++side[realm.foe]; }
 	// Large realms come apart, so history does not end with one winner.
 	for ( int i = 0; i < m_realms.size() && alive < m_settings.kingdoms + 3; ++i )
 	{
@@ -987,27 +1465,43 @@ void Overworld::split()
 		if ( far < 0 ) continue;
 		Realm young;
 		young.folk    = m_realms[i].folk;
+		young.foe     = m_realms[i].foe;
 		young.name    = realmName( young.folk, young.people );
 		young.founded = m_year;
 		young.temper  = qBound( 5, m_realms[i].temper + m_dice.roll( 41 ) - 20, 100 );
 		young.craft   = m_dice.roll( 5 );
 		young.capital = far;
 		young.rest    = 12;
+		roll( m_dice, young );
 		m_realms.append( young );
 		const int id = int( m_realms.size() ) - 1;
 		for ( auto& town : m_towns )
 			if ( town.realm == i && town.ruined < 0 && qMax( abs( town.x - m_towns[far].x ), abs( town.y - m_towns[far].y ) ) * 2 < most ) town.realm = id;
 		m_towns[far].realm = id;
+		if ( const int towns = townsOf( id ); towns >= 2 )
+		{
+			m_realms[id].rank = towns >= 7 ? 3 : towns >= 4 ? 2 : 1;
+			m_realms[id].name = realmName( m_realms[id].folk, m_realms[id].people, m_realms[id].rank );
+		}
 		crown( id );
 		m_relations[pair( i, id )] = -40;
 		tell( Founding, 3, QString( "%1 led %2 out of %3. %4 was born." ).arg( m_figures[m_realms[id].ruler].name, m_towns[far].name, m_realms[i].name, m_realms[id].name ), id, i, far );
 		checkFall( i, id );
 		++alive;
 	}
-	// Empty land draws somebody new, more often the folk of which few are left.
-	const auto rare = folk[Goblins] * 3 < alive ? Goblins : folk[Gnomes] * 3 < alive ? Gnomes : m_dice.roll( 2 ) ? Goblins : Gnomes;
-	const bool scarce = folk[rare] * 4 < alive;
-	if ( !folk[rare] || ( alive < m_settings.kingdoms + ( scarce ? 3 : 0 ) && m_dice.chance( scarce ? .15 : .05 ) ) ) newTribe( rare );
+	// Empty land draws somebody new, more often the side of which few are left.
+	const double share = foes( m_settings.threat ), wanted[2] = { alive * ( 1 - share ), alive * share };
+	const bool rare    = side[1] < wanted[1] * .75 ? true : side[0] < wanted[0] * .75 ? false : m_dice.chance( share );
+	const bool scarce  = side[rare] < wanted[rare] * .6;
+	if ( ( !side[rare] && ( !rare || share > 0 ) ) || ( alive < m_settings.kingdoms + ( scarce ? 3 : 0 ) && m_dice.chance( scarce ? .15 : .05 ) ) ) newTribe( rare );
+	int hubs = 0;
+	for ( const auto& realm : m_realms ) hubs += realm.hub && realm.fell < 0;
+	if ( hubs < m_width / 32 && m_year >= 15 && m_dice.chance( hubs ? .03 : .3 ) ) newHub();
+	for ( int i = 0; i < m_realms.size(); ++i )
+	{
+		const int towns = m_realms[i].fell < 0 && !m_realms[i].hub ? townsOf( i ) : 0, rank = towns >= 7 ? 3 : towns >= 4 ? 2 : towns >= 2 ? 1 : 0;
+		if ( rank > m_realms[i].rank ) rename( i, rank );
+	}
 }
 
 void Overworld::turnAge()
@@ -1093,7 +1587,7 @@ QPair<int, int> Overworld::suggest( int number ) const
 			for ( const auto& town : m_towns )
 				if ( town.ruined < 0 )
 				{
-					auto& near = m_realms[town.realm].folk == Goblins ? hostile : friendly;
+					auto& near = m_realms[town.realm].foe ? hostile : friendly;
 					near       = qMin( near, qMax( abs( town.x - x ), abs( town.y - y ) ) );
 				}
 			for ( const auto& beast : m_beasts )
@@ -1121,7 +1615,7 @@ void Overworld::settle( int x, int y, const QString& name )
 	m_homeY    = y;
 	m_homeName = name;
 	for ( auto& realm : m_realms )
-		realm.toPlayer = realm.folk == Goblins ? -40 - realm.temper / 2 : 45 - realm.temper / 2 + m_dice.roll( 21 ) - 10;
+		realm.toPlayer = realm.hub ? 40 : realm.foe ? -40 - realm.temper / 2 : 45 - realm.temper / 2 + m_dice.roll( 21 ) - 10;
 	// Nobody likes a stranger who settles on his land.
 	if ( const int host = owner( x, y ); host >= 0 ) m_realms[host].toPlayer -= 25;
 	tell( Founding, 3, QString( "%1 was founded in %2." ).arg( name, whereabouts( x, y ) ) );
@@ -1154,13 +1648,131 @@ QList<Overworld::Neighbor> Overworld::neighbors( int x, int y ) const
 	return out;
 }
 
+// ---------------------------------------------------------------- codes
+
+namespace
+{
+// Letters that cannot be mistaken for one another, also when read out loud. Five bits each.
+const char Letters[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+struct Bits
+{
+	QVector<bool> all;
+	int at = 0;
+	void put( quint32 value, int count ) { for ( int i = count - 1; i >= 0; --i ) all << bool( value >> i & 1 ); }
+	quint32 take( int count )
+	{
+		quint32 out = 0;
+		for ( int i = 0; i < count; ++i, ++at ) out = out << 1 | quint32( at < all.size() && all.at( at ) );
+		return out;
+	}
+	quint32 check( int upTo ) const
+	{
+		quint32 sum = 2166136261u; // FNV
+		for ( int i = 0; i < upTo; ++i ) sum = ( sum ^ quint32( all.at( i ) + 1 + i % 7 ) ) * 16777619u;
+		return ( sum ^ sum >> 15 ) & 1023;
+	}
+};
+} // namespace
+
+QString Overworld::encode( const Settings& s, int x, int y )
+{
+	Bits bits;
+	bits.put( Recipe, 6 );
+	bits.put( s.seed, 32 );
+	bits.put( quint32( qBound( 0, s.size, 4 ) ), 3 );
+	bits.put( quint32( qBound( 0, s.kingdoms, 31 ) ), 5 );
+	bits.put( quint32( qBound( 0, s.years, 4095 ) ), 12 );
+	bits.put( quint32( qBound( 0, s.monsters, 3 ) ), 2 );
+	bits.put( quint32( qBound( 0, s.people, 3 ) ), 2 );
+	bits.put( quint32( qBound( 0, s.threat, 4 ) ), 3 );
+	bits.put( quint32( qBound( 0, s.wildlife, 3 ) ), 2 );
+	const bool place = x >= 0 && y >= 0 && x < 256 && y < 128;
+	bits.put( place, 1 );
+	if ( place )
+	{
+		bits.put( quint32( x ), 8 );
+		bits.put( quint32( y ), 7 );
+	}
+	// Only up to the last people that is not as usual.
+	int last = -1;
+	for ( int i = 0; i < People::table().size(); ++i )
+		if ( s.folk( i ) != 2 ) last = i;
+	bits.put( quint32( last + 1 ), 6 );
+	for ( int i = 0; i <= last; ++i ) bits.put( quint32( qBound( 0, s.folk( i ), 3 ) ), 2 );
+	while ( ( bits.all.size() + 10 ) % 5 ) bits.put( 0, 1 );
+	bits.put( bits.check( int( bits.all.size() ) ), 10 );
+	QString out = "KNO";
+	for ( int i = 0; i * 5 < bits.all.size(); ++i )
+	{
+		if ( i % 5 == 0 ) out += '-';
+		out += Letters[bits.take( 5 )];
+	}
+	return out;
+}
+
+bool Overworld::decode( const QString& text, Code& out )
+{
+	auto word = text.trimmed().toUpper();
+	if ( !word.startsWith( "KNO" ) || word.size() > 200 ) return false;
+	Bits bits;
+	for ( QChar c : word.mid( 3 ) )
+	{
+		if ( c == '-' || c.isSpace() ) continue;
+		c = c == 'O' ? QChar( '0' ) : c == 'I' || c == 'L' ? QChar( '1' ) : c == 'U' ? QChar( 'V' ) : c;
+		const auto place = QLatin1String( Letters ).indexOf( c );
+		if ( place < 0 ) return false;
+		bits.put( quint32( place ), 5 );
+	}
+	const int size = int( bits.all.size() );
+	if ( size < 80 ) return false;
+	bits.at = size - 10;
+	if ( bits.take( 10 ) != bits.check( size - 10 ) ) return false;
+	bits.at = 0;
+	Code code;
+	code.recipe            = int( bits.take( 6 ) );
+	code.settings.seed     = bits.take( 32 );
+	code.settings.size     = int( bits.take( 3 ) );
+	code.settings.kingdoms = int( bits.take( 5 ) );
+	code.settings.years    = int( bits.take( 12 ) );
+	code.settings.monsters = int( bits.take( 2 ) );
+	code.settings.people   = int( bits.take( 2 ) );
+	code.settings.threat   = int( bits.take( 3 ) );
+	code.settings.wildlife = int( bits.take( 2 ) );
+	if ( bits.take( 1 ) )
+	{
+		code.x = int( bits.take( 8 ) );
+		code.y = int( bits.take( 7 ) );
+	}
+	const int folks = int( bits.take( 6 ) );
+	for ( int i = 0; i < folks; ++i )
+		if ( const int level = int( bits.take( 2 ) ); level != 2 && i < People::table().size() ) code.settings.folks[People::table().at( i ).id] = level;
+	const auto& s = code.settings;
+	if ( s.size > 4 || s.kingdoms < MinKingdoms || s.kingdoms > MaxKingdoms || s.years > MaxYears || s.people > 2 || s.threat > 4 || bits.at > size - 10 ) return false;
+	out = code;
+	return true;
+}
+
+quint32 Overworld::seedOf( const QString& word )
+{
+	const auto text = word.trimmed();
+	bool number     = false;
+	const auto seed = text.toUInt( &number );
+	if ( number ) return seed;
+	quint32 out = 2166136261u;
+	for ( QChar c : text.toLower() ) out = ( out ^ c.unicode() ) * 16777619u;
+	return out;
+}
+
 // ---------------------------------------------------------------- saving
 
 QVariantMap Overworld::serialize() const
 {
 	QVariantMap out;
 	if ( isEmpty() ) return out;
-	out["Settings"] = QVariantList { m_settings.seed, m_settings.size, m_settings.kingdoms, m_settings.years, m_settings.monsters, m_settings.people };
+	QVariantMap levels;
+	for ( auto it = m_settings.folks.begin(); it != m_settings.folks.end(); ++it ) levels[it.key()] = it.value();
+	out["Settings"] = QVariantList { m_settings.seed, m_settings.size, m_settings.kingdoms, m_settings.years, m_settings.monsters, m_settings.people, m_settings.threat, m_settings.wildlife, levels };
 	out["Dice"]     = QString::number( m_dice.state );
 	out["Now"]      = QVariantList { m_year, m_season, m_age };
 	out["Home"]     = QVariantList { m_homeX, m_homeY, m_homeName };
@@ -1169,9 +1781,21 @@ QVariantMap Overworld::serialize() const
 	QString wet;
 	for ( bool river : m_river ) wet += river ? '1' : '0';
 	out["Rivers"] = wet;
+	// By name, so that the table can change between two versions.
+	const auto marked = []( const QList<Mark>& marks ) {
+		QStringList all;
+		for ( const auto& mark : marks ) all << QString( Trait::table().at( mark.trait ).id ) + ":" + QString::number( mark.until );
+		return all.join( ',' );
+	};
+	const auto goods = []( const QList<Ware>& stock ) {
+		QStringList all;
+		for ( const auto& ware : stock ) all << ware.good + ":" + QString::number( ware.from ) + ":" + QString::number( ware.amount, 'g', 17 );
+		return all.join( ',' );
+	};
+	const auto numbers = []( const QList<int>& list ) { QVariantList all; for ( int n : list ) all << n; return all; };
 	QVariantList towns, realms, figures, beasts, relics, wars, events, relations;
-	for ( const auto& t : m_towns ) towns << QVariant( QVariantList { t.name, t.x, t.y, t.realm, t.founded, t.ruined, t.people, t.wealth } );
-	for ( const auto& r : m_realms ) realms << QVariant( QVariantList { r.name, r.people, int( r.folk ), r.capital, r.ruler, r.founded, r.fell, r.temper, r.craft, r.rest, r.before, r.trend, r.toPlayer } );
+	for ( const auto& t : m_towns ) towns << QVariant( QVariantList { t.name, t.x, t.y, t.realm, t.founded, t.ruined, t.people, t.wealth, marked( t.marks ) } );
+	for ( const auto& r : m_realms ) realms << QVariant( QVariantList { r.name, r.people, People::table().at( r.folk ).id, r.capital, r.ruler, r.founded, r.fell, r.temper, r.craft, r.rest, r.before, r.trend, r.toPlayer, r.rank, marked( r.marks ), r.hub, goods( r.stock ), numbers( r.route ), r.foe } );
 	for ( const auto& f : m_figures ) figures << QVariant( QVariantList { f.name, f.realm, f.born, f.died, f.life, f.role, f.deeds, f.by } );
 	for ( const auto& b : m_beasts ) beasts << QVariant( QVariantList { b.name, b.kind, b.x, b.y, b.strength, b.state, b.since, b.kills, b.by } );
 	for ( const auto& a : m_artifacts ) relics << QVariant( QVariantList { a.name, a.item, a.material, a.maker, a.made, a.town, a.beast, a.x, a.y } );
@@ -1203,6 +1827,13 @@ bool Overworld::load( const QVariantMap& in )
 	const int cells = world.m_width * world.m_height;
 	if ( cells <= 0 || world.m_land.size() != cells || wet.size() != cells ) return false;
 	world.m_settings   = { set[0].toUInt(), set[1].toInt(), set[2].toInt(), set[3].toInt(), set[4].toInt(), set[5].toInt() };
+	if ( set.size() > 8 )
+	{
+		world.m_settings.threat   = qBound( 0, set[6].toInt(), 4 );
+		world.m_settings.wildlife = qBound( 0, set[7].toInt(), 3 );
+		const auto levels         = set[8].toMap();
+		for ( auto it = levels.begin(); it != levels.end(); ++it ) world.m_settings.folks[it.key()] = it.value().toInt();
+	}
 	world.m_dice.state = in.value( "Dice" ).toString().toULongLong();
 	world.m_year       = now[0].toInt();
 	world.m_season     = now[1].toInt();
@@ -1212,9 +1843,24 @@ bool Overworld::load( const QVariantMap& in )
 	world.m_homeName   = home[2].toString();
 	for ( QChar c : wet ) world.m_river.append( c == '1' );
 	const auto each = [&]( const char* key, int fields, auto add ) { for ( const auto& one : in.value( key ).toList() ) { const auto v = one.toList(); if ( v.size() < fields ) return false; add( v ); } return true; };
+	const auto marks = []( const QVariant& in ) {
+		QList<Mark> out;
+		for ( const auto& one : in.toString().split( ',', Qt::SkipEmptyParts ) )
+			if ( const int trait = Trait::find( one.section( ':', 0, 0 ) ); trait >= 0 ) out.append( { trait, one.section( ':', 1 ).toInt() } );
+		return out;
+	};
+	// The first worlds had numbers for two peoples.
+	const auto folkOf = []( const QVariant& in ) { const auto id = in.toString(); return id == "0" ? 0 : id == "1" ? 1 : People::find( id ); };
+	bool bare = false; // from before there were traits
 	const bool whole =
-		each( "Towns", 8, [&]( const QVariantList& v ) { world.m_towns.append( { v[0].toString(), v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toDouble(), v[7].toDouble() } ); } ) &&
-		each( "Realms", 13, [&]( const QVariantList& v ) { world.m_realms.append( { v[0].toString(), v[1].toString(), Folk( v[2].toInt() ), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toInt(), v[9].toInt(), v[10].toDouble(), v[11].toDouble(), v[12].toInt() } ); } ) &&
+		each( "Towns", 8, [&]( const QVariantList& v ) { world.m_towns.append( { v[0].toString(), v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toDouble(), v[7].toDouble(), v.size() > 8 ? marks( v[8] ) : QList<Mark>() } ); bare |= v.size() < 9; } ) &&
+		each( "Realms", 13, [&]( const QVariantList& v ) { world.m_realms.append( { v[0].toString(), v[1].toString(), folkOf( v[2] ), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toInt(), v[9].toInt(), v[10].toDouble(), v[11].toDouble(), v[12].toInt(), v.size() > 13 ? qBound( 0, v[13].toInt(), 3 ) : 0, v.size() > 14 ? marks( v[14] ) : QList<Mark>() } );
+			auto& realm = world.m_realms.last();
+			realm.foe   = v.size() > 18 ? v[18].toBool() : v[2].toString() == "1";
+			if ( v.size() < 18 ) return;
+			realm.hub   = v[15].toBool();
+			for ( const auto& one : v[16].toString().split( ',', Qt::SkipEmptyParts ) ) realm.stock.append( { one.section( ':', 0, 0 ), one.section( ':', 1, 1 ).toInt(), one.section( ':', 2 ).toDouble() } );
+			for ( const auto& one : v[17].toList() ) realm.route << one.toInt(); } ) &&
 		each( "Figures", 8, [&]( const QVariantList& v ) { world.m_figures.append( { v[0].toString(), v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toString() } ); } ) &&
 		each( "Beasts", 9, [&]( const QVariantList& v ) { world.m_beasts.append( { v[0].toString(), v[1].toString(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toString() } ); } ) &&
 		each( "Relics", 9, [&]( const QVariantList& v ) { world.m_artifacts.append( { v[0].toString(), v[1].toString(), v[2].toString(), v[3].toString(), v[4].toInt(), v[5].toInt(), v[6].toInt(), v[7].toInt(), v[8].toInt() } ); } ) &&
@@ -1227,7 +1873,14 @@ bool Overworld::load( const QVariantMap& in )
 	for ( const auto& t : world.m_towns )
 		if ( t.realm < 0 || !fits( t.realm, world.m_realms.size() ) || !world.inside( t.x, t.y ) ) return false;
 	for ( const auto& r : world.m_realms )
-		if ( r.capital < 0 || r.ruler < 0 || !fits( r.capital, world.m_towns.size() ) || !fits( r.ruler, world.m_figures.size() ) || r.craft < 0 || r.craft > 4 || r.folk < 0 || r.folk > 1 ) return false;
+		if ( r.capital < 0 || r.ruler < 0 || !fits( r.capital, world.m_towns.size() ) || !fits( r.ruler, world.m_figures.size() ) || r.craft < 0 || r.craft > 4 || r.folk < 0 || r.folk >= People::table().size() ) return false;
+	for ( const auto& r : world.m_realms )
+	{
+		for ( const auto& ware : r.stock )
+			if ( ware.from < 0 || !fits( ware.from, world.m_towns.size() ) ) return false;
+		for ( int t : r.route )
+			if ( t < 0 || !fits( t, world.m_towns.size() ) ) return false;
+	}
 	for ( const auto& b : world.m_beasts )
 		if ( !world.inside( b.x, b.y ) ) return false;
 	for ( const auto& a : world.m_artifacts )
@@ -1235,6 +1888,20 @@ bool Overworld::load( const QVariantMap& in )
 	for ( const auto& w : world.m_wars )
 		if ( w.a < 0 || w.b < 0 || !fits( w.a, world.m_realms.size() ) || !fits( w.b, world.m_realms.size() ) ) return false;
 	*this = world;
+	if ( bare )
+	{
+		// Always the same ones, without touching the chances of the world itself.
+		Dice dice;
+		dice.state = quint64( m_settings.seed ) * 7919u + 162;
+		for ( auto& realm : m_realms ) roll( dice, realm );
+		for ( auto& town : m_towns )
+			if ( town.ruined < 0 ) roll( dice, town );
+		for ( int i = 0; i < m_realms.size(); ++i )
+		{
+			const int count  = townsOf( i );
+			m_realms[i].rank = count >= 7 ? 3 : count >= 4 ? 2 : count >= 2 ? 1 : 0;
+		}
+	}
 	claim();
 	return true;
 }

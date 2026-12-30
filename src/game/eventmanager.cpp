@@ -19,6 +19,7 @@
  *  @brief Timed game events: invasions, trader arrivals, migrations, and missions.
  */
 #include "eventmanager.h"
+#include "overworld.h"
 #include "game.h"
 
 #include "../base/config.h"
@@ -389,18 +390,26 @@ void EventManager::spawnGnome( Position location, int amount )
  */
 void EventManager::spawnInvasion( Position location, int amount, QVariantMap data )
 {
-	QString type = data.value( "Species" ).toString();
+	const auto types = data.value( "Species" ).toString().split( ' ', Qt::SkipEmptyParts );
+	if ( types.isEmpty() ) return;
+	const auto folk = data.value( "Folk" ).toString();
+	const int gear  = data.value( "Gear" ).toInt();
+	const auto loot = data.value( "Loot" ).toString().split( ' ', Qt::SkipEmptyParts );
 	if ( const auto from = data.value( "Kingdom" ).toString(); !from.isEmpty() ) Global::logger().log( LogType::RAID, "Raiders from " + from + " are here.", 0 );
 	for ( int i = 0; i < amount; ++i )
 	{
-		const auto uid = g->m_creatureManager->addCreature( CreatureType::MONSTER, type, location, Gender::MALE, true, false, 1 );
+		const auto& type = types.at( i % types.size() );
+		const auto uid   = g->m_creatureManager->addCreature( CreatureType::MONSTER, type, location, Gender::MALE, true, false, 1 );
 		if ( !uid ) continue;
 		if ( auto* raider = g->m_creatureManager->monster( uid ) )
 		{
 			raider->setRaider();
-			raider->setArmor( Monster::raidArmor( GameState::year, i, amount ) );
+			raider->setArmor( Monster::raidArmor( GameState::year, i, amount, gear ) );
+			raider->setLoot( loot );
+			// Most peoples have no pictures of their own yet and look like goblins, but they have a name.
+			if ( !folk.isEmpty() ) raider->setName( raider->name().replace( type, folk ) );
 		}
-		Global::logger().log( LogType::RAID, type + " arrived at " + location.toString(), uid );
+		Global::logger().log( LogType::RAID, ( folk.isEmpty() ? type : folk ) + " arrived at " + location.toString(), uid );
 	}
 }
 
@@ -679,8 +688,21 @@ void EventManager::addRaidEvent( NeighborKingdom kingdom )
 	data.insert( "KingdomType", (int)kingdom.type );
 	data.insert( "KingdomWealth", (int)kingdom.wealth );
 	data.insert( "KingdomMilitary", (int)kingdom.military );
-	data.insert( "Amount", GameState::year + 1 ); //TODO amount depending on factors
-	data.insert( "Species", "Goblin" );
+	// More each year. A great rabble or a chosen guard makes a difference, but no first year brings a horde.
+	int amount = GameState::year + 1;
+	QString species = "Goblin";
+	if ( const auto& world = *g->overworld(); kingdom.realm >= 0 && kingdom.realm < world.realms().size() && world.realms().at( kingdom.realm ).fell < 0 )
+	{
+		const auto host = world.host( kingdom.realm );
+		amount          = qBound( 1, qRound( amount * host.size * ( .9 + .05 * (int)kingdom.military ) ), amount + qMax( 1, amount / 2 ) );
+		species         = host.species.join( ' ' );
+		const auto& folk = People::table().at( world.realms().at( kingdom.realm ).folk );
+		if ( species == "Goblin" && QString( folk.id ) != "goblins" ) data.insert( "Folk", folk.one );
+		data.insert( "Gear", host.gear );
+		data.insert( "Loot", host.loot.join( ' ' ) );
+	}
+	data.insert( "Amount", amount );
+	data.insert( "Species", species );
 	data.insert( "Kingdom", kingdom.name );
 	e.data = data;
 

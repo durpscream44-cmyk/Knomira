@@ -67,7 +67,7 @@ struct ColonyAlerts {
         // Good news goes into the list without stopping the game.
         if (const auto* merchant = game->trade()->merchant(); merchant && merchant->id() != welcomed) {
             welcomed = merchant->id();
-            const Alert news{merchant->name() + " is at the market stall and sells " + Trade::kindOf(*merchant) + ". See Resources, Trade.",merchant->getPos(),GameState::tick};
+            const Alert news{merchant->name() + (game->trade()->origin().isEmpty() ? QString() : " from " + game->trade()->origin() + ",") + " is at the market stall and sells " + Trade::kindOf(*merchant) + ". See Resources, Trade.",merchant->getPos(),GameState::tick};
             Global::logger().log(LogType::COLONY,news.text,0);
             if (started) list.prepend(news);
         }

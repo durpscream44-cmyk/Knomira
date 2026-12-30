@@ -56,7 +56,8 @@ TraderDefinition::TraderDefinition( QVariantMap& in )
 						vin.value( "Quality" ).value<unsigned char>(), 
 						vin.value( "Value_").toInt(), 
 						amount,
-						vin.value( "Reserved" ).toInt() };
+						vin.value( "Reserved" ).toInt(),
+						vin.value( "Maker" ).toString() };
 
 		items.append( ti );
 	}
@@ -81,6 +82,7 @@ void TraderDefinition::serialize( QVariantMap& out )
 		vItem.insert( "Value_", item.value );
 		vItem.insert( "Amount", item.amount );
 		vItem.insert( "Reserved", item.reserved );
+		if ( !item.maker.isEmpty() ) vItem.insert( "Maker", item.maker );
 
 		outItems.append( vItem );
 	}

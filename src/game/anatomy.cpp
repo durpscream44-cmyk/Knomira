@@ -303,6 +303,9 @@ DamageResult Anatomy::damage( Equipment* eq, DamageType dt, AnatomyHeight da, An
 		break;
 	}
 
+	// A blow at the arm of somebody who has none, such as a yak, lands on the body.
+	if ( !m_parts.contains( hitPart ) ) hitPart = CP_TORSO;
+
 	if ( m_parts.contains( hitPart ) )
 	{
 		// A hit on a destroyed part passes to the part it hangs from, up to three

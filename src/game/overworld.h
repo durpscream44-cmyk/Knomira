@@ -1,6 +1,9 @@
 /** @file overworld.h @brief The world around the colony: land, kingdoms, towns, legends, and the history that made them. */
 #pragma once
 
+#include "peoples.h"
+#include "traits.h"
+
 #include <QHash>
 #include <QMap>
 #include <QList>
@@ -33,11 +36,7 @@ public:
 		Desert   = 'd',
 		Tundra   = 't'
 	};
-	enum Folk
-	{
-		Gnomes,
-		Goblins
-	};
+	using Folk = int; // place in the table in peoples.cpp
 	enum Kind
 	{
 		Founding,
@@ -52,22 +51,53 @@ public:
 		Monster,
 		Relic,
 		Age,
-		Plague
+		Plague,
+		Turn // what a place is like changed
 	};
 
 	struct Settings
 	{
 		quint32 seed = 120531;
-		int size     = 1;   // 0 small, 1 medium, 2 large
+		int size     = 1;   // 0 small, 1 medium, 2 large, 3 huge, 4 tiny
 		int kingdoms = 8;   // MinKingdoms to MaxKingdoms
 		int years    = 250; // of history, 0 to MaxYears
-		int monsters = 1;   // 0 few, 1 some, 2 many
+		int monsters = 1;   // 0 few, 1 some, 2 many, 3 none
 		int people   = 1;   // 0 sparse, 1 normal, 2 crowded
+		int threat   = 2;   // 0 peaceful, 1 calm, 2 balanced, 3 dangerous, 4 brutal
+		int wildlife = 2;   // 0 none, 1 sparse, 2 normal, 3 abundant
+		QMap<QString, int> folks; // 0 left out, 1 rare, 3 common. Everyone else is 2, as usual
+		int folk( int people ) const { return folks.value( People::table().at( people ).id, 2 ); }
+		bool operator==( const Settings& ) const = default;
 	};
-	static constexpr int MinKingdoms = 2, MaxKingdoms = 16, MaxYears = 1000;
+	static constexpr int MinKingdoms = 2, MaxKingdoms = 24, MaxYears = 2000;
+
+	/** @brief Everything that makes a world, and a place in it, in a few letters that can be sent to somebody else. */
+	struct Code
+	{
+		Settings settings;
+		int x = -1, y = -1;
+		int recipe = 0;
+	};
+	static QString encode( const Settings& settings, int x, int y );
+	/** @brief False if it is no such code or has a typing error. */
+	static bool decode( const QString& text, Code& out );
+	/** @brief A number as it is, anything else as the number its letters make. */
+	static quint32 seedOf( const QString& word );
+	/** @brief Goes up whenever the same settings give another world than before: other rules, or changes in the tables. */
+	static constexpr int Recipe = 1;
+	/** @brief Share of kingdoms that are hostile, and how that changes their raids. */
+	static double foes( int threat ) { static const double share[] = { 0, .2, .4, .6, .8 }; return share[qBound( 0, threat, 4 )]; }
+	/** @brief Times the usual time between two raids. */
+	static double calm( int threat ) { static const double pause[] = { 1, 1.4, 1, .85, .7 }; return pause[qBound( 0, threat, 4 )]; }
 	static constexpr int MaxEvents = 1600; // the least important old ones go first
 	static constexpr int MaxNeighbors = 10;
 
+	/** @brief A modifier from the table in traits.cpp, for good or until a year. */
+	struct Mark
+	{
+		int trait = 0;
+		int until = -1;
+	};
 	struct Town
 	{
 		QString name;
@@ -77,12 +107,20 @@ public:
 		int ruined     = -1; // year, or -1 while people live there
 		double people  = 0;
 		double wealth  = 0;
+		QList<Mark> marks = {};
+	};
+	/** @brief Goods a trade city brought home. */
+	struct Ware
+	{
+		QString good; // a word from traits.h
+		int from      = -1; // town
+		double amount = 0; // 1 is what a merchant from an ordinary town would bring
 	};
 	struct Realm
 	{
 		QString name;
 		QString people; // short name for texts, such as "Elmar"
-		Folk folk      = Gnomes;
+		Folk folk      = 0;
 		int capital    = -1;
 		int ruler      = -1;
 		int founded    = 0;
@@ -93,6 +131,13 @@ public:
 		double before  = 0;  // wealth a year ago, for the trend
 		double trend   = 0;  // change over the last year, 0.1 is ten percent up
 		int toPlayer   = 0;  // -100 to 100
+		int rank       = 0;  // the highest it ever had: 0 a free town, 1 a duchy, 2 a kingdom, 3 an empire
+		QList<Mark> marks = {};
+		// A trade city: one town that trades with everybody around, whoever they are, and fights nobody.
+		bool hub = false;
+		QList<Ware> stock = {};
+		QList<int> route = {}; // towns its caravans go to
+		bool foe = false; // toward the colony and its friends
 	};
 	struct Figure
 	{
@@ -153,6 +198,38 @@ public:
 		int military = 0;  // 0 very weak to 4 very strong
 	};
 
+	/** @brief What a merchant from a town brings and is after. The words are explained in traits.h. */
+	struct Market
+	{
+		QStringList sells, needs; // nothing is in both
+		double volume = 1;        // how much of it
+		double purse  = 1;
+		QHash<QString, QList<int>> from; // for a trade city: the towns each of the goods came from
+	};
+	/** @brief How merchants travel: by way of a trade city, unless that is much farther. */
+	struct Journey
+	{
+		int hours = 1 << 28;
+		int hub   = -1; // town
+	};
+	QList<Journey> journeys( int x, int y ) const; // from each town to this place
+	bool isHub( int town ) const { return m_realms.at( m_towns.at( town ).realm ).hub; }
+	/** @brief What a kingdom sends when it raids. */
+	struct Host
+	{
+		QStringList species;
+		double size = 1; // times the usual number
+		int gear    = 0; // steps better or worse armor
+		QStringList loot; // goods they may have on them
+	};
+	static constexpr int MostWares = 5;
+	Market market( int town ) const;
+	Host host( int realm ) const;
+	/** @brief 0 hamlet to 4 great city, and the word for it. */
+	int tier( int town ) const;
+	static QString tierName( int tier );
+	static QString folkName( Folk folk ) { return People::table().at( folk ).many; }
+
 	/** @brief Makes the land, the first kingdoms and all of the history. */
 	void generate( const Settings& settings );
 	/** @brief Whether there is a world at all. */
@@ -181,6 +258,8 @@ public:
 	int height() const { return m_height; }
 	int year() const { return m_year; }
 	const Settings& settings() const { return m_settings; }
+	/** @brief The code of this world, with the place of the colony if there is one. */
+	QString code( int x = -1, int y = -1 ) const { return encode( m_settings, settled() ? m_homeX : x, settled() ? m_homeY : y ); }
 	Land land( int x, int y ) const { return Land( m_land.at( at( x, y ) ) ); }
 	bool river( int x, int y ) const { return m_river.at( at( x, y ) ); }
 	bool inside( int x, int y ) const { return x >= 0 && y >= 0 && x < m_width && y < m_height; }
@@ -237,10 +316,24 @@ private:
 	int realmGap( int a, int b, int* from = nullptr, int* to = nullptr ) const;
 	double army( int realm ) const;
 
-	int found( Folk folk, int x, int y );
+	// What the marks of a town and of its kingdom come to together.
+	double all( const Town& town, double Trait::*what ) const;
+	void roll( Dice& dice, Realm& realm );
+	void roll( Dice& dice, Town& town );
+	/** @brief One more from the table, of the given group or any. Returns its place there or -1. */
+	int draw( Dice& dice, Trait::Scope scope, Folk folk, bool foe, const Town& place, const QList<Mark>& has, const char* group, bool passing );
+	bool afflict( QList<Mark>& marks, const char* id ); // for a while, once
+	void fortunes();
+	bool newHub();
+	void caravans();
+	void rename( int realm, int rank );
+	Folk some( bool foe ); // somebody for one side, or -1
+	int great() const { return m_settings.monsters == 3 ? -1 : m_settings.monsters; }
+
+	int found( Folk folk, bool foe, int x, int y );
 	int build( int realm, int x, int y, double people );
 	int crown( int realm, const QString& house = QString() );
-	bool newTribe( Folk folk );
+	bool newTribe( bool foe );
 	void lose( int town, int year );
 	void checkFall( int realm, int by );
 
@@ -262,7 +355,8 @@ private:
 	QString pick( const QStringList& words );
 	QString townName( Folk folk );
 	QString personName( Folk folk );
-	QString realmName( Folk folk, QString& people );
+	static constexpr int HubReach = 13, HubTowns = 7; // cells, and towns on its route
+	QString realmName( Folk folk, QString& people, int rank = 0 ); // draws a people unless there is one
 	QString relicName();
 	static QString named( const Realm& realm ) { return realm.name; }
 

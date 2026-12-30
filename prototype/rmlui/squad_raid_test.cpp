@@ -1,3 +1,5 @@
+#include "../../src/game/overworld.h"
+#include <QCryptographicHash>
 // Shared combat: request rules, Magic Missile, healing, battle yak, Guard, save and a full raid.
 #include <QPointer>
 #include "../../src/base/config.h"
@@ -1262,6 +1264,91 @@ static void weapons(GameManager& manager, EventConnector* connector) {
     }
 }
 
+// Raiders of all kinds: squads know them, they carry something, and the dead do not bleed.
+static void raiders(GameManager& manager, EventConnector* connector) {
+    require(Monster::raidArmor(2, 0, 3, 4).isEmpty() && Monster::raidArmor(3, 0, 4, 3) == "Plate" && Monster::raidArmor(5, 0, 4, -3).isEmpty(), "The kingdom makes no difference to the armor");
+    auto* game = fresh(manager, connector, 5);
+    const auto at = arena(game, 14);
+    const auto types = game->cm()->types();
+    require(types.contains("Goblin") && !types.contains("Skeleton") && !types.contains("Zombie"), "Squads would need a new order for the dead");
+    for (auto* gnome : game->gm()->gnomes()) gnome->forceMove(Position(at.x, at.y + 13, at.z));
+    int bled = 0, blood = 0, fell = 0, slow = 0;
+    QMap<QString, int> left;
+    for (int i = 0; i < 400; ++i) {
+        const char* kind = i % 3 == 0 ? "Skeleton" : i % 3 == 1 ? "Zombie" : "Goblin";
+        const auto id = game->cm()->addCreature(CreatureType::MONSTER, kind, at, Gender::MALE, true, false, 1);
+        auto* raider = game->cm()->monster(id);
+        require(raider && game->cm()->animalsByType("Goblin").contains(id), "A squad ordered against raiders does not see this one");
+        raider->setRaider();
+        raider->setLoot({"weapons", "bones", "gems"});
+        raider->setArmor(i % 4 ? "" : "Chainmail");
+        if (i < 3) {
+            QVariantMap out, again;
+            raider->serialize(out);
+            Monster(out, game).serialize(again);
+            require(again.value("Loot") == out.value("Loot") && !out.value("Loot").toStringList().isEmpty(), "Loot is not saved");
+            slow += raider->moveSpeed() < 50 && raider->moveSpeed() > 30;
+            // One cut deep enough to bleed, over and over.
+            for (int n = 0; n < 30 && raider->isAlive(); ++n) { AttackResult blow; raider->attack(DT_SLASH, AH_MIDDLE, 20, 12, at, 0, &blow); (QString(kind) == "Goblin" ? blood : bled) += blow.bleeding; }
+        }
+        if (const auto item = raider->dropLoot(); !item.isEmpty()) { ++fell; ++left[item]; }
+        game->cm()->removeCreature(id);
+    }
+    QStringList names;
+    for (auto it = left.begin(); it != left.end(); ++it) names << QString("%1 %2").arg(it.key()).arg(it.value());
+    std::printf("400 raiders left %d things: %s\n", fell, qPrintable(names.join(", ")));
+    require(!bled && blood && slow == 1 && fell > 60 && fell < 180 && left.contains("ChainHelm") && left.contains("Bone"), "Loot, blood or speed of raiders");
+}
+
+// The same seed leads to the same ground, trees, plants and animals, whatever the clock says.
+static void sameMap(GameManager& manager, EventConnector* connector) {
+    const auto look = [&] {
+        if (manager.game()) connector->onEndGame();
+        Global::repeatableRandom = false;
+        Global::reseedRandom();
+        connector->onStartNewGame();
+        auto* game = manager.game();
+        require(game && !Global::repeatableRandom, "Could not start, or chance stays frozen");
+        QCryptographicHash sum(QCryptographicHash::Md5);
+        for (const auto& tile : game->w()->world()) { const quint32 v[] = {quint32(tile.wallType), quint32(tile.floorType), tile.wallMaterial, tile.floorMaterial}; sum.addData(QByteArrayView(reinterpret_cast<const char*>(v), sizeof v)); }
+        for (auto& plant : game->w()->plants()) sum.addData((plant.plantID() + plant.getPos().toString()).toUtf8());
+        QStringList beasts;
+        for (auto* animal : game->cm()->animals()) beasts << animal->species() + animal->getPos().toString();
+        beasts.sort();
+        sum.addData(beasts.join(' ').toUtf8());
+        std::printf("Map: %d plants, %d animals, %s\n", int(game->w()->plants().size()), int(beasts.size()), sum.result().toHex().constData());
+        return sum.result();
+    };
+    require(look() == look(), "The same seed gives another map");
+    // What comes in a raid is up to the kingdom that sends it.
+    auto* game = manager.game();
+    auto& world = *game->overworld();
+    GameState::peaceful = false;
+    int seen = 0;
+    QSet<QString> kinds;
+    // One of them belongs to the Wolfkin now.
+    for (auto& realm : world.realms()) if (realm.foe && realm.fell < 0 && realm.folk == People::find("goblins")) { realm.folk = People::find("wolfkin"); break; }
+    for (int i = 0; i < world.realms().size(); ++i) {
+        if (!world.realms()[i].foe || world.realms()[i].fell >= 0) continue;
+        NeighborKingdom from;
+        from.type = KingdomType::GOBLIN;
+        from.realm = i;
+        from.name = world.realms()[i].name;
+        from.distance = 0;
+        const int before = int(game->cm()->monsters().size());
+        game->em()->addRaidEvent(from);
+        for (int n = 0; n < 200 && game->cm()->monsters().size() == before; ++n) advance(manager, 1);
+        const auto host = world.host(i);
+        const int came = int(game->cm()->monsters().size()) - before;
+        require(came >= 1 && came <= GameState::year + 1 + qMax(1, (GameState::year + 1) / 2), "The wrong number of raiders");
+        for (auto* raider : game->cm()->monsters()) { require(raider->isRaider(), "Not a raider"); kinds.insert(raider->name()); }
+        std::printf("%s (%s, x%.1f, gear %+d): %d raiders\n", qPrintable(from.name), qPrintable(Overworld::folkName(world.realms()[i].folk)), host.size, host.gear, came);
+        ++seen;
+    }
+    std::printf("Raiders: %s\n", qPrintable(QStringList(kinds.begin(), kinds.end()).join(", ")));
+    require(seen > 1 && std::any_of(kinds.begin(), kinds.end(), [](const QString& name) { return name.startsWith("Wolfkin"); }), "Nobody raids, or under the wrong name");
+}
+
 static void packBeasts(GameManager& manager, EventConnector* connector, const QString& root) {
     auto* game = fresh(manager, connector, 5);
     const auto at = arena(game, 14);
@@ -1948,6 +2035,8 @@ int main(int argc, char** argv) {
         limbs(manager, connector);
         duels(manager, connector);
         weapons(manager, connector);
+        raiders(manager, connector);
+        sameMap(manager, connector);
         packBeasts(manager, connector, root.path());
         practice(manager, connector);
         handCarts(manager, connector, root.path());

@@ -158,10 +158,18 @@ void Game::generateWorld( NewGameSettings* ngs )
 {
 	m_inv->loadFilter();
 
+	// The same seed gives the same trees, plants and animals too, so that a shared world code leads to the same map.
+	const bool repeatable    = Global::repeatableRandom;
+	Global::repeatableRandom = true;
+	if ( !repeatable ) srand( ngs->seed().toUInt() ); // tests bring their own
+
 	WorldGenerator wg( ngs, this );
 	connect( &wg, &WorldGenerator::signalStatus, dynamic_cast<GameManager*>( parent() ), &GameManager::onGeneratorMessage );
 	m_world.reset( wg.generateTopology() );	
 	wg.addLife();
+
+	Global::repeatableRandom = repeatable;
+	Global::reseedRandom();
 
 	m_pf.reset( new PathFinder( m_world.get(), this ) );
 }

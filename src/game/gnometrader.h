@@ -33,6 +33,7 @@ struct TraderItem {
 	int value = 0;
 	int amount = 0;
 	int reserved = 0;
+	QString maker; // the town it was made in, if he got it on the way
 };
 
 /** @brief Defines a trader's complete inventory catalog, including all items available for trade. */

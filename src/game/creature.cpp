@@ -1266,7 +1266,13 @@ void Creature::noteAttacker( unsigned int attackerID, int value )
 /** @brief Applies a blow that landed and reports it. */
 void Creature::applyBlow( DamageType dt, AnatomyHeight da, AnatomySide ds, int strength, int penetration, AttackResult* result )
 {
-	const auto blow = m_anatomy.damage( &m_equipment, dt, da, ds, strength, penetration );
+	auto blow = m_anatomy.damage( &m_equipment, dt, da, ds, strength, penetration );
+	// The dead have nothing left to bleed.
+	if ( isMonster() && Monster::isUndead( m_species ) )
+	{
+		m_anatomy.stopBleeding();
+		blow.bleeding = false;
+	}
 	Global::logger().log( LogType::COMBAT, m_name + " took " + QString::number( blow.damage ) + " damage.", m_id );
 	if ( result )
 	{
