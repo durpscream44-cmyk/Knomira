@@ -266,7 +266,7 @@ int main(int argc, char** argv) {
                 for (auto* field : finished) require(scene.extra & Stone || field->hasContainer() || field->items.size() <= 1, "Two logs on one field");
                 // Dropped on the pile itself, by somebody who was called away: it counts as stored and nobody is sent for it.
                 if (!scene.trouble && !(scene.extra & Stone)) for (auto* field : finished) if (field->items.isEmpty() && field->reservedItems.isEmpty() && !field->hasContainer()) {
-                    const auto id = inv->createItem(field->pos, "RawWood", "Oak");
+                    const auto id = inv->createItem(field->pos, "RawWood", piles.firstKey());
                     for (int i = 0; i < 40 && !inv->isInStockpile(id); ++i) advance(manager, 20);
                     require(inv->isInStockpile(id) == piles.first() && inv->getItemPos(id) == field->pos, "A log on the pile is not stored");
                     break;

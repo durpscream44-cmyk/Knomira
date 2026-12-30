@@ -124,6 +124,8 @@ public:
 	void search( Caravan& caravan );
 
 private:
+	/** @brief All that should go along is there, and in nobody's hands. */
+	bool ready( const Caravan& caravan ) const;
 	void depart( Caravan& caravan );
 	void trade( Caravan& caravan );
 	void meetTrouble( Caravan& caravan );

@@ -556,3 +556,4 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **State** is nested in the trade part of the save, like caravans and legends.
 - **Tests**: `squad_raid_test` (`KNOMIRA_ONLY_FEASTS=1` for these alone).
 - **Found on the way**: an item put down on a tile of a stockpile by a hauler who was called away was never entered as stored. Haulers were sent every hundred ticks to bring it to where it already lay. `Stockpile::storeWhereItLies` enters it. It made `haul_test` fail about once in a hundred colonies; the "yak never pulled the cart" failure was the test itself, which did not look during the first trip.
+- **Caravans**: before they leave the map they wait up to an hour for a cart or goods somebody at home is just moving. Before, they could go without the cart. Robbers no longer hit a traveller who is hurt badly already.

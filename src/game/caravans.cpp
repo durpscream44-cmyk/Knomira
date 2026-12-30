@@ -318,6 +318,19 @@ bool Caravans::callBack( unsigned int id )
 	return false;
 }
 
+bool Caravans::ready( const Caravan& caravan ) const
+{
+	if ( freeCarts() < qMin( caravan.wantCarts, int( caravan.people.size() ) + caravan.wantBeasts ) || freeBeasts() < caravan.wantBeasts ) return false;
+	for ( const auto& load : caravan.cargo )
+	{
+		const bool graded = hasQuality( load.item );
+		int there         = 0;
+		for ( auto id : g->trade()->pieces( load.item, load.material ) ) there += !graded || g->inv()->quality( id ) == load.quality;
+		if ( there < load.count ) return false;
+	}
+	return true;
+}
+
 void Caravans::depart( Caravan& caravan )
 {
 	const int days = provisions( caravan.town, 1 );
@@ -434,7 +447,7 @@ void Caravans::meetTrouble( Caravan& caravan )
 	}
 	load.removeIf( []( const Load& one ) { return one.count <= 0; } );
 	// Bruises, no more. Nobody dies where the player cannot help.
-	if ( auto* hurt = member( caravan.people.at( rand() % caravan.people.size() ) ) ) hurt->attack( DT_BLUNT, AH_LOW, 1000, 8 + rand() % 8, hurt->getPos(), 0 );
+	if ( auto* hurt = member( caravan.people.at( rand() % caravan.people.size() ) ); hurt && hurt->worstPart() > .5f ) hurt->attack( DT_BLUNT, AH_LOW, 1000, 8 + rand() % 8, hurt->getPos(), 0 );
 	caravan.diary << where + ( lost ? QString( " robbers took %1 pieces." ).arg( lost ) : QString( " robbers stopped them and found nothing." ) );
 	Global::logger().log( LogType::COLONY, "Robbers fell upon the caravan to " + caravan.name + "." + ( lost ? QString( " %1 pieces are lost." ).arg( lost ) : QString() ), 0 );
 }
@@ -583,7 +596,13 @@ void Caravans::onTick( quint64 tick )
 						dissolve( caravan, id );
 					}
 				if ( caravan.people.isEmpty() ) caravan.state = ENTERING;
-				else depart( caravan );
+				else
+				{
+					// Somebody at home may just be tidying up what should go along. An hour is enough for that.
+					if ( !caravan.next ) caravan.next = tick + Hour;
+					if ( tick < caravan.next && !ready( caravan ) ) break;
+					depart( caravan );
+				}
 				break;
 			}
 			case OUTWARD:
