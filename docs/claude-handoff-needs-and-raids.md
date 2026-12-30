@@ -534,3 +534,4 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Trading in person** makes the kingdom like the colony more.
 - **Screen**: resource screen, "Caravans" (`prototype/rmlui/caravan_board.h`), or a town on the world map and "Send a caravan here". Caravans on the road are drawn on that map. Saved inside the trade data, so older saves load.
 - **Tests**: `trade_test` (refusals, calling back, load, robbers, a full save on the way, coming home). `KNOMIRA_CARAVANS=1` lets a long run send them by itself.
+- "Pack what they need" takes the dearest pieces first and keeps a season of food and drink at home. Two colonies sent 88 caravans in about 340 days with 52 raids, nobody was lost. They live on surplus food: goods for the market still run out once wood and stone reach their limits.

@@ -188,7 +188,7 @@ int Caravans::take( const Load& load, int most )
 	int got           = 0;
 	auto* inv         = g->inv();
 	const bool graded = hasQuality( load.item );
-	for ( auto id : inv->tradeInventory( load.item, load.material ) )
+	for ( auto id : g->trade()->pieces( load.item, load.material ) )
 	{
 		if ( got >= most ) break;
 		if ( graded && inv->quality( id ) != load.quality ) continue;

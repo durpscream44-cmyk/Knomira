@@ -69,13 +69,7 @@ struct CaravanBoard {
         QList<Good> out;
         const auto needs = game->overworld()->market(town).needs;
         for (const auto& stock : game->trade()->goods()) {
-            auto* inv = game->inv();
-            int there = 0;
-            const bool graded = DB::select("HasQuality","Items",stock.item).toBool();
-            for (auto id : inv->tradeInventory(stock.item,stock.material)) there += !graded || inv->quality(id) == stock.quality;
-            if (!there) continue;
             Good one{stock,game->caravans()->offer(town,stock.item,stock.material,stock.quality),needs.contains(Trade::goodOf(stock.item))};
-            one.stock.count = there;
             out << one;
         }
         std::stable_sort(out.begin(),out.end(),[](const Good& a, const Good& b) {
@@ -183,7 +177,7 @@ struct CaravanBoard {
         if (act == "caravan_carts") return "A cart holds 40 pieces more. Every settler or animal can pull one.";
         if (act == "caravan_pick") return "Adds a free settler, one who fights well first.";
         if (act.startsWith("caravan_who")) return "Goes along or stays. A settler carries 20 pieces.";
-        if (act == "caravan_pack") return "Fills the caravan: first what they need, then what you make for sale. Food, drink and goods below your targets stay at home.";
+        if (act == "caravan_pack") return "Fills the caravan: first what they need, then what you make for sale. Goods below your targets stay at home, and food and drink for a season.";
         if (act == "caravan_empty") return "Takes everything off the list.";
         if (act == "caravan_more" || act == "caravan_less" || act == "caravan_all") return "How many of these go along.";
         if (act.startsWith("caravan_want")) return "How many to buy, if they have them and the money lasts.";
@@ -194,18 +188,26 @@ struct CaravanBoard {
     void pack(Game* game, const ItemLimits& limits) {
         cargo.clear();
         int room = Caravans::capacity(int(people.size()),beasts,carts), money = game->caravans()->purse(town);
-        for (const bool needed : {true, false}) for (const auto& good : goods(game,town)) {
+        // Food and drink only from a full larder: what everybody at home needs for a season stays, and what the caravan eats.
+        const int all = int(game->gm()->gnomes().size()), way = game->caravans()->provisions(town,int(people.size()));
+        int meals = game->caravans()->stored(true) - all * 2 * Reserve - way, drinks = game->caravans()->stored(false) - all * Reserve - way;
+        auto best = goods(game,town);
+        std::stable_sort(best.begin(),best.end(),[](const Good& a, const Good& b) { return a.offer > b.offer; });   // room is what they have least of
+        for (const bool needed : {true, false}) for (const auto& good : best) {
             const auto kind = Trade::goodOf(good.stock.item);
             if (room <= 0 || money <= 0) return;
-            if (good.wanted != needed || (!needed && !good.stock.trade) || kind == "food" || kind == "drink" || good.offer <= 0) continue;
-            const int spare = int(game->inv()->itemCount(good.stock.item,"any")) - limits.stopLevel(good.stock.item) - (good.stock.trade ? 0 : Spare);
+            if (good.wanted != needed || (!needed && !good.stock.trade) || good.offer <= 0) continue;
+            int* larder = kind == "food" ? &meals : kind == "drink" ? &drinks : nullptr;
+            const int spare = larder ? *larder : int(game->inv()->itemCount(good.stock.item,"any")) - limits.stopLevel(good.stock.item) - (good.stock.trade ? 0 : Spare);
             const int count = qMin(qMin(good.stock.count,spare),qMin(room,money / good.offer));
             if (count <= 0) continue;
             cargo[key(good.stock)] = count;
+            if (larder) *larder -= count;
             room -= count;
             money -= count * good.offer;
         }
     }
+    static constexpr int Reserve = 12; // days, a whole winter
     static constexpr int Spare = 20; // of ordinary goods without a target, for the workshops
 
     QString act(Game* game, const ItemLimits& limits, const QString& rowKey, const QString& act, int step) {

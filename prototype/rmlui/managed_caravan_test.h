@@ -536,7 +536,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
             if (const int seen = trips - int(game->caravans()->all().size()); seen > home) { home = seen; std::printf("Caravan home %llu %s\n",(unsigned long long)now,qPrintable(game->caravans()->reports().value(0))); }
             const auto open = game->caravans()->towns();
             if (game->caravans()->all().isEmpty() && !open.isEmpty()) {
-                board.town = open.at(trips % qMin(6,int(open.size())));
+                board.town = open.at(int(now / 14400) % qMin(6,int(open.size())));
                 board.people.clear(); board.wishes.clear();
                 for (int i = 0; i < 2 + trips % 2; ++i) board.act(game,none,"who","caravan_pick",1);
                 board.beasts = qMin(1,game->caravans()->freeBeasts());
@@ -546,7 +546,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 const auto plan = board.plan();
                 const auto no = game->caravans()->refusal(plan);
                 if (!plan.cargo.isEmpty() && no.isEmpty() && game->caravans()->send(plan)) { ++trips; std::printf("Caravan leaves %llu for %s, %d people, %d pieces\n",(unsigned long long)now,qPrintable(game->overworld()->towns()[plan.town].name),int(plan.people.size()),Caravans::pieces(plan.cargo)); }
-                else if (now / 14400 % 24 == 0) std::printf("Caravan stays %llu: %s\n",(unsigned long long)now,plan.cargo.isEmpty() ? "nothing to sell" : qPrintable(no));
+                else if (now / 14400 % 24 == 0) std::printf("Caravan stays %llu: %s. People %d, meals stored %d, drinks %d, they need %s, goods to offer %d\n",(unsigned long long)now,plan.cargo.isEmpty() ? "nothing to sell" : qPrintable(no),int(plan.people.size()),game->caravans()->stored(true),game->caravans()->stored(false),qPrintable(game->overworld()->market(plan.town).needs.join(' ')),int(CaravanBoard::goods(game,plan.town).size()));
             }
         }
         if (static quint64 nextLine = 0; now >= nextLine) {

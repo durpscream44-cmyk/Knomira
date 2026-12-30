@@ -113,9 +113,10 @@ public:
 	QVariantMap serialize() const;
 	void init();
 
-private:
 	/** @brief Free pieces in a stockpile or on the output of a workshop. */
 	QList<unsigned int> pieces( const QString& item, const QString& material ) const;
+
+private:
 	int choose( int& via, int& hours ) const; // a town, near ones and busy ones more often
 	void plan();
 	bool send( const QString& type, int town );
