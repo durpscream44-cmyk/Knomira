@@ -233,15 +233,16 @@ void Festivals::begin()
 void Festivals::end( const QString& because )
 {
 	const auto* what  = Occasion::find( m_planned );
-	const auto people = g->gm()->gnomes().size();
-	int came          = 0;
-	for ( auto* gnome : g->gm()->gnomes() ) came += m_guests.value( key( *gnome ) ) >= Stay;
+	int people = 0, came = 0;
+	for ( const auto* gnome : g->gm()->gnomes() ) people += !gnome->isOnMission();
+	const int away = int( g->gm()->gnomes().size() ) - people;
+	for ( const auto* gnome : g->gm()->gnomes() ) came += !gnome->isOnMission() && m_guests.value( key( *gnome ) ) >= Stay;
 	// Most of the colony at a full table makes a feast, anything less a nice evening.
 	const bool great = came * 3 >= people * 2 && m_served >= came * 3 / 2;
 	for ( auto* gnome : g->gm()->gnomes() )
 		if ( m_guests.value( key( *gnome ) ) >= Stay ) gnome->feel( great ? "feast" : "supper" );
 	const auto text = QString( "%1 is over. " ).arg( what ? what->title : "The feast" ) + ( because.isEmpty() ? QString() : because + " " )
-		+ ( came ? QString( "%1 of %2 settlers celebrated%3." ).arg( came ).arg( people ).arg( great ? ", and nobody will forget it soon" : "" ) : QString( "Nobody had time for it." ) );
+		+ ( came ? QString( "%1 of %2 settlers %3celebrated%4." ).arg( came ).arg( people ).arg( away ? "at home " : "" ).arg( great ? ", and nobody will forget it soon" : "" ) : QString( "Nobody had time for it." ) );
 	say( text );
 	if ( great ) g->overworld()->note( Overworld::Growth, 1, QString( "%1 of %2 brought %3 settlers to one table." ).arg( what ? what->title : "A feast", g->overworld()->homeName() ).arg( came ) );
 	m_start = 0;

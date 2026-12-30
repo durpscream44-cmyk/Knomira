@@ -206,6 +206,7 @@ private:
 
 	unsigned int createJob( unsigned int itemID, InventoryField* infi, bool byHand = false );
 	void takeNearest();
+	bool storeWhereItLies( unsigned int item );
 	double tripCost( const QString& gear, unsigned int itemID, const Position& field, int items, int load ) const;
 	InventoryField* roomFor( unsigned int itemID, const InventoryField* near ) const;
 	bool limitReached( const QString& itemSID, const QString& materialSID );

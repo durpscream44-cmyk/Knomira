@@ -342,6 +342,13 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 if (const auto sold = market.update(game,none,gathering,game->tactics()->raidAlert()); !sold.isEmpty()) std::printf("Market %llu %s Credit %d, %d unsold\n",(unsigned long long)now,qPrintable(sold),game->trade()->credit(),Handicraft::unsold(game));
             }
             for (auto tale = game->legends()->takeNews(); !tale.isEmpty(); tale = game->legends()->takeNews()) std::printf("Legend %llu %s\n",(unsigned long long)now,qPrintable(tale));
+            if (static quint64 asked = 0; game->festivals()->on() && GameState::hour == Festivals::Begins + 2 && now > asked + 14400) {
+                asked = now;
+                for (auto* gnome : game->gm()->gnomes()) if (!game->festivals()->there(gnome->getPos())) {
+                    QVariantMap what; gnome->serialize(what);
+                    std::printf("Absent %s sleep %d hunger %d mission %d %s job %u invited %d\n",qPrintable(gnome->name()),gnome->need("Sleep"),gnome->need("Hunger"),gnome->isOnMission(),qPrintable(what.value("CurrentAction").toString()),what.value("JobID").toUInt(),game->festivals()->invites(*gnome));
+                }
+            }
             for (auto tale = game->festivals()->takeNews(); !tale.isEmpty(); tale = game->festivals()->takeNews()) std::printf("Feast %llu day %llu mood %d crops %d food %d drink %d | %s\n",(unsigned long long)now,(unsigned long long)now / 14400,LifeBoard::average(game),game->festivals()->crops(),game->inv()->numFoodItems(),game->inv()->numDrinkItems(),qPrintable(tale));
             const bool wasActive = shelter.active(), wasClosed = shelter.phase == ColonyShelter::Phase::Closed;
             shelter.update(game);

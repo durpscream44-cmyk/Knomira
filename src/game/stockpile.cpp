@@ -490,6 +490,7 @@ unsigned int Stockpile::getJob( const Position& hauler, int extraLoad )
 
 		if ( !suspended && !g->inv()->isInJob( item ) && g->inv()->isInStockpile( item ) != m_id && g->w()->regionMap().checkConnectedRegions( m_fields.first()->pos, g->inv()->getItemPos( item ) ) )
 		{
+			if ( storeWhereItLies( item ) ) continue;
 			m_isFull = true;
 			//loop over all stockpile fields
 			for ( auto infi : m_fields )
@@ -608,6 +609,26 @@ unsigned int Stockpile::getJob( const Position& hauler, int extraLoad )
 		}
 	}
 	return 0;
+}
+
+/// @brief An item somebody dropped on a field of this pile, with room for it there, is stored already. Sending
+///        a hauler would only take him to where it lies, again and again.
+/// @return true if it was.
+bool Stockpile::storeWhereItLies( unsigned int item )
+{
+	const auto at = g->inv()->getItemPos( item );
+	auto* field   = m_fields.value( at.toInt(), nullptr );
+	if ( !field || field->isFull ) return false;
+	const int there          = field->items.size() + field->reservedItems.size();
+	const unsigned int first = !field->items.empty() ? *field->items.begin() : there ? *field->reservedItems.begin() : 0;
+	if ( first && !g->inv()->itemExists( first ) ) return false;
+	const bool same = !first || g->inv()->isSameTypeAndMaterial( item, first );
+	if ( field->hasContainer() )
+	{
+		if ( there >= field->capacity || ( there && field->requireSame ? !same : !field->allowedItems.contains( g->inv()->itemSID( item ) ) ) ) return false;
+	}
+	else if ( !same || ( there && there >= g->inv()->stackSize( first ) ) ) return false;
+	return insertItem( at, item );
 }
 
 /// @brief Puts the due item nearest to the hauler at the front of the queue. The way from the item to

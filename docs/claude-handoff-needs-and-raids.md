@@ -555,3 +555,4 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Screen**: Resources, Mood (`prototype/rmlui/life_board.h`). News go into the alert list without stopping the game.
 - **State** is nested in the trade part of the save, like caravans and legends.
 - **Tests**: `squad_raid_test` (`KNOMIRA_ONLY_FEASTS=1` for these alone).
+- **Found on the way**: an item put down on a tile of a stockpile by a hauler who was called away was never entered as stored. Haulers were sent every hundred ticks to bring it to where it already lay. `Stockpile::storeWhereItLies` enters it. It made `haul_test` fail about once in a hundred colonies; the "yak never pulled the cart" failure was the test itself, which did not look during the first trip.

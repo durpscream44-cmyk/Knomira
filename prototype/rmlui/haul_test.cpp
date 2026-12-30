@@ -121,8 +121,12 @@ int main(int argc, char** argv) {
                                   Scene{"heap, cart, yak", 60, true, false, false, None, Cart | Beast}, Scene{"mixed heap", 60, true, false, false, None, Mixed}, Scene{"mixed heap, cart", 60, true, false, false, None, Mixed | Cart},
                                   Scene{"stone, cart", 120, true, false, false, None, Stone | Cart}, Scene{"stone, mining cart", 120, true, false, false, None, Stone | MineCart}, Scene{"stone, mining cart, yak", 120, true, false, false, None, Stone | MineCart | Beast},
                                   Scene{"logs, mining cart", 60, true, false, false, None, MineCart}, Scene{"cart, saved", 40, true, false, false, Reloaded, Cart | Beast}, Scene{"fields removed", 30, true, false, true, FieldsRemoved}, Scene{"saved and loaded", 40, true, false, true, Reloaded}}) {
+            // KNOMIRA_HAUL_SCENE=name runs one scene, KNOMIRA_HAUL_ROUNDS times.
+            if (const auto only = qEnvironmentVariable("KNOMIRA_HAUL_SCENE"); !only.isEmpty() && only != scene.name) continue;
             double ticks = 0, trips = 0, moved = 0;
-            for (const int seed : {120531, 120532, 120533}) {
+            QList<int> seeds{120531, 120532, 120533};
+            for (int i = 1; i < qEnvironmentVariableIntValue("KNOMIRA_HAUL_ROUNDS"); ++i) seeds << seeds.mid(0, 3);
+            for (const int seed : seeds) {
                 configureEmbarkWorld(Global::newGameSettings, 5);
                 Global::newGameSettings->setSeed(QString::number(seed));
                 Global::newGameSettings->setPeaceful(true);
@@ -202,11 +206,21 @@ int main(int argc, char** argv) {
                 QObject watcher;
                 QObject::connect(game->spm(), &StockpileManager::signalHaulDispatched, &watcher, [&](unsigned int) { ++sent; }, Qt::DirectConnection);
                 const auto stored = [&] { int n = 0; for (auto id : goods) n += inv->isInStockpile(id) == (scene.twoPiles ? piles.value(inv->materialSID(id)) : piles.first()); return n; };
+                const auto who = [&](int rounds) {
+                    for (int round = 0; round < rounds; ++round) {
+                        for (auto* g : game->gm()->gnomes()) {
+                            QVariantMap what; g->serialize(what);
+                            std::printf("Haul who %s at %s job %u %s to %s carries %d hand %s %u cart %d\n", qPrintable(g->name()), qPrintable(g->getPos().toString()), what.value("JobID", what.value("Job")).toUInt(), qPrintable(what.value("CurrentAction").toString()), qPrintable(what.value("CurrentTargetPos").toString()), int(g->carriedItems().size()), qPrintable(g->equipment().rightHandHeld.item), g->equipment().rightHandHeld.itemID, g->pullsCart());
+                        }
+                        std::printf("Haul sent %d\n", sent);
+                        advance(manager, 5);
+                    }
+                };
                 const auto start = GameState::tick;
                 if (scene.trouble) {
                     // Wait until someone carries a load for several fields.
                     int most = 0;
-                    for (int i = 0; i < 4000 && most < 3; ++i) { advance(manager, 1); for (auto* g : game->gm()->gnomes()) most = std::max(most, int(g->carriedItems().size())); }
+                    for (int i = 0; i < 4000 && most < 3; ++i) { advance(manager, 1); for (auto* g : game->gm()->gnomes()) { most = std::max(most, int(g->carriedItems().size())); pulled += g->pullsCart() && game->packs()->pulled(g->id()); } }
                     require(most >= 3, "Nobody carried a load");
                 }
                 if (scene.trouble == FieldsRemoved) {
@@ -236,13 +250,32 @@ int main(int argc, char** argv) {
                 if (scene.extra & MineCart) require(bool(mining) == bool(scene.extra & Stone), "A mining cart is for stone and ore only, and for that it must be used");
                 require(!(scene.extra & Beast) || pulled, "The yak never pulled the cart");
                 for (auto id : goods) require(inv->itemExists(id), "Goods were lost");
-                if (stored() < scene.goods) { std::printf("Haul stuck: %d of %d\n", stored(), scene.goods); for (auto id : goods) if (inv->isInStockpile(id) != piles.first()) std::printf("Haul left %u at %s job %u held %u\n", id, qPrintable(inv->getItemPos(id).toString()), inv->isInJob(id), inv->isHeldBy(id)); }
+                if (stored() < scene.goods) { std::printf("Haul stuck: %d of %d\n", stored(), scene.goods); for (auto id : goods) if (inv->isInStockpile(id) != piles.first()) std::printf("Haul left %u at %s job %u held %u\n", id, qPrintable(inv->getItemPos(id).toString()), inv->isInJob(id), inv->isHeldBy(id));
+                    who(4);
+                    int empty = 0, partial = 0, reserved = 0, blocked = 0;
+                    QStringList stacks;
+                    for (auto* field : game->spm()->getStockpile(piles.first())->getFields()) {
+                        empty += field->items.isEmpty(); reserved += int(field->reservedItems.size()); blocked += field->isFull && field->items.isEmpty();
+                        if (!field->items.isEmpty()) { const auto first = *field->items.begin(); partial += field->items.size() < inv->stackSize(first); stacks << QString("%1:%2/%3").arg(inv->materialSID(first).left(3)).arg(field->items.size()).arg(inv->stackSize(first)); }
+                    }
+                    std::printf("Haul pile: %d empty, %d partial, %d reserved, %d empty but called full | %s\n", empty, partial, reserved, blocked, qPrintable(stacks.join(' ')));
+                }
                 std::fflush(stdout);
                 require(stored() == scene.goods, "Goods were not stored");
                 auto finished = game->spm()->getStockpile(piles.first())->getFields();
                 for (auto* field : finished) require(scene.extra & Stone || field->hasContainer() || field->items.size() <= 1, "Two logs on one field");
-                // Nothing stays claimed or in someone's hands.
+                // Dropped on the pile itself, by somebody who was called away: it counts as stored and nobody is sent for it.
+                if (!scene.trouble && !(scene.extra & Stone)) for (auto* field : finished) if (field->items.isEmpty() && field->reservedItems.isEmpty() && !field->hasContainer()) {
+                    const auto id = inv->createItem(field->pos, "RawWood", "Oak");
+                    for (int i = 0; i < 40 && !inv->isInStockpile(id); ++i) advance(manager, 20);
+                    require(inv->isInStockpile(id) == piles.first() && inv->getItemPos(id) == field->pos, "A log on the pile is not stored");
+                    break;
+                }
+                // Nothing stays claimed or in someone's hands, once the stacks are tidy.
                 advance(manager, 200);
+                for (int i = 0; i < 40 && std::any_of(goods.begin(), goods.end(), [&](unsigned int id) { return inv->isInJob(id) || inv->isHeldBy(id); }); ++i) advance(manager, 50);
+                for (auto id : goods) if (inv->isInJob(id) || inv->isHeldBy(id)) { std::printf("Haul claimed %u at %s job %u held %u pile %u\n", id, qPrintable(inv->getItemPos(id).toString()), inv->isInJob(id), inv->isHeldBy(id), inv->isInStockpile(id)); who(8); break; }
+                std::fflush(stdout);
                 for (auto id : goods) require(!inv->isInJob(id) && !inv->isHeldBy(id), "Goods stayed claimed");
                 ticks += double(GameState::tick - 200 - start) / 3; trips += sent / 3.0; moved += scene.goods / 3.0;
                 connector->onEndGame();
