@@ -162,6 +162,10 @@ public:
 
 	/** @brief Arrival tick of the next raid already on its way, or 0. */
 	quint64 nextRaid() const;
+	/** @brief The kingdom whose raiders come next, or -1 for a monster or nobody. */
+	int raidFrom() const;
+	/** @brief Raiders of this kingdom who are still on the way go home. */
+	bool recallRaid( int realm );
 
 	QList<Mission>& missions();
 	void addMission( Mission mission );

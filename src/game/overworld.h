@@ -290,6 +290,8 @@ public:
 	QString age() const;
 	int relation( int a, int b ) const { return a == b ? 100 : m_relations.value( pair( a, b ), 0 ); }
 	bool atWar( int a, int b ) const;
+	/** @brief Somebody from outside tips the scales in the war of these two. */
+	void support( int friendly, int enemy, int battles );
 	int townsOf( int realm ) const;
 	double peopleOf( int realm ) const;
 	double wealthOf( int realm ) const;

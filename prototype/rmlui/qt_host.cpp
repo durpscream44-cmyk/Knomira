@@ -961,6 +961,8 @@ public:
         if (map) {
             auto* game = Global::eventConnector ? Global::eventConnector->game() : nullptr;
             atlas_.keepers.clear();
+            atlas_.treaties.clear();
+            if (atlasOpen_ && game) for (const auto& one : game->nm()->kingdoms()) if (game->diplomacy()->peace(one.realm)) atlas_.treaties[one.realm] = game->diplomacy()->lasting(one.realm) ? QString("at peace with you") : QString("a truce with you for %1").arg(KingdomBoard::days(game->diplomacy()->truceEnds(one.realm)));
             atlas_.announced.clear();
             if (atlasOpen_ && game) {
                 for (int i = 0; i < world.artifacts().size(); ++i) if (world.artifacts()[i].held) atlas_.keepers[i] = game->legends()->keeper(i);

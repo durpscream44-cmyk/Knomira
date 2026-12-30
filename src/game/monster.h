@@ -71,6 +71,18 @@ public:
 	void setChampion( int relic, const QString& name );
 	int relic() const { return m_relic; }
 	bool bleeds() const { return m_bleeds; }
+	/** @brief Leads an army. */
+	void setCaptain( const QString& name ) { setChampion( -1, name ); m_captain = true; }
+	bool isCaptain() const { return m_captain; }
+	/** @brief Came for goods: takes some from a stockpile and runs, and fights only who is in the way. */
+	void setThief() { m_thief = true; }
+	bool isThief() const { return m_thief; }
+	const QVariantList& booty() const { return m_booty; }
+	/** @brief Days it waits before closed gates. */
+	void setPatience( int days ) { m_patience = qMax( 1, days ); }
+	/** @brief Goes home. */
+	void giveUp();
+	static constexpr int Pieces = 3, TooClose = 3; // a thief carries, and tiles to a settler he has to deal with
 	bool isRaider() const { return m_raider; }
 	/** @brief True once this raider has given up and is walking off the map. */
 	bool isLeaving() const { return m_leavingSince != 0; }
@@ -92,6 +104,9 @@ private:
 	int m_level;
 
 	bool leaveMap();
+	bool cornered() const;
+	/** @brief A step towards other people's goods. False if there are none to be had. */
+	bool steal();
 
 	QString m_armor;
 	QStringList m_loot;
@@ -102,4 +117,9 @@ private:
 	bool m_raider = false;
 	quint64 m_blockedSince = 0; // first tick without a reachable target
 	quint64 m_leavingSince = 0;
+	bool m_captain = false, m_thief = false;
+	int m_patience = 1;
+	QVariantList m_booty;       // item, material, quality
+	unsigned int m_prize = 0;   // what he is after
+	quint64 m_nextLook = 0;
 };

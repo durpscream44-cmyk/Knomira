@@ -1,3 +1,4 @@
+#include "diplomacy.h"
 #include "caravans.h"
 
 #include "../base/db.h"
@@ -121,7 +122,7 @@ QString Caravans::closed( int town ) const
 	const auto& place = world.towns().at( town );
 	if ( place.ruined >= 0 ) return place.name + " lies in ruins.";
 	const auto& realm = world.realms().at( place.realm );
-	if ( realm.foe ) return "The people of " + place.name + " are your enemies.";
+	if ( realm.foe && !g->diplomacy()->lasting( place.realm ) ) return "The people of " + place.name + " are your enemies.";
 	if ( realm.toPlayer <= -60 ) return "They would not let you in at " + place.name + ".";
 	return QString();
 }
@@ -276,6 +277,7 @@ bool Caravans::send( const Plan& plan )
 	caravan.wantCarts  = plan.carts;
 	caravan.cargo      = plan.cargo;
 	caravan.wishes     = plan.wishes;
+	caravan.against    = plan.against;
 	caravan.began      = GameState::tick;
 	m_all.append( caravan );
 	for ( auto id : plan.people ) g->gm()->setInMission( id, mission.id );
@@ -520,6 +522,58 @@ void Caravans::trade( Caravan& caravan )
 	Global::logger().log( LogType::COLONY, "The caravan traded in " + caravan.name + ". " + caravan.diary.join( " " ), 0 );
 }
 
+// They fight at the side of a friend. It costs blood, but nobody is lost where the player cannot help.
+void Caravans::fight( Caravan& caravan )
+{
+	auto& world = *g->overworld();
+	if ( const auto why = closed( caravan.town ); !why.isEmpty() || caravan.against >= world.realms().size() )
+	{
+		caravan.diary << why + " They turned back.";
+		return;
+	}
+	const int realm = world.towns().at( caravan.town ).realm;
+	const auto foe  = world.realms().at( caravan.against ).name;
+	if ( !world.atWar( realm, caravan.against ) )
+	{
+		caravan.diary << "The war was over when they came, but they were welcome.";
+		g->diplomacy()->like( realm, 8 );
+		return;
+	}
+	double guard = 0;
+	for ( auto id : caravan.people )
+		if ( auto* gnome = member( id ) )
+			guard += 1 + qMax( gnome->getSkillLevel( "Melee" ), gnome->getSkillLevel( "Ranged" ) ) / 6. + ( gnome->equipment().rightHandHeld.item.isEmpty() ? 0 : 1.5 ) + ( gnome->equipment().chest.itemID ? 1 : 0 );
+	const double others = 3 + qMin( 7., GameState::year * .6 );
+	const bool won      = rand() % 1000 < guard / ( guard + others ) * 1000;
+	for ( auto id : caravan.people )
+		if ( auto* gnome = member( id ) )
+		{
+			gnome->practice( "Melee", won ? 60 : 40 );
+			if ( rand() % 100 < ( won ? 35 : 70 ) && gnome->worstPart() > .5f ) gnome->attack( DT_BLUNT, AH_LOW, 1000, 8 + rand() % 8, gnome->getPos(), 0 );
+		}
+	g->diplomacy()->helped( realm, caravan.against, won ? 25 : 12, won ? 2 : 0 );
+	if ( won )
+	{
+		caravan.earned = 80 * int( caravan.people.size() ) + 40 * GameState::year;
+		g->trade()->book( caravan.earned );
+		int room         = capacity( int( caravan.people.size() ), int( caravan.beasts.size() ), int( caravan.carts.size() ) );
+		const auto goods = world.host( caravan.against ).loot + QStringList { "weapons", "armor" };
+		for ( int i = 0; i < int( caravan.people.size() ) && room > 0; ++i )
+		{
+			const auto rows = Trade::shelf( goods.at( rand() % goods.size() ) );
+			if ( rows.isEmpty() ) continue;
+			const auto row = rows.at( rand() % rows.size() );
+			if ( row.value( "Type" ).toString() == "Animal" ) continue;
+			caravan.bought.append( { row.value( "Item" ).toString(), row.value( "Material" ).toString(), hasQuality( row.value( "Item" ).toString() ) ? 2 : 0, 1, 0 } );
+			--room;
+		}
+	}
+	const auto who = names( caravan );
+	caravan.diary << ( won ? QString( "They beat %1 in battle and were given %2." ).arg( foe ).arg( caravan.earned ) : QString( "The battle against %1 was lost, but nobody will forget that they came." ).arg( foe ) );
+	world.note( Overworld::Battle, 2, QString( "%1 of %2 fought for %3 against %4 and %5." ).arg( who, world.homeName(), world.realms().at( realm ).name, foe, won ? "won" : "lost" ) );
+	Global::logger().log( LogType::COLONY, caravan.diary.last(), 0 );
+}
+
 // ---------------------------------------------------------------- coming home
 
 bool Caravans::comeHome( Caravan& caravan )
@@ -607,8 +661,12 @@ void Caravans::onTick( quint64 tick )
 			}
 			case OUTWARD:
 				if ( tick < caravan.next ) break;
-				trade( caravan );
-				search( caravan );
+				if ( caravan.against >= 0 ) fight( caravan );
+				else
+				{
+					trade( caravan );
+					search( caravan );
+				}
 				caravan.state   = HOMEWARD;
 				caravan.next    = tick + quint64( caravan.hours ) * Hour;
 				caravan.trouble = closed( caravan.town ).isEmpty() && rand() % 1000 < danger( caravan.town ) * 1000 ? tick + quint64( rand() % qMax( 1, caravan.hours ) ) * Hour : 0;
@@ -721,7 +779,7 @@ QVariantMap Caravans::serialize() const
 		for ( auto id : c.pastures ) pastures << id;
 		all << QVariantMap { { "ID", c.id }, { "State", int( c.state ) }, { "Town", c.town }, { "Via", c.via }, { "Hours", c.hours }, { "Name", c.name }, { "People", people }, { "WantBeasts", c.wantBeasts }, { "WantCarts", c.wantCarts },
 							 { "Beasts", c.beasts }, { "Pastures", pastures }, { "Carts", c.carts }, { "Cargo", saved( c.cargo ) }, { "Wishes", saved( c.wishes ) }, { "Bought", saved( c.bought ) },
-							 { "Began", c.began }, { "Left", c.left }, { "Next", c.next }, { "Trouble", c.trouble }, { "Earned", c.earned }, { "Spent", c.spent }, { "Diary", c.diary }, { "Relic", c.relic } };
+							 { "Began", c.began }, { "Left", c.left }, { "Next", c.next }, { "Trouble", c.trouble }, { "Earned", c.earned }, { "Spent", c.spent }, { "Diary", c.diary }, { "Relic", c.relic }, { "Against", c.against } };
 	}
 	return { { "All", all }, { "Reports", m_reports } };
 }
@@ -757,6 +815,7 @@ void Caravans::load( const QVariantMap& in )
 		c.spent      = v.value( "Spent" ).toInt();
 		c.diary      = v.value( "Diary" ).toStringList();
 		c.relic      = v.value( "Relic", -1 ).toInt();
+		c.against    = v.value( "Against", -1 ).toInt();
 		m_all.append( c );
 	}
 }

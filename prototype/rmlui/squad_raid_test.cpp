@@ -1,4 +1,7 @@
 #include "life_board.h"
+#include "kingdom_board.h"
+#include "../../src/game/caravans.h"
+#include "../../src/game/diplomacy.h"
 #include "../../src/game/legends.h"
 #include "../../src/game/overworld.h"
 #include "../../src/game/trade.h"
@@ -1549,6 +1552,235 @@ static void festivals(GameManager& manager, EventConnector* connector, const QSt
     std::puts("Feasts and moods work");
 }
 
+static void kingdoms(GameManager& manager, EventConnector* connector, const QString& root) {
+    Global::newGameSettings->setNumGnomes(9);
+    if (manager.game()) connector->onEndGame();
+    Global::repeatableRandom = true;
+    std::srand(120531);
+    connector->onStartNewGame();
+    Global::newGameSettings->setNumGnomes(4);
+    auto* game = manager.game();
+    GameState::peaceful = false;
+    game->nm()->adopt();
+    auto* inv = game->inv();
+    auto* talk = game->diplomacy();
+    auto& world = *game->overworld();
+    const auto at = arena(game, 14);
+    const auto rest = [&] { for (auto* gnome : manager.game()->gm()->gnomes()) for (auto need : {"Hunger", "Thirst", "Sleep"}) gnome->addNeed(need, 95); };
+    const auto pass = [&](int ticks) { for (int i = 0; i < ticks; i += 200) { rest(); advance(manager, 200); } };
+    const auto told = [&] { QString all; bool urgent = false; for (auto one = talk->takeNews(urgent); !one.isEmpty(); one = talk->takeNews(urgent)) { std::printf("  %s\n", qPrintable(one)); all += one + "\n"; } return all; };
+    const auto clear = [&] { const auto all = game->cm()->monsters(); for (auto* one : all) game->cm()->removeCreature(one->id()); };
+    int foe = -1, dead = -1, ally = -1;
+    for (const auto& one : game->nm()->kingdoms()) {
+        const auto& realm = world.realms()[one.realm];
+        std::printf("%s, %s, %d hours, foe %d, liked %d, temper %d%s\n", qPrintable(one.name), qPrintable(Overworld::folkName(realm.folk)), one.distance, realm.foe, realm.toPlayer, realm.temper, realm.hub ? ", trade city" : "");
+        if (realm.foe && realm.folk != People::undead() && foe < 0) foe = one.realm;
+        if (realm.foe && realm.folk == People::undead()) dead = one.realm;
+        if (!realm.foe && !realm.hub && one.distance <= Diplomacy::Near && ally < 0) ally = one.realm;
+    }
+    require(foe >= 0 && ally >= 0 && talk->hostile(foe) && !talk->hostile(ally), "A world without friend and foe");
+    for (auto& one : game->nm()->kingdoms()) one.nextRaid = GameState::tick + 4000 * 14400ull;
+
+    // Every way to come here is used by somebody, and the wild ones only later.
+    {
+        const auto kept = world.realms()[foe];
+        auto& realm = world.realms()[foe];
+        QSet<QString> seen, early;
+        for (int year : {1, 9}) for (int temper : {20, 90}) for (int liked : {-30, -90}) {
+            GameState::year = year; realm.temper = temper; realm.toPlayer = liked;
+            for (int i = 0; i < 200; ++i) { const QString id = talk->plan(foe).id; seen << id; if (year == 1) early << id; }
+        }
+        require(seen.size() == RaidPlan::table().size() && early.size() == 2, "A kind of raid nobody sends, or too much in the first year");
+        GameState::year = 9;
+        if (dead >= 0) for (int i = 0; i < 100; ++i) require(!talk->plan(dead).thieves && !talk->plan(dead).captain, "The dead steal");
+        GameState::year = 1; realm = kept;
+    }
+
+    // Thieves take what is worth most and run. One who is caught gives it back.
+    QList<QPair<Position, bool>> field;
+    for (int y = 0; y < 2; ++y) for (int x = 0; x < 3; ++x) field.append({Position(at.x + x, at.y + y, at.z), true});
+    game->spm()->addStockpile(field.first().first, field);
+    auto* pile = game->spm()->getStockpileAtPos(field.first().first);
+    require(pile, "No stockpile");
+    const auto fill = [&] { for (int f = 0; f < 6; ++f) for (int i = 0; i < 4; ++i) { const auto id = inv->createItem(field[f].first, "Statuette", "Gold"); inv->setQuality(id, 2); if (inv->itemExists(id)) pile->insertItem(field[f].first, id); } };
+    fill();
+    const auto stored = [&] { return int(inv->tradeInventory("Statuette", "Gold").size()); };
+    const int before = stored();
+    require(before >= 12, "The stockpile is empty");
+    for (auto* gnome : game->gm()->gnomes()) gnome->forceMove(Position(at.x + 13, at.y, at.z));
+    const auto thief = [&](int n) { QList<unsigned int> out; for (int i = 0; i < n; ++i) { Position p(at.x + 1, at.y - 2, at.z); const auto id = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", p, Gender::MALE, true, false, 1); game->cm()->monster(id)->setRaider(); game->cm()->monster(id)->setThief(); out << id; } return out; };
+    talk->arrived(foe, 1);
+    const auto first = thief(1).first();
+    for (int i = 0; i < 600 && game->cm()->monster(first)->booty().isEmpty(); ++i) advance(manager, 1);
+    require(game->cm()->monster(first)->booty().size() == Monster::Pieces && game->cm()->monster(first)->isLeaving() && stored() == before - Monster::Pieces, "The thief took nothing, or more than he can carry");
+    {
+        QVariantMap out, again;
+        game->cm()->monster(first)->serialize(out);
+        Monster copy(out, game);
+        copy.serialize(again);
+        require(again.value("Booty") == out.value("Booty") && copy.isThief() && copy.isLeaving(), "The booty is not saved");
+    }
+    for (int i = 0; i < 14400 && game->cm()->monster(first); i += 50) { rest(); advance(manager, 50); }
+    require(!game->cm()->monster(first), "The thief never left");
+    advance(manager, 60);
+    require(told().contains("got away with 3 pieces"), "Nobody noticed the theft");
+    const auto second = thief(1).first();
+    for (int i = 0; i < 600 && game->cm()->monster(second)->booty().isEmpty(); ++i) advance(manager, 1);
+    require(stored() < before - Monster::Pieces, "The second thief found nothing");
+    for (int i = 0; i < 200; ++i) game->cm()->monster(second)->attack(DT_SLASH, AH_MIDDLE, 50, 60, game->cm()->monster(second)->getPos(), 0);
+    advance(manager, 5);
+    require(!game->cm()->monster(second) && int(inv->itemCount("Statuette", "Gold")) == before - Monster::Pieces, "What he took is gone with him");
+    clear(); told();
+
+    // An army runs when its captain falls. A siege has more patience than others.
+    talk->arrived(foe, 8);
+    QList<unsigned int> army;
+    for (int i = 0; i < 8; ++i) { Position p(at.x + 1, at.y - 2, at.z); const auto id = game->cm()->addCreature(CreatureType::MONSTER, "Goblin", p, Gender::MALE, true, false, 1); game->cm()->monster(id)->setRaider(); army << id; }
+    const int plain = health(game->cm()->monster(army[0]));
+    game->cm()->monster(army[0])->setCaptain("Gruk Longtooth");
+    require(health(game->cm()->monster(army[0])) > plain && game->cm()->monster(army[0])->relic() < 0, "The captain is like the others");
+    for (int i = 0; i < 300; ++i) game->cm()->monster(army[0])->attack(DT_SLASH, AH_MIDDLE, 50, 60, game->cm()->monster(army[0])->getPos(), 0);
+    advance(manager, 5);
+    int run = 0; for (auto* one : game->cm()->monsters()) run += one->isLeaving();
+    require(told().contains("Gruk Longtooth") && run >= 2, "Nobody cares about the captain");
+    clear(); advance(manager, 60);
+    {
+        auto* one = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", at, Gender::MALE, true, false, 1));
+        one->setRaider(); one->setPatience(3);
+        QVariantMap out; one->serialize(out);
+        out["BlockedSince"] = QVariant::fromValue(quint64(1)); GameState::tick = 2 * 14400; out["ID"] = one->id();
+        Monster copy(out, game); QVariantMap again; copy.serialize(again);
+        require(again.value("Patience").toInt() == 3, "The siege is not saved");
+    }
+    clear();
+
+    // A demand. Whoever pays is left alone, raiders on the way turn back, and the peace holds.
+    GameState::year = 3;
+    for (int i = 0; i < 30; ++i) inv->createItem(at, "Statuette", "Pine");
+    game->trade()->book(500);
+    const auto raid = [&](int realm) { for (const auto& one : game->nm()->kingdoms()) if (one.realm == realm) game->em()->addRaidEvent(one); };
+    int tries = 0;
+    while (!talk->demands(foe) && ++tries < 200) {}
+    require(tries < 200 && talk->messages().size() == 1 && told().contains("wants"), "Nobody asks for tribute");
+    require(talk->demands(foe) && talk->messages().size() == 1, "They do not wait for the answer");
+    if (dead >= 0) for (int i = 0; i < 50; ++i) require(!talk->demands(dead), "The dead ask for money");
+    std::vector<SquadRows::Row> rows;
+    const auto fits = [&] { rows.clear(); KingdomBoard::rows(game, rows); for (const auto& row : rows) { int width = 0; for (const auto& cell : row.cells) { width += cell.width; require(cell.text.size() * 8 <= size_t(cell.width) * 11 / 10 + 40 || cell.width > 300, ("A text is too long: " + cell.text).c_str()); } require(width == SquadRows::Units, "A row does not fit"); } };
+    fits();
+    raid(foe);
+    require(game->em()->nextRaid() && game->em()->raidFrom() == foe, "Nobody is on the way");
+    const int had = talk->means(), price = talk->messages().first().amount;
+    const auto key = QString("msg:%1").arg(talk->messages().first().id);
+    std::printf("%s\n", qPrintable(KingdomBoard::act(game, key, "msg_yes")));
+    require(talk->peace(foe) && !talk->hostile(foe) && talk->messages().isEmpty() && !game->em()->nextRaid(), "Paid for nothing");
+    require(talk->means() <= had - price && talk->means() >= had - price - 200, "The price is wrong");
+    told(); fits();
+    for (auto& one : game->nm()->kingdoms()) if (one.realm == foe) one.nextRaid = GameState::tick;
+    pass(400);
+    require(!game->em()->nextRaid() && talk->messages().isEmpty(), "They come in spite of the truce");
+    require(talk->askPeace(foe).contains("not your enemies") && talk->truceEnds(foe) > GameState::tick, "Two truces at once");
+
+    // Friends at war. Goods, then fighters, who come home with a tale. Helping against somebody we have a truce with ends it.
+    world.realms()[ally].toPlayer = 45;
+    QVariantMap map = world.serialize();
+    auto wars = map["Wars"].toList();
+    wars = QVariantList{QVariant(QVariantList{"Test War", ally, foe, world.year(), 1, 0, 0})};
+    map["Wars"] = wars;
+    require(world.load(map) && world.atWar(ally, foe), "No war");
+    require(KingdomBoard::wars(game, ally).startsWith("At war"), "The list does not know the war");
+    QList<QPair<Position, bool>> larder;
+    for (int y = 0; y < 2; ++y) for (int x = 4; x < 10; ++x) larder.append({Position(at.x + x, at.y + y, at.z), true});
+    game->spm()->addStockpile(larder.first().first, larder);
+    const auto put = [&](int f, const char* item, const char* material, int count) { auto* heap = game->spm()->getStockpileAtPos(larder[f].first); for (int i = 0; i < count; ++i) heap->insertItem(larder[f].first, inv->createItem(larder[f].first, item, material)); };
+    const auto stock = [&] { for (int f = 0; f < 12; ++f) put(f, f % 2 ? "Bread" : "Wine", f % 2 ? "Wheat" : "Apple", 10); };
+    stock();
+    std::printf("Larder: %d food, %d drink\n", int(inv->tradeInventory("Bread", "Wheat").size()), int(inv->tradeInventory("Wine", "Apple").size()));
+    bool goods = false, fighters = false;
+    QVariantMap ask, call;
+    for (int i = 0; i < 400 && !(goods && fighters); ++i) {
+        talk->season();
+        for (const auto& one : talk->messages()) { if (one.kind == Diplomacy::GOODS && one.realm == ally) { goods = true; ask = talk->serialize(); } if (one.kind == Diplomacy::FIGHTERS && one.realm == ally) { fighters = true; call = talk->serialize(); } }
+        const auto all = talk->messages(); for (const auto& one : all) talk->refuse(one.id);
+    }
+    require(goods && fighters, "Friends never ask for help");
+    told();
+    world.realms()[ally].toPlayer = 45;
+    talk->load(ask);
+    require(talk->serialize() == ask, "Messengers are not saved");
+    Diplomacy::Message want; for (const auto& one : talk->messages()) if (one.kind == Diplomacy::GOODS) want = one;
+    fits();
+    std::printf("%s %s\n", qPrintable(talk->text(want)), qPrintable(talk->obstacle(want)));
+    require(talk->obstacle(want).isEmpty(), "They ask for what is not there");
+    talk->accept(want.id);
+    require(world.realms()[ally].toPlayer == 60 && world.wars().first().wonA == 1 && !talk->peace(foe) && talk->hostile(foe), "The help changed nothing, or nobody minds");
+    require(told().contains("The peace is over"), "The broken truce is a secret");
+    const auto brave = game->gm()->gnomes();
+    for (int i = 0; i < 4; ++i) { Gear::give(game, brave[i], {"Sword", "None"}); }
+    talk->load(call);
+    for (const auto& one : talk->messages()) if (one.kind == Diplomacy::FIGHTERS) want = one;
+    fits();
+    require(talk->obstacle(want, 2).contains("weapon"), "They go without weapons");
+    for (int i = 0; i < 6; ++i) { inv->createItem(at, "Sword", QList<unsigned int>{inv->createItem(at, "SwordBlade", "Iron"), inv->createItem(at, "Hilt", "Oak")}); }
+    for (int i = 0; i < 40; ++i) { for (int n = 0; n < 4; ++n) brave[n]->armNow(); pass(200); }
+    std::printf("Fighters: %s\n", qPrintable(talk->obstacle(want, 2)));
+    require(talk->obstacle(want, 2).isEmpty(), "Armed settlers cannot go");
+    require(!talk->obstacle(want, 7).isEmpty(), "Everybody leaves");
+    talk->accept(want.id, 2);
+    require(game->caravans()->all().size() == 1 && game->caravans()->all().first().against == foe, "Nobody went to war");
+    const int people = int(game->gm()->gnomes().size()), liked = world.realms()[ally].toPlayer;
+    for (int i = 0; i < 40000 && game->caravans()->all().first().state == Caravans::LEAVING; i += 200) pass(200);
+    require(game->caravans()->all().first().state == Caravans::OUTWARD, "They never left");
+    require(Caravans(game).serialize() != game->caravans()->serialize() && game->caravans()->serialize()["All"].toList().first().toMap()["Against"].toInt() == foe, "The war party is not saved");
+    for (int i = 0; i < 60000 && !game->caravans()->all().isEmpty(); i += 200) { game->caravans()->hurry(2000); pass(200); }
+    require(game->caravans()->all().isEmpty() && int(game->gm()->gnomes().size()) == people && world.realms()[ally].toPlayer >= liked + 10, "They did not come home, or nobody thanks them");
+    std::printf("%s\n", qPrintable(game->caravans()->reports().first()));
+    require(game->caravans()->reports().first().contains("battle"), "They have nothing to tell");
+
+    // Friends against raiders: called ones always come, and at least one raider gets through.
+    world.realms()[ally].toPlayer = 30;
+    require(talk->askHelp(ally).contains("on the way"), "Help against nobody");
+    raid(foe);
+    require(talk->askHelp(ally).contains("well enough"), "Strangers help");
+    world.realms()[ally].toPlayer = 50;
+    require(talk->askHelp(ally).contains("sends fighters") && talk->helper() == ally && world.realms()[ally].toPlayer == 40, "Friends do not help");
+    const int left = talk->arriving(foe, 9);
+    require(left >= 1 && left <= 6 && talk->helper() < 0 && talk->arriving(foe, 1) == 1, "The help is worth nothing, or too much");
+    int own = 0; world.realms()[ally].toPlayer = 90; for (int i = 0; i < 100; ++i) own += talk->arriving(foe, 9) < 9;
+    require(own > 20 && own < 100, "An ally never comes by himself, or always");
+    game->em()->recallRaid(foe); told();
+
+    // Peace. Beaten enemies want it, and after enough truces it lasts and opens their gates.
+    game->trade()->book(100000);
+    const int shy = talk->odds(foe);
+    for (int n = 0; n < 3; ++n) { talk->arrived(foe, 1); Position p(at.x + 1, at.y - 2, at.z); auto* one = game->cm()->monster(game->cm()->addCreature(CreatureType::MONSTER, "Goblin", p, Gender::MALE, true, false, 1)); one->setRaider(); for (int i = 0; i < 200; ++i) one->attack(DT_SLASH, AH_MIDDLE, 50, 60, one->getPos(), 0); pass(200); }
+    require(talk->odds(foe) >= qMin(95, shy + 40) && (dead < 0 || talk->askPeace(dead).contains("dead")), "Beating them changes nothing");
+    const int rich = talk->means();
+    std::printf("Odds %d, now %d. %s\n", shy, talk->odds(foe), qPrintable(talk->askPeace(foe)));
+    require(talk->asked(foe) && talk->means() == rich - talk->price(foe), "No messenger");
+    fits();
+    for (int round = 0; round < 60 && !talk->lasting(foe); ++round) {
+        auto state = talk->serialize();
+        if (talk->peace(foe)) state["Truce"] = QVariantList{QVariant(QVariantList{foe, QVariant::fromValue(quint64(1))})};
+        else if (talk->asked(foe)) { auto away = state["Envoys"].toList().first().toList(); away[1] = QVariant::fromValue(quint64(1)); state["Envoys"] = QVariantList{QVariant(away)}; }
+        else { state["Refused"] = QVariantList(); }
+        talk->load(state);
+        advance(manager, 60);
+        if (!talk->peace(foe) && !talk->asked(foe)) talk->askPeace(foe);
+    }
+    told();
+    require(talk->lasting(foe) && !talk->hostile(foe), "There is never real peace");
+    bool open = false; for (int town : game->caravans()->towns()) open |= world.towns()[town].realm == foe;
+    require(open, "Peace, but their gates are closed");
+    fits();
+    const auto last = talk->serialize();
+    connector->onSaveGame();
+    QString folder = root + "/save";
+    for (int level = 0; level < 2; ++level) folder += "/" + QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time).first();
+    connector->onLoadGame(folder);
+    require(manager.game()->diplomacy()->serialize() == last && manager.game()->diplomacy()->lasting(foe), "The peace is not saved");
+    std::puts("Kingdoms ask, thank, steal and make peace");
+}
+
 // The same seed leads to the same ground, trees, plants and animals, whatever the clock says.
 static void sameMap(GameManager& manager, EventConnector* connector) {
     const auto look = [&] {
@@ -2280,6 +2512,7 @@ int main(int argc, char** argv) {
             }
             std::_Exit(0);
         }
+        if (qEnvironmentVariableIsSet("KNOMIRA_ONLY_KINGDOMS")) { kingdoms(manager, connector, root.path()); std::puts("PASS: kingdoms"); std::fflush(stdout); std::_Exit(0); }
         if (qEnvironmentVariableIsSet("KNOMIRA_ONLY_FEASTS")) { festivals(manager, connector, root.path()); std::puts("PASS: feasts"); std::fflush(stdout); std::_Exit(0); }
         if (qEnvironmentVariableIsSet("KNOMIRA_ONLY_LEGENDS")) { legends(manager, connector, root.path()); std::puts("PASS: legends"); std::fflush(stdout); std::_Exit(0); }
 
@@ -2299,6 +2532,7 @@ int main(int argc, char** argv) {
         raiders(manager, connector);
         legends(manager, connector, root.path());
         festivals(manager, connector, root.path());
+        kingdoms(manager, connector, root.path());
         sameMap(manager, connector);
         packBeasts(manager, connector, root.path());
         practice(manager, connector);

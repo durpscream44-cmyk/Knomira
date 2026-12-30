@@ -1,6 +1,7 @@
 #pragma once
 #include "../../src/game/legends.h"
 #include "life_board.h"
+#include "kingdom_board.h"
 #include "caravan_board.h"
 #include "../../src/game/forest.h"
 #include "colony_work_orders.h"
@@ -347,6 +348,23 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                 for (auto* gnome : game->gm()->gnomes()) if (!game->festivals()->there(gnome->getPos())) {
                     QVariantMap what; gnome->serialize(what);
                     std::printf("Absent %s sleep %d hunger %d mission %d %s job %u invited %d\n",qPrintable(gnome->name()),gnome->need("Sleep"),gnome->need("Hunger"),gnome->isOnMission(),qPrintable(what.value("CurrentAction").toString()),what.value("JobID").toUInt(),game->festivals()->invites(*gnome));
+                }
+            }
+            {
+                bool urgent = false;
+                for (auto tale = game->diplomacy()->takeNews(urgent); !tale.isEmpty(); tale = game->diplomacy()->takeNews(urgent)) std::printf("Kingdom %llu day %llu means %d | %s\n",(unsigned long long)now,(unsigned long long)now / 14400,game->diplomacy()->means(),qPrintable(tale));
+                // Like a careful player: pays what is cheap for the colony, helps when it can, and buys peace when it is rich.
+                if (qEnvironmentVariableIsSet("KNOMIRA_DIPLOMACY") && now % 1000 < 50) {
+                    const auto asks = game->diplomacy()->messages();
+                    for (const auto& one : asks) {
+                        if (one.kind == Diplomacy::DEMAND && one.amount * 3 > game->diplomacy()->means()) continue;
+                        if (one.kind == Diplomacy::FIGHTERS && !game->caravans()->all().isEmpty()) continue;
+                        if (game->diplomacy()->obstacle(one,2).isEmpty()) std::printf("Kingdom answer %s\n",qPrintable(game->diplomacy()->accept(one.id,2)));
+                    }
+                    for (const auto& one : game->nm()->kingdoms()) {
+                        if (game->diplomacy()->hostile(one.realm) && !game->diplomacy()->asked(one.realm) && game->diplomacy()->odds(one.realm) >= 40 && game->diplomacy()->price(one.realm) * 4 < game->diplomacy()->means()) std::printf("Kingdom peace %s\n",qPrintable(game->diplomacy()->askPeace(one.realm)));
+                        if (game->em()->raidFrom() >= 0 && game->diplomacy()->helper() < 0 && game->overworld()->realms()[one.realm].toPlayer >= Diplomacy::Friend + 15 && !game->diplomacy()->hostile(one.realm)) std::printf("Kingdom help %s\n",qPrintable(game->diplomacy()->askHelp(one.realm)));
+                    }
                 }
             }
             for (auto tale = game->festivals()->takeNews(); !tale.isEmpty(); tale = game->festivals()->takeNews()) std::printf("Feast %llu day %llu mood %d crops %d food %d drink %d | %s\n",(unsigned long long)now,(unsigned long long)now / 14400,LifeBoard::average(game),game->festivals()->crops(),game->inv()->numFoodItems(),game->inv()->numDrinkItems(),qPrintable(tale));

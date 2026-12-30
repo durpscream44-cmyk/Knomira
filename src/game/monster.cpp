@@ -18,6 +18,9 @@
 /** @file monster.cpp
  *  @brief Hostile creature implementation: aggro management, combat AI, target selection, and sprite handling.
  */
+#include "diplomacy.h"
+#include "stockpilemanager.h"
+#include "stockpile.h"
 #include "monster.h"
 #include "combat.h"
 
@@ -75,6 +78,10 @@ Monster::Monster( QVariantMap in, Game* game ) :
 	m_blockedSince = in.value( "BlockedSince" ).value<quint64>();
 	m_leavingSince = in.value( "LeavingSince" ).value<quint64>();
 	m_armor        = in.value( "Armor" ).toString();
+	m_captain      = in.value( "Captain" ).toBool();
+	m_thief        = in.value( "Thief" ).toBool();
+	m_patience     = in.value( "Patience", 1 ).toInt();
+	m_booty        = in.value( "Booty" ).toList();
 	m_loot         = in.value( "Loot" ).toStringList();
 	m_legend       = in.value( "Legend", -1 ).toInt();
 	m_relic        = in.value( "Relic", -1 ).toInt();
@@ -101,6 +108,10 @@ void Monster::serialize( QVariantMap& out )
 	if ( m_blow ) out.insert( "Blow", m_blow );
 	if ( m_hide ) out.insert( "Hide", m_hide );
 	if ( m_heals ) out.insert( "Heals", true );
+	if ( m_captain ) out.insert( "Captain", true );
+	if ( m_thief ) out.insert( "Thief", true );
+	if ( m_patience > 1 ) out.insert( "Patience", m_patience );
+	if ( !m_booty.isEmpty() ) out.insert( "Booty", m_booty );
 	out.insert( "Bleeds", m_bleeds );
 	out.insert( "BlockedSince", m_blockedSince );
 	out.insert( "LeavingSince", m_leavingSince );
@@ -159,6 +170,14 @@ void Monster::setChampion( int relic, const QString& name )
 QString Monster::dropLoot()
 {
 	if ( !m_raider ) return QString();
+	// What he took is still in good shape.
+	for ( const auto& one : m_booty )
+	{
+		const auto v  = one.toList();
+		const auto id = g->inv()->createItem( m_position, v.value( 0 ).toString(), v.value( 1 ).toString() );
+		if ( id && DB::select( "HasQuality", "Items", v.value( 0 ).toString() ).toBool() ) g->inv()->setQuality( id, v.value( 2 ).toInt() );
+	}
+	m_booty.clear();
 	QString item, material;
 	int quality = 0;
 	if ( !m_armor.isEmpty() && rand() % 100 < ArmorDrop )
@@ -386,12 +405,9 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		generateAggroList();
 	}
 
-	if ( m_raider && !m_leavingSince && m_blockedSince && tickNumber - m_blockedSince >= (quint64)Global::util->ticksPerDay )
+	if ( m_raider && !m_leavingSince && m_blockedSince && tickNumber - m_blockedSince >= quint64( m_patience ) * Global::util->ticksPerDay )
 	{
-		m_leavingSince        = tickNumber;
-		m_currentAttackTarget = 0;
-		m_currentPath.clear();
-		setCurrentTarget( Position() );
+		giveUp();
 		Global::logger().log( LogType::RAID, m_name + " gave up the siege.", m_id );
 	}
 
@@ -408,11 +424,20 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		if ( leaveMap() )
 		{
 			g->legends()->left( *this );
+			for ( const auto& one : m_booty )
+			{
+				const auto v = one.toList();
+				g->diplomacy()->stolen( Trade::label( v.value( 0 ).toString(), v.value( 1 ).toString() ), 1, g->inv()->getTradeValue( v.value( 0 ).toString(), v.value( 1 ).toString(), v.value( 2 ).toUInt() ) );
+			}
 			g->w()->removeCreatureFromPosition( m_position, m_id );
 			destroy();
 			m_lastOnTick = tickNumber;
 			return CreatureTickResult::TODESTROY;
 		}
+	}
+	else if ( m_thief && !cornered() && steal() )
+	{
+		// on his way
 	}
 	else if ( m_behaviorTree )
 	{
@@ -424,6 +449,95 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 	m_lastOnTick = tickNumber;
 
 	return CreatureTickResult::OK;
+}
+
+void Monster::giveUp()
+{
+	m_leavingSince        = GameState::tick;
+	m_currentAttackTarget = 0;
+	m_prize               = 0;
+	m_currentPath.clear();
+	setCurrentTarget( Position() );
+}
+
+bool Monster::cornered() const
+{
+	for ( auto* gnome : g->gm()->gnomes() )
+		if ( !gnome->isDead() && !gnome->isUnconscious() && !gnome->goneOffMap() && gnome->getPos().z == m_position.z &&
+			 qMax( qAbs( gnome->getPos().x - m_position.x ), qAbs( gnome->getPos().y - m_position.y ) ) <= ( gnome->equipment().rightHandHeld.item.isEmpty() ? 1 : TooClose ) &&
+			 g->w()->regionMap().checkConnectedRegions( m_position, gnome->getPos() ) ) return true;
+	return false;
+}
+
+bool Monster::steal()
+{
+	// He has turned to fight on the way out, now he goes on.
+	if ( !m_booty.isEmpty() ) { giveUp(); return true; }
+	auto* inv        = g->inv();
+	const auto there = [&]( unsigned int id ) {
+		return id && inv->itemExists( id ) && inv->isInStockpile( id ) && !inv->isHeldBy( id ) && !inv->isInJob( id ) && !inv->isInContainer( id ) && !g->legends()->isRelic( id );
+	};
+	const auto worth = [&]( unsigned int id ) { return inv->getTradeValue( inv->itemSID( id ), inv->materialSID( id ), DB::select( "HasQuality", "Items", inv->itemSID( id ) ).toBool() ? inv->quality( id ) : 2 ); };
+	if ( !there( m_prize ) )
+	{
+		m_prize = 0;
+		if ( GameState::tick < m_nextLook ) return false;
+		m_nextLook = GameState::tick + 100;
+		// One look at each heap is enough to know what it is.
+		QList<QPair<int, unsigned int>> seen;
+		for ( const auto pileID : g->spm()->allStockpiles() )
+			if ( auto* pile = g->spm()->getStockpile( pileID ) )
+				for ( const auto* field : pile->getFields() )
+				{
+					if ( field->items.empty() || !g->w()->regionMap().checkConnectedRegions( m_position, field->pos ) ) continue;
+					for ( const auto id : field->items )
+						if ( there( id ) ) { seen.append( { int( worth( id ) * qMin( Pieces, int( field->items.size() ) ) ), id } ); break; }
+				}
+		if ( seen.isEmpty() ) return false;
+		std::sort( seen.begin(), seen.end(), []( const auto& a, const auto& b ) { return a.first > b.first; } );
+		// Not all of them run to the same heap.
+		m_prize               = seen.at( rand() % qMin( 6, int( seen.size() ) ) ).second;
+		m_currentAttackTarget = 0;
+		m_currentPath.clear();
+		setCurrentTarget( inv->getItemPos( m_prize ) );
+	}
+	if ( m_currentAttackTarget || currentTarget() != inv->getItemPos( m_prize ) )
+	{
+		m_currentAttackTarget = 0;
+		m_currentPath.clear();
+		setCurrentTarget( inv->getItemPos( m_prize ) );
+	}
+	m_blockedSince = 0;
+	switch ( actionMove( false ) )
+	{
+		case BT_RESULT::FAILURE:
+			m_prize = 0;
+			return false;
+		case BT_RESULT::SUCCESS:
+			break;
+		default:
+			return true;
+	}
+	PositionEntry here;
+	if ( inv->getObjectsAtPosition( m_position, here ) )
+	{
+		QList<unsigned int> take { m_prize };
+		for ( const auto id : here )
+			if ( take.size() < Pieces && id != m_prize && there( id ) && inv->isSameTypeAndMaterial( id, m_prize ) ) take << id;
+		for ( const auto id : take )
+		{
+			m_booty << QVariant( QVariantList { inv->itemSID( id ), inv->materialSID( id ), DB::select( "HasQuality", "Items", inv->itemSID( id ) ).toBool() ? int( inv->quality( id ) ) : 2 } );
+			inv->pickUpItem( id, 1 );
+			inv->destroyObject( id );
+		}
+	}
+	if ( !m_booty.isEmpty() )
+	{
+		const auto v = m_booty.first().toList();
+		Global::logger().log( LogType::RAID, QString( "%1 took %2 %3 and runs." ).arg( m_name ).arg( m_booty.size() ).arg( Trade::label( v.value( 0 ).toString(), v.value( 1 ).toString() ) ), m_id );
+	}
+	giveUp();
+	return true;
 }
 
 /** @brief Walks a raider that gave up to a reachable map edge.

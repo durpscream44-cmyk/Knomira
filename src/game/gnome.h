@@ -65,6 +65,8 @@ public:
 	bool evalNeeds( bool seasonChanged, bool dayChanged, bool hourChanged, bool minuteChanged );
 
 	void addNeed( QString id, float level );
+	/** @brief What he learned where nobody could watch. */
+	void practice( const QString& skill, int value ) { gainSkill( skill, value ); }
 	/** @brief Something he will remember, see mood.cpp. */
 	void feel( const QString& id );
 	const Mood& mood() const { return m_mood; }

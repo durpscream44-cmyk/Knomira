@@ -44,6 +44,7 @@ public:
 		int beasts = 0, carts = 0;
 		QList<Load> cargo;
 		QList<Load> wishes; // to buy. For animals the material is Male or Female
+		int against = -1;   // goes to fight this kingdom at the side of the town, not to trade
 	};
 	enum State
 	{
@@ -70,6 +71,7 @@ public:
 		int earned = 0, spent = 0;
 		QStringList diary;
 		int relic = -1; // found on the way
+		int against = -1;
 	};
 
 	/** @brief Empty if this caravan can go, else what is missing. */
@@ -128,6 +130,7 @@ private:
 	bool ready( const Caravan& caravan ) const;
 	void depart( Caravan& caravan );
 	void trade( Caravan& caravan );
+	void fight( Caravan& caravan );
 	void meetTrouble( Caravan& caravan );
 	bool comeHome( Caravan& caravan );
 	void dissolve( Caravan& caravan, unsigned int gnomeID );

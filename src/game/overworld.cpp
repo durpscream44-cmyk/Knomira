@@ -1215,6 +1215,16 @@ void Overworld::deal()
 		}
 }
 
+void Overworld::support( int friendly, int enemy, int battles )
+{
+	for ( auto& war : m_wars )
+		if ( war.a == friendly && war.b == enemy ) war.wonA += battles;
+		else if ( war.b == friendly && war.a == enemy ) war.wonB += battles;
+	// The next months go better for them too.
+	if ( const int seat = m_realms.at( enemy ).capital; seat >= 0 ) m_towns[seat].wealth *= 1 - .04 * qMin( battles, 5 );
+	if ( const int seat = m_realms.at( friendly ).capital; seat >= 0 ) m_towns[seat].wealth *= 1 + .04 * qMin( battles, 5 );
+}
+
 bool Overworld::atWar( int a, int b ) const
 {
 	for ( const auto& war : m_wars )

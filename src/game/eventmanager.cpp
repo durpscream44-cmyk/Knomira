@@ -18,6 +18,7 @@
 /** @file eventmanager.cpp
  *  @brief Timed game events: invasions, trader arrivals, migrations, and missions.
  */
+#include "diplomacy.h"
 #include "eventmanager.h"
 #include "overworld.h"
 #include "legends.h"
@@ -402,6 +403,14 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 	const int gear  = data.value( "Gear" ).toInt();
 	const auto loot = data.value( "Loot" ).toString().split( ' ', Qt::SkipEmptyParts );
 	if ( const auto from = data.value( "Kingdom" ).toString(); !from.isEmpty() ) Global::logger().log( LogType::RAID, "Raiders from " + from + " are here.", 0 );
+	const auto* way = RaidPlan::find( data.value( "Plan" ).toString() );
+	const int realm = data.value( "Realm", -1 ).toInt();
+	if ( realm >= 0 )
+	{
+		amount = g->diplomacy()->arriving( realm, amount );
+		g->diplomacy()->arrived( realm, amount );
+		if ( way ) g->diplomacy()->announce( realm, *way );
+	}
 	for ( int i = 0; i < amount; ++i )
 	{
 		const auto& type = types.at( i % types.size() );
@@ -414,6 +423,12 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 			raider->setLoot( loot );
 			// Most peoples have no pictures of their own yet and look like goblins, but they have a name.
 			if ( !folk.isEmpty() ) raider->setName( raider->name().replace( type, folk ) );
+			if ( way )
+			{
+				raider->setPatience( way->days );
+				if ( way->thieves ) raider->setThief();
+				if ( way->captain && !i && realm >= 0 && realm < g->overworld()->realms().size() ) raider->setCaptain( Overworld::someone( g->overworld()->realms().at( realm ).folk ) );
+			}
 			if ( const int relic = data.value( "Relic", -1 ).toInt(); !i && relic >= 0 && relic < g->overworld()->artifacts().size() && g->overworld()->artifacts().at( relic ).town >= 0 )
 				Global::logger().log( LogType::RAID, g->legends()->lead( *raider, relic ), uid );
 		}
@@ -676,6 +691,19 @@ quint64 EventManager::nextRaid() const
 	return next;
 }
 
+int EventManager::raidFrom() const
+{
+	const Event* next = nullptr;
+	for ( const auto& event : m_eventList )
+		if ( event.type == EventType::INVASION && ( !next || event.tick < next->tick ) ) next = &event;
+	return next ? next->data.toMap().value( "Realm", -1 ).toInt() : -1;
+}
+
+bool EventManager::recallRaid( int realm )
+{
+	return m_eventList.removeIf( [realm]( const Event& event ) { return event.type == EventType::INVASION && event.data.toMap().value( "Realm", -1 ).toInt() == realm; } );
+}
+
 /** @brief Schedules a raid/invasion event from a neighbor kingdom. Skipped if peaceful mode.
  *  @param kingdom The neighbor kingdom launching the raid.
  */
@@ -702,11 +730,14 @@ void EventManager::addRaidEvent( NeighborKingdom kingdom )
 	if ( const auto& world = *g->overworld(); kingdom.realm >= 0 && kingdom.realm < world.realms().size() && world.realms().at( kingdom.realm ).fell < 0 )
 	{
 		const auto host = world.host( kingdom.realm );
-		amount          = qBound( 1, qRound( amount * host.size * ( .9 + .05 * (int)kingdom.military ) ), amount + qMax( 1, amount / 2 ) );
+		const auto& way = g->diplomacy()->plan( kingdom.realm );
+		data.insert( "Realm", kingdom.realm );
+		data.insert( "Plan", way.id );
+		amount          = qBound( 1, qRound( amount * host.size * way.size * ( .9 + .05 * (int)kingdom.military ) ), amount + qMax( 1, amount / 2 ) );
 		species         = host.species.join( ' ' );
 		const auto& folk = People::table().at( world.realms().at( kingdom.realm ).folk );
 		if ( species == "Goblin" && QString( folk.id ) != "goblins" ) data.insert( "Folk", folk.one );
-		data.insert( "Gear", host.gear );
+		data.insert( "Gear", host.gear + way.gear );
 		data.insert( "Loot", host.loot.join( ' ' ) );
 		if ( const int relic = g->legends()->carried( kingdom.realm ); relic >= 0 ) data.insert( "Relic", relic );
 	}

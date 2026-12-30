@@ -54,7 +54,7 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 | Sprites for the approved races, as raiders, merchants and settlers | open |
 | Caravans the player sends to the towns of the world | done (T163) |
 | Legendary monsters and relics of the history in raids and loot | done (T164) |
-| Raids that fit the kingdom that sends them, wars that reach the colony | open |
+| Raids that fit the kingdom that sends them, wars that reach the colony | done (T166) |
 | Squad assignments: defend position, patrol, training, orders for raid alerts | done (T138) |
 | Crossbows and equipment | done (T140) |
 | Build menu for everything, emergencies first | done (T141) |

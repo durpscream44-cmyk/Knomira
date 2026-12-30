@@ -18,6 +18,7 @@
 /** @file neighbormanager.cpp
  *  @brief Neighboring kingdom management: procedural generation, diplomacy, raids, trading, and off-map missions.
  */
+#include "diplomacy.h"
 #include "neighbormanager.h"
 #include "game.h"
 
@@ -204,7 +205,7 @@ void NeighborManager::adopt()
 	for ( const auto& near : world.neighbors() )
 	{
 		const auto& realm  = world.realms().at( near.realm );
-		const bool goblins = realm.foe;
+		const bool goblins = realm.foe || realm.toPlayer <= Diplomacy::Enemy;
 		if ( count[goblins] >= Near || ( goblins && GameState::peaceful ) ) continue;
 		++count[goblins];
 		NeighborKingdom nk;
@@ -225,7 +226,7 @@ void NeighborManager::adopt()
 		nk.wealth        = KingdomWealth( near.wealth );
 		nk.military      = KingdomMilitary( near.military );
 		nk.economy       = KingdomEconomy( realm.craft );
-		if ( !known ) nk.attitude = realm.toPlayer;
+		nk.attitude = realm.toPlayer;
 		if ( goblins && !nk.nextRaid ) nk.nextRaid = GameState::tick + 60 * Global::util->ticksPerDayRandomized( 10 );
 		taken.insert( nk.id );
 		m_kingdoms.append( nk );
@@ -246,6 +247,7 @@ void NeighborManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 		const auto news = g->overworld()->step();
 		adopt();
 		g->legends()->season();
+		g->diplomacy()->season();
 		QSet<int> known;
 		for ( const auto& kingdom : m_kingdoms ) known.insert( kingdom.realm );
 		for ( const auto& event : news )
@@ -254,13 +256,24 @@ void NeighborManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 	}
 	for ( auto& kingdom : m_kingdoms )
 	{
+		// While there is a truce nobody comes, and nobody has waited for the day after.
+		if ( kingdom.type == KingdomType::GOBLIN && g->diplomacy()->peace( kingdom.realm ) )
+		{
+			if ( GameState::tick >= kingdom.nextRaid ) kingdom.nextRaid = GameState::tick + ( 6 + rand() % 12 ) * Global::util->ticksPerDay;
+			continue;
+		}
 		if ( kingdom.type == KingdomType::GOBLIN && GameState::tick >= kingdom.nextRaid )
 		{
+			if ( g->diplomacy()->demands( kingdom.realm ) )
+			{
+				kingdom.nextRaid = GameState::tick + Global::util->ticksPerDay + 1;
+				continue;
+			}
 			g->m_eventManager->addRaidEvent( kingdom );
 			// As many raids a year as five kingdoms would send, however many there are.
 			int raiders = 0;
 			for ( const auto& one : m_kingdoms ) raiders += one.type == KingdomType::GOBLIN;
-			kingdom.nextRaid = GameState::tick + Global::util->ticksPerDayRandomized( 10 ) * Global::util->daysPerSeason * 4 * qBound( 1, raiders, Near ) / Near * Overworld::calm( g->overworld()->settings().threat );
+			kingdom.nextRaid = GameState::tick + Global::util->ticksPerDayRandomized( 10 ) * Global::util->daysPerSeason * 4 * qBound( 1, raiders, Near ) / Near * Overworld::calm( g->overworld()->settings().threat ) * g->diplomacy()->pause( kingdom.realm );
 		}
 	}
 }

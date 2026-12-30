@@ -17,6 +17,7 @@ struct Atlas {
     int number = 0;                     // of the suggested place
     int since = 0;                      // history up to this year was there before more was asked for
     QList<QPair<double,double>> travellers; // caravans of the colony on the road, in cells
+    QMap<int,QString> treaties;         // truces and peace with the colony
     QMap<int,QString> keepers;          // who has the relics of the colony
     QString announced;                  // the monster on its way here
     QString note;                       // what copying or pasting a code did
@@ -298,6 +299,7 @@ struct Atlas {
         static const QStringList wealth{"very poor", "poor", "getting by", "rich", "very rich"}, arms{"nearly defenseless", "weak", "able to fight", "strong", "very strong"};
         QStringList facts{grade(near.wealth, wealth) + ", " + trend(r.trend), grade(near.military, arms)};
         facts << (world.settled() ? mood(r.toPlayer) : Overworld::folkName(r.folk) + (r.foe ? ", they will raid you" : ", they may trade"));
+        if (treaties.contains(id)) facts << treaties.value(id);
         const auto like = titles(r.marks);
         return "<div class='atlas_entry'>" + swatch(color(world, id)) + "<div class='atlas_name'>" + safe(capital(r.name)) + "</div><div class='atlas_small'>" + safe(more) + "</div><div class='atlas_small'>" + safe(capital(facts.join(". "))) + ".</div>" + (like.isEmpty() ? std::string() : "<div class='atlas_like'>" + safe(like) + ".</div>") + "</div>";
     }

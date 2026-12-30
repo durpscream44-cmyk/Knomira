@@ -557,3 +557,17 @@ Part of "Squad rules". Each squad has one duty for quiet times and, if the playe
 - **Tests**: `squad_raid_test` (`KNOMIRA_ONLY_FEASTS=1` for these alone).
 - **Found on the way**: an item put down on a tile of a stockpile by a hauler who was called away was never entered as stored. Haulers were sent every hundred ticks to bring it to where it already lay. `Stockpile::storeWhereItLies` enters it. It made `haul_test` fail about once in a hundred colonies; the "yak never pulled the cart" failure was the test itself, which did not look during the first trip.
 - **Caravans**: before they leave the map they wait up to an hour for a cart or goods somebody at home is just moving. Before, they could go without the cart. Robbers no longer hit a traveller who is hurt badly already.
+
+## T166: Wars of the world reach the colony
+
+- **Raid plans** (`RaidPlan` in `src/game/diplomacy.cpp`, one line each). A kingdom chooses by temper, year and how much it hates the colony: a plain raid, thieves, a siege (three days before closed gates), or an army with a captain. Species, number, armor and loot still come from `Overworld::host`. The plan is part of the raid event and is told on arrival.
+- **Thieves** (`Monster::steal`) go for the most valuable heaps in reachable stockpiles, take up to three pieces, and run to the edge. They fight only armed settlers within three tiles. What they carry is in the save (`Booty`) and falls when they die. Relics are never taken. With gates closed they give up like others.
+- **Captains**: when one dies, seven of ten of the others run.
+- **Diplomacy** (`src/game/diplomacy.*`). `Realm::toPlayer` is now the only number for how a kingdom feels; `NeighborKingdom::attitude` follows it. From year 2 a kingdom may ask for tribute before it raids (paid: half a year of truce). Friends at war ask for goods or two to four fighters. An enemy who was beaten twice may offer a truce. The player can offer money for a year of truce; after two truces, or one and two beaten raids, peace is for good and opens caravans and merchants. The dead do not talk. Trade cities fight nobody.
+- **No answer costs nothing.** An unattended colony gets the same raids as before.
+- **Fighters** are a caravan with `against` set (`Caravans::fight`): one battle, wounds but no deaths, money, spoils and practice. Helping goes into the war of the world (`Overworld::support`) and its history. Helping against somebody we have a truce with ends the truce.
+- **Help against raiders**: friends (40) within 96 hours come when asked, for 10 liking; allies (60) now and then by themselves. They meet the raiders on the road, before the map, and at least one raider gets through. There are no allied soldiers on the map: they have no pictures and squads could not tell them from raiders.
+- **Food**: a friend sends bread when the colony has less than four pieces for each settler at the turn of a season.
+- **Pause**: kingdoms at war elsewhere raid less often.
+- **Screen**: Resources, Kingdoms (`prototype/rmlui/kingdom_board.h`). Demands stop the game, other messengers go into the alert list.
+- **Tests**: `squad_raid_test` (`KNOMIRA_ONLY_KINGDOMS=1` for these alone). `KNOMIRA_DIPLOMACY=1` lets the long run answer messengers.
