@@ -62,7 +62,7 @@ public:
 
 	static constexpr int Season = 12, Year = 48; // days
 	static constexpr int Friend = 40, Ally = 60, Enemy = -60; // of liking
-	static constexpr int Near = 96;  // hours, for help against raiders
+	static constexpr int Near = 120;  // hours, for help against raiders
 	static constexpr int Favor = 10; // liking it costs to call them
 	static constexpr int MostFighters = 4, StayHome = 3;
 
@@ -94,7 +94,10 @@ public:
 	QString askHelp( int realm );
 	int helper() const { return m_helper; }
 
-	/** @brief Credit and goods made for sale. */
+	/** @brief At war, or troubled by the same raiders. */
+	bool fighting( int realm, int enemy ) const;
+	static constexpr int SpareFood = 10; // pieces for each settler that nobody gives away
+	/** @brief Credit, goods made for sale and spare food. */
 	int means() const;
 
 	/** @brief Before raiders set out: true if they send a messenger first, and wait. */
@@ -131,6 +134,8 @@ private:
 	void agree( int realm, int days );
 	void breakPeace( int realm );
 	bool pay( int amount );
+	QList<unsigned int> spare() const;
+	int foodValue( unsigned int id ) const;
 	QString name( int realm ) const;
 	bool talks( int realm ) const;
 	int hours( int realm ) const; // on foot, or -1 if they are no neighbors

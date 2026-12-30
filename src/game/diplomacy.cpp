@@ -66,6 +66,13 @@ bool Diplomacy::talks( int realm ) const
 	return realm >= 0 && realm < all.size() && all.at( realm ).fell < 0 && all.at( realm ).folk != People::undead();
 }
 
+bool Diplomacy::fighting( int realm, int enemy ) const
+{
+	const auto& all = g->overworld()->realms();
+	if ( realm < 0 || enemy < 0 || realm >= all.size() || enemy >= all.size() || all.at( enemy ).fell >= 0 ) return false;
+	return g->overworld()->atWar( realm, enemy ) || all.at( enemy ).foe;
+}
+
 int Diplomacy::hours( int realm ) const
 {
 	for ( const auto& kingdom : g->nm()->kingdoms() )
@@ -106,15 +113,28 @@ QString Diplomacy::takeNews( bool& urgent )
 
 // ---------------------------------------------------------------- money and goods
 
+// Food the colony can do without: the plainest, beyond ten pieces for everybody.
+QList<unsigned int> Diplomacy::spare() const
+{
+	auto out = free( "food" );
+	return out.mid( 0, qMax( 0, int( out.size() ) - SpareFood * int( g->gm()->gnomes().size() ) ) );
+}
+
+int Diplomacy::foodValue( unsigned int id ) const
+{
+	return qMax( 1, int( g->inv()->getTradeValue( g->inv()->itemSID( id ), g->inv()->materialSID( id ), 2 ) ) );
+}
+
 int Diplomacy::means() const
 {
 	int out = g->trade()->credit();
 	for ( const auto& good : g->trade()->goods() )
 		if ( good.trade ) out += good.count * g->inv()->getTradeValue( good.item, good.material, good.quality );
+	for ( const auto id : spare() ) out += foodValue( id );
 	return out;
 }
 
-// Credit first, then goods made for sale, the cheapest first so that little is given away for nothing.
+// Credit first, then goods made for sale, the cheapest first so that little is given away for nothing, then food.
 bool Diplomacy::pay( int amount )
 {
 	if ( means() < amount ) return false;
@@ -127,6 +147,7 @@ bool Diplomacy::pay( int amount )
 			for ( auto id : g->trade()->pieces( good.item, good.material ) )
 				if ( DB::select( "HasQuality", "Items", good.item ).toBool() ? g->inv()->quality( id ) == good.quality : true ) goods.append( { g->inv()->getTradeValue( good.item, good.material, good.quality ), id } );
 	std::sort( goods.begin(), goods.end() );
+	for ( const auto id : spare() ) goods.append( { foodValue( id ), id } );
 	for ( const auto& one : goods )
 	{
 		if ( amount <= 0 ) break;
@@ -199,7 +220,7 @@ int Diplomacy::tribute( int realm ) const
 	int might = 2;
 	for ( const auto& kingdom : g->nm()->kingdoms() )
 		if ( kingdom.realm == realm ) might = int( kingdom.military );
-	return qRound( ( 100 + 100 * qMin( 10, int( GameState::year ) ) ) * ( .7 + .15 * might ) / 10 ) * 10;
+	return qRound( ( 40 + 40 * qMin( 10, int( GameState::year ) ) ) * ( .7 + .15 * might ) / 10 ) * 10;
 }
 
 bool Diplomacy::demands( int realm )
@@ -332,7 +353,7 @@ QString Diplomacy::obstacle( const Message& message, int fighters ) const
 	switch ( message.kind )
 	{
 		case DEMAND:
-			if ( const int have = means(); have < message.amount ) return QString( "You have only %1 in credit and goods for sale." ).arg( have );
+			if ( const int have = means(); have < message.amount ) return QString( "You have only %1 in credit, goods for sale and spare food." ).arg( have );
 			break;
 		case GOODS:
 			if ( const int have = int( free( message.good ).size() ); have < message.amount ) return QString( "You have only %1 pieces of %2 to spare." ).arg( have ).arg( message.good );
@@ -445,7 +466,7 @@ QString Diplomacy::askPeace( int realm )
 	const int way = hours( realm );
 	if ( way < 0 ) return "They live too far away.";
 	const int money = price( realm );
-	if ( !pay( money ) ) return QString( "It takes %1. You have %2 in credit and goods for sale." ).arg( money ).arg( means() );
+	if ( !pay( money ) ) return QString( "It takes %1. You have %2 in credit, goods for sale and spare food." ).arg( money ).arg( means() );
 	m_envoys.insert( realm, { GameState::tick + quint64( 2 * way ) * Global::util->ticksPerDay / 24, money } );
 	return QString( "A messenger left with %1. He is back in about %2 days." ).arg( money ).arg( qMax( 1, qRound( way / 12. ) ) );
 }
@@ -492,7 +513,17 @@ void Diplomacy::season()
 			if ( kingdom.realm >= 0 && !hostile( kingdom.realm ) && !world.realms().at( kingdom.realm ).foe && world.realms().at( kingdom.realm ).toPlayer >= 0 )
 				for ( const auto& war : world.wars() )
 					if ( war.a == kingdom.realm || war.b == kingdom.realm ) wars.append( { kingdom.realm, war.a == kingdom.realm ? war.b : war.a } );
-		if ( !wars.isEmpty() && rand() % 100 < 60 )
+		int chance = 60;
+		if ( wars.isEmpty() )
+		{
+			// Without a war there are still the raiders who come to all of them.
+			chance = 30;
+			for ( const auto& kingdom : kingdoms )
+				if ( kingdom.realm >= 0 && !hostile( kingdom.realm ) && !world.realms().at( kingdom.realm ).foe && !world.realms().at( kingdom.realm ).hub && world.realms().at( kingdom.realm ).toPlayer >= 0 )
+					for ( const auto& other : kingdoms )
+						if ( other.realm >= 0 && hostile( other.realm ) && world.realms().at( other.realm ).foe ) wars.append( { kingdom.realm, other.realm } );
+		}
+		if ( !wars.isEmpty() && rand() % 100 < chance )
 		{
 			const auto pick = wars.at( rand() % wars.size() );
 			Message message { .kind = GOODS, .realm = pick.first, .enemy = pick.second, .until = inDays( 6 ) };
@@ -547,7 +578,7 @@ void Diplomacy::onTick( quint64 tick )
 	for ( int i = int( m_messages.size() ) - 1; i >= 0; --i )
 	{
 		const auto& message = m_messages.at( i );
-		const bool pointless = !talks( message.realm ) || ( message.enemy >= 0 && !g->overworld()->atWar( message.realm, message.enemy ) );
+		const bool pointless = !talks( message.realm ) || ( message.enemy >= 0 && !fighting( message.realm, message.enemy ) );
 		if ( tick < message.until && !pointless ) continue;
 		m_messages.removeAt( i ); // no answer is an answer, and nobody holds it against the colony
 	}

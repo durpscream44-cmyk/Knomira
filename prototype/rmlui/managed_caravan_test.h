@@ -363,7 +363,7 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     }
                     for (const auto& one : game->nm()->kingdoms()) {
                         if (game->diplomacy()->hostile(one.realm) && !game->diplomacy()->asked(one.realm) && game->diplomacy()->odds(one.realm) >= 40 && game->diplomacy()->price(one.realm) * 4 < game->diplomacy()->means()) std::printf("Kingdom peace %s\n",qPrintable(game->diplomacy()->askPeace(one.realm)));
-                        if (game->em()->raidFrom() >= 0 && game->diplomacy()->helper() < 0 && game->overworld()->realms()[one.realm].toPlayer >= Diplomacy::Friend + 15 && !game->diplomacy()->hostile(one.realm)) std::printf("Kingdom help %s\n",qPrintable(game->diplomacy()->askHelp(one.realm)));
+                        if (game->em()->raidFrom() >= 0 && game->diplomacy()->helper() < 0 && one.distance <= Diplomacy::Near && !game->overworld()->realms()[one.realm].hub && game->overworld()->realms()[one.realm].toPlayer >= Diplomacy::Friend + 15 && !game->diplomacy()->hostile(one.realm)) std::printf("Kingdom help %s\n",qPrintable(game->diplomacy()->askHelp(one.realm)));
                     }
                 }
             }

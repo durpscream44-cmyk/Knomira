@@ -533,9 +533,9 @@ void Caravans::fight( Caravan& caravan )
 	}
 	const int realm = world.towns().at( caravan.town ).realm;
 	const auto foe  = world.realms().at( caravan.against ).name;
-	if ( !world.atWar( realm, caravan.against ) )
+	if ( !g->diplomacy()->fighting( realm, caravan.against ) )
 	{
-		caravan.diary << "The war was over when they came, but they were welcome.";
+		caravan.diary << "The fighting was over when they came, but they were welcome.";
 		g->diplomacy()->like( realm, 8 );
 		return;
 	}

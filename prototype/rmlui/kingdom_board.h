@@ -44,7 +44,7 @@ struct KingdomBoard {
         const auto& world = *game->overworld();
         const auto raid = game->em()->nextRaid();
         const bool soon = raid && raid < GameState::tick + quint64(Global::util->ticksPerDay);
-        out.push_back({"kingdoms",G::Top,"head",{cell("",QString("You can give %1 in credit and goods for sale. ").arg(talk->means()) + (soon && game->em()->raidFrom() >= 0 ? "Raiders are less than a day away." : ""),950,G::Label)}});
+        out.push_back({"kingdoms",G::Top,"head",{cell("",QString("You can give %1 in credit, goods for sale and spare food. ").arg(talk->means()) + (soon && game->em()->raidFrom() >= 0 ? "Raiders are less than a day away." : ""),950,G::Label)}});
         for (const auto& message : talk->messages()) {
             const auto key = "msg:" + std::to_string(message.id);
             out.push_back({key + ":text",G::Top,"info",{cell("",talk->text(message),800,G::Label),cell("","For " + days(message.until),150,G::Label)}});
@@ -80,7 +80,7 @@ struct KingdomBoard {
         const int id = row.section(':',1,1).toInt();
         if (act == "list_kingdoms") return "Who wants what from you, and who could help you.";
         if (act == "peace") return talk->odds(id) ? QString("A year without their raiders. %1 If not, your messenger brings the money back.").arg(chance(talk->odds(id))) : "They want nothing you could give.";
-        if (act == "help") return QString("When raiders are less than a day away, friends within four days can meet them on the road. It costs %1 of their liking.").arg(Diplomacy::Favor);
+        if (act == "help") return QString("When raiders are less than a day away, friends within five days can meet them on the road. It costs %1 of their liking.").arg(Diplomacy::Favor);
         if (act == "kingdom_feel") return QString("From %1 on they help when you ask, from %2 on by themselves. Trade, caravans and help in war count.").arg(Diplomacy::Friend).arg(Diplomacy::Ally);
         if (act == "kingdom_who") for (const auto& one : game->nm()->kingdoms()) if (one.realm == id) {
             const auto& realm = game->overworld()->realms()[id];
@@ -89,7 +89,7 @@ struct KingdomBoard {
         for (const auto& message : talk->messages()) if (row == QString("msg:%1").arg(message.id)) {
             if (act == "msg_no") return message.kind == Diplomacy::DEMAND ? "Their raiders come." : message.kind == Diplomacy::OFFER ? "They go on as before." : "They like you a little less.";
             if (act == "msg_yes" && message.kind == Diplomacy::GOODS) return QString("The plainest pieces first. They will like you more, and %1 will like you less.").arg(game->overworld()->realms()[message.enemy].name);
-            if (act == "msg_yes") return "Credit is used first, then goods made for sale.";
+            if (act == "msg_yes") return "Credit is used first, then goods made for sale, then food beyond ten pieces for everybody.";
             if (act.startsWith("fight_")) return "Your best armed settlers go there, fight one battle and come home. Some will be hurt, but nobody dies on the way.";
         }
         return {};
