@@ -2,6 +2,7 @@
 #pragma once
 #include "colony_needs.h"
 #include "../../src/base/gamestate.h"
+#include "../../src/game/families.h"
 #include "../../src/game/farm.h"
 #include "../../src/game/farmingmanager.h"
 #include "../../src/game/game.h"
@@ -22,13 +23,7 @@ struct FirstSteps {
     static bool hidden() { return GameState::colonyPlan.value("FirstStepsHidden").toBool(); }
     static void hide(bool value = true) { GameState::colonyPlan.insert("FirstStepsHidden", value); }
 
-    // Long runs: 144 tiles fed 27 settlers through a year only just, and not 30. This leaves something for a bad harvest.
-    static constexpr int TilesEach = 8;
-    static int feeds(Game* game) {
-        int tiles = 0;
-        for (auto* farm : game->fm()->allFarms()) tiles += farm->countTiles();
-        return tiles / TilesEach;
-    }
+    static int feeds(Game* game) { return game->families()->feeds(); }
     // What to weigh before others are taken in.
     static QString supplies(Game* game) {
         const int settlers = std::max(1, int(game->gm()->gnomes().size()));

@@ -484,6 +484,11 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     std::printf("Guards %llu %d tiles behind the gate at %s\n",now,int(tiles.size()),qPrintable(gate.toString()));
                 }
             }
+            // Whoever falls is replaced, as a player would do.
+            if (guardPlace && !game->tactics()->raidAlert() && now % day < 600) {
+                auto& squad = game->mil()->squads().first();
+                for (auto* one : game->gm()->gnomes()) if (squad.gnomes.size() < 5 && !squad.gnomes.contains(one->id()) && !one->isDead() && game->families()->adult(one->id())) game->mil()->moveGnomeDown(one->id());
+            }
             if (guardPlace && game->tactics()->raidAlert()) {
                 ++alertChecks;
                 for (auto id : game->mil()->squads().first().gnomes)

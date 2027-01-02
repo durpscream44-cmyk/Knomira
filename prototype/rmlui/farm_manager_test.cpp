@@ -157,7 +157,8 @@ int main(int argc, char** argv) {
                 feed();
                 advance(manager, 120);
                 fields.update(game, true, needs, shelter);
-                if (const auto alert = alerts.update(game, fields)) asked += alert->text.contains("Draw");
+                require(!alerts.update(game, fields), "Advice stopped the game");
+                asked = int(std::count_if(alerts.list.begin(), alerts.list.end(), [](const auto& one) { return one.text.contains("Draw"); }));
             }
         };
         run(11);

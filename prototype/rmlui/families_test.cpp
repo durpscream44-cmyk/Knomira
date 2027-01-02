@@ -134,6 +134,11 @@ int main(int argc, char** argv) {
             require(age >= 18 && age < 61 && families->adult(g->id()) && !families->person(g->id())->family.isEmpty(), "A settler without an age or a name");
         }
 
+        // Children need something to eat.
+        require(!families->room(), "Children without fields");
+        for (int i = 0; i < 2 * Families::StoreDays * 5; ++i) game->inv()->createItem(people.first()->getPos(), QString("Bread"), QString("Wheat"));
+        require(families->room(), "No children with a full store");
+
         // A wedding. Close relatives are found out.
         Gnome *her = nullptr, *him = nullptr, *third = nullptr;
         for (auto* g : people) { if (g->gender() == Gender::FEMALE && !her) her = g; else if (g->gender() == Gender::MALE && !him) him = g; else if (!third) third = g; }

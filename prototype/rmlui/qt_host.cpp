@@ -1851,6 +1851,7 @@ public:
             if (auto* e = document_->GetElementById(id)) { auto rml = EscapeRmlText(what); for (size_t at; (at = rml.find('\n')) != std::string::npos; ) rml.replace(at, 1, "<br/>"); if (e->GetInnerRML() != rml) e->SetInnerRML(rml); }
         };
         const auto button = [](const std::string& id, const QString& what, bool chosen) { return ListButton(id, what, chosen, "row"); };
+        game->families()->meet(); // also before the first step of a new colony
         text("family_status", FamilyBoard::status(game));
         FillList("family_list", families_.list(game, button));
         text("family_text", families_.text(game));

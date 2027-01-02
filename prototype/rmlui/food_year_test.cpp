@@ -142,7 +142,9 @@ int main(int argc, char** argv) {
                                  if (!yesno) return;
                                  const int more = text.section(": ", 1).section('.', 0, 0).toInt();
                                  const bool room = FirstSteps::feeds(connector->game()) >= int(connector->game()->gm()->gnomes().size()) + more;
-                                 std::printf("Newcomers %d %s | %s\n", more, room ? "welcome" : "sent on", qPrintable(FirstSteps::supplies(connector->game())));
+                                 static unsigned int told = 0; // the question is put every tick until the answer arrives
+                                 if (told != id) std::printf("Newcomers %d %s | %s\n", more, room ? "welcome" : "sent on", qPrintable(FirstSteps::supplies(connector->game())));
+                                 told = id;
                                  connector->onAnswer(id, room);
                              }, Qt::QueuedConnection);
         auto* settings = Global::newGameSettings;

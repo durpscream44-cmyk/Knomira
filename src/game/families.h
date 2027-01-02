@@ -18,6 +18,7 @@ struct Ages
 {
 	static constexpr double PerYear   = 2.5; // years a gnome ages in one year of the calendar
 	static constexpr int DaysPerYear  = 48;  // of the calendar
+	static constexpr int TicksPerDay  = 14400; // also where a test lets the days fly by
 	static constexpr int Child        = 2;   // walks and goes to the preschool
 	static constexpr int Youth        = 8;   // learns a craft or goes to school
 	static constexpr int Adult        = 12;
@@ -91,6 +92,8 @@ public:
 	static constexpr int WarnAfter  = 24, LostAfter = 120; // hours without care
 	static constexpr int MostChildren = 4;  // of a couple
 	static constexpr int Courting   = 4;  // percent a day for somebody who is single
+	static constexpr int TilesEach  = 8;  // of field for one settler. 144 tiles fed 27 through a year only just, and not 30
+	static constexpr int StoreDays  = 60; // of food that are as good as fields
 	static constexpr int Conceiving = 3;  // percent a day for a couple
 	static constexpr int StoryLines = 12;
 
@@ -108,6 +111,12 @@ public:
 	/** @brief How large he is drawn. */
 	double size( unsigned int id ) const;
 
+	/** @brief How many the fields feed. */
+	int feeds() const;
+	/** @brief Couples wait with children while there is not enough for everybody who is here. */
+	bool room() const;
+	/** @brief Writes down everybody who is new. */
+	void meet();
 	QString fullName( unsigned int id ) const;
 	/** @brief "son of Anna and Bert Smith", or empty. */
 	QString lineage( unsigned int id ) const;

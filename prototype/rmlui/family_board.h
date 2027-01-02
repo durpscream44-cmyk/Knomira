@@ -24,6 +24,7 @@ struct FamilyBoard {
         int couples = 0, young = 0;
         for (const auto& one : all->people()) if (one.alive()) { couples += one.partner > one.id; young += !all->adult(one.id); }
         QString out = QString("%1, %2.").arg(couples == 1 ? QString("1 couple") : QString("%1 couples").arg(couples)).arg(young == 1 ? QString("1 child") : QString("%1 children").arg(young));
+        if (all->children && couples && !all->room()) out += " Couples wait with children until there are more fields or food.";
         for (auto* room : game->rm()->allRooms()) if (const auto lacks = Families::lacks(room); !lacks.isEmpty()) out += " The " + room->name().toLower() + " still needs " + lacks + ".";
         return out;
     }

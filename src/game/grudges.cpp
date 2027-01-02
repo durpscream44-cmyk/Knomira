@@ -58,7 +58,7 @@ Foe Foe::from( const QVariantMap& in )
 
 static double ticksPerYear()
 {
-	return Global::util->ticksPerDay * Ages::DaysPerYear / Ages::PerYear;
+	return Ages::TicksPerDay * Ages::DaysPerYear / Ages::PerYear;
 }
 
 int Grudges::lifespan( const QString& species )

@@ -8,6 +8,8 @@
 #include "../base/logger.h"
 #include "../base/pathfinder.h"
 #include "../base/util.h"
+#include "farm.h"
+#include "farmingmanager.h"
 #include "festivals.h"
 #include "game.h"
 #include "gnome.h"
@@ -25,7 +27,7 @@
 
 static double ticksPerYear()
 {
-	return Global::util->ticksPerDay * Ages::DaysPerYear / Ages::PerYear;
+	return Ages::TicksPerDay * Ages::DaysPerYear / Ages::PerYear;
 }
 
 // ---------------------------------------------------------------- what is known of somebody
@@ -354,8 +356,7 @@ void Families::court()
 			break;
 		}
 	if ( !children || g->festivals()->raid() ) return;
-	const int people = int( g->gm()->gnomes().size() );
-	if ( g->inv()->numFoodItems() < 4 * people ) return;
+	if ( !room() ) return;
 	for ( auto* gnome : g->gm()->gnomes() )
 	{
 		auto* one = known( gnome->id() );
@@ -835,6 +836,27 @@ void Families::hour()
 	}
 }
 
+int Families::feeds() const
+{
+	int tiles = 0;
+	for ( auto* farm : g->fm()->allFarms() ) tiles += farm->countTiles();
+	return tiles / TilesEach;
+}
+
+bool Families::room() const
+{
+	int people = 0;
+	for ( const auto& one : m_people ) people += one.alive() ? one.due ? 2 : 1 : 0;
+	const int food = g->inv()->numFoodItems();
+	return food >= 4 * people && ( people < feeds() || food >= 2 * StoreDays * people );
+}
+
+void Families::meet()
+{
+	for ( auto* gnome : g->gm()->gnomes() )
+		if ( !m_people.contains( gnome->id() ) ) enroll( *gnome );
+}
+
 void Families::onTick( quint64 tick, bool dayChanged, bool hourChanged )
 {
 	if ( m_fresh )
@@ -843,9 +865,7 @@ void Families::onTick( quint64 tick, bool dayChanged, bool hourChanged )
 		for ( auto* gnome : g->gm()->gnomes() )
 			if ( stage( gnome->id() ) < Adult ) gnome->updateSprite();
 	}
-	if ( tick % 10 == 0 )
-		for ( auto* gnome : g->gm()->gnomes() )
-			if ( !m_people.contains( gnome->id() ) ) enroll( *gnome );
+	if ( tick % 10 == 0 ) meet();
 	carry();
 	if ( hourChanged ) hour();
 	if ( dayChanged ) day();

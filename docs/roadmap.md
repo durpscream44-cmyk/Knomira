@@ -89,3 +89,28 @@ holds `db`, `ai`, `JSON`, `shaders` and the simple set as `tilesheet`.
 Found on the way: newcomers ask to join at the start of each season through `EventConnector::signalEvent`.
 Nothing answered it without Noesis, so no colony could ever grow. `KNOMIRA_NEWCOMERS=1` accepts them in the
 managed runs too.
+
+### Families (2027-01)
+
+`src/game/families.h` keeps a record of everybody who ever lived here. All ages follow one clock: 2.5 years
+in a calendar year. The numbers of a life (adult at 12, elder at 95, about 125 years) are constants in
+`struct Ages`. Babies lie in cribs or are carried, need care about twice a day, and die only after five days
+without any. Nursery, preschool and school are rooms with the furniture they need; an apprentice learns when
+the master works. The screen is on the People page (`family_board.h`), the test is `families_test.cpp`.
+
+### Sworn enemies and the chronicle (2027-01)
+
+- `src/game/grudges.h`: a raider or beast that kills, maims or steals a masterpiece gets a name from that deed.
+  If it gets away it is remembered and may return, tougher each time. The chance depends on distance, war and
+  hostility and is never above 40%. Old ones die, and a child may go on. Squads attack a named enemy in reach
+  first; settlers with a grudge tire less against it. There is no order of ranks among enemies, on purpose.
+- `src/game/chronicle.h`: what happened gets a worth from 1 to 10, less for each repeat of a season, more the
+  first time. The best eight of a year stay. Tombs, monument walls, victory statues, weapon altars and trophy
+  mounts take their words from it. Three trophies in a trophy hall please everybody.
+- The test for both is `stories_test.cpp`; the pages are `chronicle_board.h` (Events and Defense).
+
+### Raids and the size of the colony (2027-01)
+
+Ten-year managed runs showed raids wiping out colonies in year four. Now one raider comes for every three
+grown settlers and one more at most, raiders go home once a third of the settlers has fallen, and after a
+raid there are 8 days of rest, 24 after a bitter one (`Diplomacy::Each`, `Enough`, `Pause`, `Mourning`).
