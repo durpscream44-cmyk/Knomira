@@ -260,7 +260,10 @@ static void raidCycle(GameManager& manager, Room* dorm, Position corner) {
         if (i < 3) { idler->forceMove(gate); stood = true; }
         shelter.nextCheck = 0;
         shelter.update(game);
-        if (shelter.phase == ColonyShelter::Phase::Closing) require(idler->getPos() != gate, "Somebody stands in the closing gate");
+        // The one who builds the wall or brings its block may stand there.
+        const bool builder = ColonyShelter::builds(game, game->jm()->getJobAtPos(gate), idler->id());
+        if (builder && idler->getPos() == gate) std::puts("The builder stands in the gate");
+        if (shelter.phase == ColonyShelter::Phase::Closing) require(builder || idler->getPos() != gate, "Somebody stands in the closing gate");
         feed(); advance(manager, 60);
     }
     require(stood, "The gate was closed already");

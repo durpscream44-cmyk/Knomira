@@ -154,6 +154,17 @@ struct ColonyShelter {
         }
     }
 
+    // Whether somebody builds this or brings the material for it.
+    static bool builds(Game* game, const QSharedPointer<Job>& job, unsigned int gnome) {
+        if (job.isNull()) return false;
+        if (job->workedBy() == gnome) return true;
+        for (auto id : job->haulSubJobs()) {
+            const auto haul = game->jm()->getJob(id);
+            if (haul && haul->workedBy() == gnome) return true;
+        }
+        return false;
+    }
+
     void update(Game* game) {
         watch(game);
         if (!game || phase == Phase::Open || GameState::tick < nextCheck) return;
@@ -472,17 +483,6 @@ private:
         }
         game->gm()->setBlockedSteps(steps);
         game->jm()->setSheltered(sites, area);
-    }
-
-    // Whether somebody builds this or brings the material for it.
-    static bool builds(Game* game, const QSharedPointer<Job>& job, unsigned int gnome) {
-        if (job.isNull()) return false;
-        if (job->workedBy() == gnome) return true;
-        for (auto id : job->haulSubJobs()) {
-            const auto haul = game->jm()->getJob(id);
-            if (haul && haul->workedBy() == gnome) return true;
-        }
-        return false;
     }
 
     bool besieged() const { return raiders > leaving; }
