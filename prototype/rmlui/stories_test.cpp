@@ -47,6 +47,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QFile>
+#include <QImage>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -125,7 +126,8 @@ int main(int argc, char** argv) {
         auto* game = manager.game();
         require(game && game->gm()->gnomes().size() == 5, "Could not start test colony");
 
-        auto& people = game->gm()->gnomes();
+        const auto folk = [&]() -> QList<Gnome*>& { return game->gm()->gnomes(); };
+        auto& people = folk();
         auto* families = game->families();
         families->children = false;
         auto* grudges = game->grudges();
@@ -133,7 +135,7 @@ int main(int argc, char** argv) {
         const auto until = [&](const char* what, int most, auto done) {
             for (int t = 0; t < most; t += 20) {
                 if (done()) return;
-                for (auto* g : people) { g->addNeed("Thirst", 90); g->addNeed("Hunger", 90); g->addNeed("Sleep", 90); }
+                for (auto* g : folk()) { g->addNeed("Thirst", 90); g->addNeed("Hunger", 90); g->addNeed("Sleep", 90); }
                 advance(manager, 20);
             }
             require(done(), what);
@@ -196,6 +198,10 @@ int main(int argc, char** argv) {
         until("Nobody noticed its end", 200, [&] { return grudges->foes().first().state == Foe::Slain; });
         require(story->trophies().size() == 1 && !story->trophies().first().beast, "No trophy");
 
+        // There is a picture for each of them.
+        const QImage sheet(content + "/tilesheet/knomira.png");
+        require(!sheet.isNull() && sheet.width() == DB::selectRows("BaseSprites", "Tilesheet", "knomira.png").size() * 32, "The pictures of the new furniture are broken");
+
         // What is set up tells of it.
         const auto altar = place("WeaponAltar"), statue = place("VictoryStatue"), tomb = place("Tomb"), wall = place("Monument");
         for (const auto& stone : {altar, statue, tomb, wall}) std::puts(qPrintable("Carved: " + story->inscription(stone)));
@@ -223,6 +229,31 @@ int main(int argc, char** argv) {
         const auto head = place("TrophyMount");
         std::puts(qPrintable("Carved: " + story->inscription(head)));
         require(story->inscription(head).contains("head of"), "No head on the wall");
+
+        // All of it is still there after loading, and the returned raider keeps its number.
+        auto* guest = raider(room.last());
+        guest->setSworn(0);
+        const auto crib = place("Crib"), desk = place("TeachDesk");
+        const auto carvings = QStringList{story->inscription(altar), story->inscription(tomb), story->inscription(head)};
+        manager.setPaused(true);
+        connector->onSaveGame();
+        QString folder = canonical + "/save";
+        for (int depth = 0; depth < 2; ++depth) {
+            const auto entries = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+            require(!entries.isEmpty(), "No save was written");
+            folder += "/" + entries.first();
+        }
+        std::printf("Saved in %s\n", qPrintable(folder));
+        connector->onEndGame();
+        connector->onLoadGame(folder);
+        game = manager.game();
+        require(game, "Could not load the save");
+        families = game->families(); grudges = game->grudges(); story = game->chronicle();
+        require(carvings == QStringList{story->inscription(altar), story->inscription(tomb), story->inscription(head)} && story->trophies().size() == 2, "The stones are blank after loading");
+        int known = 0;
+        for (auto* one : game->cm()->monsters()) if (one->sworn() == 0) { ++known; one->destroy(); }
+        require(known == 1 && grudges->foes().size() == 2, "The enemy is a stranger after loading");
+        Q_UNUSED(crib); Q_UNUSED(desk);
 
         // Three on show make a hall to be proud of.
         game->rm()->addRoom(at, {{altar, true}, {statue, true}, {head, true}}, RoomType::TrophyHall);
