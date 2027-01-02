@@ -53,7 +53,9 @@ class Trade;
 class Caravans;
 class Legends;
 class Festivals;
+class Chronicle;
 class Families;
+class Grudges;
 class Diplomacy;
 class Forest;
 class Overworld;
@@ -140,6 +142,8 @@ public:
 	Legends* legends();
 	Festivals* festivals();
 	Families* families();
+	Chronicle* chronicle();
+	Grudges* grudges();
 	Diplomacy* diplomacy();
 	Forest* forest();
 	Overworld* overworld();
@@ -166,6 +170,8 @@ private:
 	QScopedPointer<Legends> m_legends;
 	QScopedPointer<Festivals> m_festivals;
 	QScopedPointer<Families> m_families;
+	QScopedPointer<Chronicle> m_chronicle;
+	QScopedPointer<Grudges> m_grudges;
 	QScopedPointer<Diplomacy> m_diplomacy;
 	QScopedPointer<Forest> m_forest;
 	QScopedPointer<Overworld> m_overworld;

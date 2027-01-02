@@ -16,6 +16,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "diplomacy.h"
+#include "chronicle.h"
+#include "grudges.h"
 #include "families.h"
 #include "festivals.h"
 #include "trade.h"
@@ -413,7 +415,7 @@ void Trade::onTick( quint64 tick )
 
 QVariantMap Trade::serialize() const
 {
-	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs }, { "Caravans", g->caravans()->serialize() }, { "Legends", g->legends()->serialize() }, { "Festivals", g->festivals()->serialize() }, { "Diplomacy", g->diplomacy()->serialize() }, { "Families", g->families()->serialize() } };
+	return { { "Credit", m_credit }, { "Purse", m_purse }, { "Next", m_next }, { "Kind", m_lastKind }, { "Town", m_town }, { "LastTown", m_lastTown }, { "Via", m_via }, { "Coming", m_coming }, { "ComingVia", m_comingVia }, { "Needs", m_needs }, { "Caravans", g->caravans()->serialize() }, { "Legends", g->legends()->serialize() }, { "Festivals", g->festivals()->serialize() }, { "Diplomacy", g->diplomacy()->serialize() }, { "Families", g->families()->serialize() }, { "Chronicle", g->chronicle()->serialize() }, { "Grudges", g->grudges()->serialize() } };
 }
 
 void Trade::init()
@@ -434,4 +436,6 @@ void Trade::init()
 	g->festivals()->load( in.value( "Festivals" ).toMap() );
 	g->diplomacy()->load( in.value( "Diplomacy" ).toMap() );
 	g->families()->load( in.value( "Families" ).toMap() );
+	g->chronicle()->load( in.value( "Chronicle" ).toMap() );
+	g->grudges()->load( in.value( "Grudges" ).toMap() );
 }

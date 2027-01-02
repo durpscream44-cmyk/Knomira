@@ -554,6 +554,9 @@ if(KNOMIRA_BUILD_GAME_SHELL)
     add_test(NAME knomira_families_test COMMAND knomira_families_test)
     set_tests_properties(knomira_families_test PROPERTIES
         TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
+    add_test(NAME knomira_stories_test COMMAND knomira_stories_test)
+    set_tests_properties(knomira_stories_test PROPERTIES
+        TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")
     add_test(NAME knomira_medicine_test COMMAND knomira_medicine_test)
     set_tests_properties(knomira_medicine_test PROPERTIES
         TIMEOUT 300 SKIP_RETURN_CODE 77 LABELS "requires-authorized-tilesheets")

@@ -19,6 +19,7 @@
  *  @brief Timed game events: invasions, trader arrivals, migrations, and missions.
  */
 #include "diplomacy.h"
+#include "grudges.h"
 #include "eventmanager.h"
 #include "overworld.h"
 #include "legends.h"
@@ -203,6 +204,8 @@ void EventManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayChang
 	for ( auto it = m_eventList.begin(); it != m_eventList.end(); )
 	{
 		auto& event = *it;
+		// After a raid there is some time to bury the dead and mend the walls.
+		if ( event.type == EventType::INVASION && !event.data.toMap().contains( "Beast" ) && GameState::tick >= event.tick && event.tick < g->diplomacy()->calmUntil() ) event.tick = g->diplomacy()->calmUntil();
 		if ( GameState::tick >= event.tick && checkRequirements( event ) )
 		{
 			auto em     = event.data.toMap();
@@ -411,10 +414,13 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 	const int realm = data.value( "Realm", -1 ).toInt();
 	if ( realm >= 0 )
 	{
-		amount = g->diplomacy()->arriving( realm, amount );
+		// Nobody sends an army against a few huts.
+		amount = g->diplomacy()->arriving( realm, qMin( amount, g->diplomacy()->most() ) );
 		g->diplomacy()->arrived( realm, amount );
 		if ( way ) g->diplomacy()->announce( realm, *way );
 	}
+	// One of those who got away may be among them.
+	const int old = rand() % 100 < g->grudges()->chance( realm ) ? g->grudges()->pick( realm ) : -1;
 	for ( int i = 0; i < amount; ++i )
 	{
 		const auto& type = types.at( i % types.size() );
@@ -425,6 +431,7 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 			raider->setRaider();
 			raider->setArmor( Monster::raidArmor( GameState::year, i, amount, gear ) );
 			raider->setLoot( loot );
+			raider->setRealm( realm );
 			// Most peoples have no pictures of their own yet and look like goblins, but they have a name.
 			if ( !folk.isEmpty() ) raider->setName( raider->name().replace( type, folk ) );
 			if ( way )
@@ -433,6 +440,7 @@ void EventManager::spawnInvasion( Position location, int amount, QVariantMap dat
 				if ( way->thieves ) raider->setThief();
 				if ( way->captain && !i && realm >= 0 && realm < g->overworld()->realms().size() ) raider->setCaptain( Overworld::someone( g->overworld()->realms().at( realm ).folk ) );
 			}
+			if ( old >= 0 && i == amount - 1 ) g->grudges()->join( *raider, old );
 			if ( const int relic = data.value( "Relic", -1 ).toInt(); !i && relic >= 0 && relic < g->overworld()->artifacts().size() && g->overworld()->artifacts().at( relic ).town >= 0 )
 				Global::logger().log( LogType::RAID, g->legends()->lead( *raider, relic ), uid );
 		}

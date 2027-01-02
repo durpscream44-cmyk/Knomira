@@ -880,6 +880,11 @@ void Selection::onSecondClick( bool shift, bool ctrl )
 		g->rm()->addRoom( m_firstClick, m_selection, RoomType::Preschool );
 		return;
 	}
+	if ( m_action == "CreateTrophyHall" )
+	{
+		g->rm()->addRoom( m_firstClick, m_selection, RoomType::TrophyHall );
+		return;
+	}
 	if ( m_action == "CreateSchool" )
 	{
 		g->rm()->addRoom( m_firstClick, m_selection, RoomType::School );

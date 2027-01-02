@@ -3,6 +3,7 @@
 #pragma once
 #include "../../src/game/legends.h"
 #include "../../src/game/families.h"
+#include "../../src/game/grudges.h"
 #include "../../src/game/festivals.h"
 #include "../../src/game/diplomacy.h"
 #include "farm_manager.h"
@@ -82,6 +83,10 @@ struct ColonyAlerts {
         for (auto news = game->families()->takeNews(); !news.isEmpty(); news = game->families()->takeNews()) {
             // Only what somebody can still change stops the game.
             if (news.contains("looks after") || news.contains("very weak")) add(news,ColonyShelter::homeTile(game));
+            else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
+        }
+        for (auto news = game->grudges()->takeNews(); !news.isEmpty(); news = game->grudges()->takeNews()) {
+            if (news.contains("is back") || news.contains("has returned")) add(news,gate.isZero() ? ColonyShelter::homeTile(game) : gate);
             else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
         }
         // Good news goes into the list without stopping the game.

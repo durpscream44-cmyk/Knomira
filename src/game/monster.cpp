@@ -19,6 +19,7 @@
  *  @brief Hostile creature implementation: aggro management, combat AI, target selection, and sprite handling.
  */
 #include "diplomacy.h"
+#include "grudges.h"
 #include "families.h"
 #include "stockpilemanager.h"
 #include "stockpile.h"
@@ -86,6 +87,8 @@ Monster::Monster( QVariantMap in, Game* game ) :
 	m_loot         = in.value( "Loot" ).toStringList();
 	m_legend       = in.value( "Legend", -1 ).toInt();
 	m_relic        = in.value( "Relic", -1 ).toInt();
+	m_realm        = in.value( "Realm", -1 ).toInt();
+	lostHeart      = in.value( "LostHeart" ).toBool();
 	m_blow         = in.value( "Blow" ).toInt();
 	m_hide         = in.value( "Hide" ).toInt();
 	m_heals        = in.value( "Heals" ).toBool();
@@ -106,6 +109,8 @@ void Monster::serialize( QVariantMap& out )
 	if ( !m_loot.isEmpty() ) out.insert( "Loot", m_loot );
 	if ( m_legend >= 0 ) out.insert( "Legend", m_legend );
 	if ( m_relic >= 0 ) out.insert( "Relic", m_relic );
+	if ( m_realm >= 0 ) out.insert( "Realm", m_realm );
+	if ( lostHeart ) out.insert( "LostHeart", true );
 	if ( m_blow ) out.insert( "Blow", m_blow );
 	if ( m_hide ) out.insert( "Hide", m_hide );
 	if ( m_heals ) out.insert( "Heals", true );
@@ -166,6 +171,13 @@ void Monster::setChampion( int relic, const QString& name )
 	m_name  = name;
 	m_anatomy.toughen( 1.6 );
 	setArmor( m_armor.isEmpty() || m_armor == "Leather" ? QString( "Chainmail" ) : QString( "Plate" ) );
+}
+
+void Monster::setVeteran( int visits, const QString& name )
+{
+	setChampion( m_relic, name );
+	m_blow = qMin( 9, 5 + visits );
+	lostHeart = false;
 }
 
 QString Monster::dropLoot()
@@ -426,6 +438,7 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		if ( leaveMap() )
 		{
 			g->legends()->left( *this );
+			g->grudges()->escaped( *this );
 			for ( const auto& one : m_booty )
 			{
 				const auto v = one.toList();
@@ -529,6 +542,7 @@ bool Monster::steal()
 		for ( const auto id : take )
 		{
 			m_booty << QVariant( QVariantList { inv->itemSID( id ), inv->materialSID( id ), DB::select( "HasQuality", "Items", inv->itemSID( id ) ).toBool() ? int( inv->quality( id ) ) : 2 } );
+			if ( inv->quality( id ) >= 6 ) g->grudges()->robbed( *this, inv->madeBy( id ), inv->itemSID( id ), inv->materialSID( id ), inv->quality( id ) );
 			inv->pickUpItem( id, 1 );
 			inv->destroyObject( id );
 		}

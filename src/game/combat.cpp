@@ -18,6 +18,7 @@
 #include "combat.h"
 
 #include "../base/gamestate.h"
+#include "grudges.h"
 #include "../base/global.h"
 #include "../base/logger.h"
 #include "../game/animal.h"
@@ -281,7 +282,10 @@ AttackResult Combat::request( const AttackRequest& request )
 	int skill     = request.skill;
 	if ( state && ( GameState::exhaustion || state->caster() ) )
 	{
-		spendStamina( *attacker, staminaCost( *state, request ), request.interval, skill );
+		// Who meets the one he hates does not tire as fast.
+		const int cost = staminaCost( *state, request );
+		const bool hate = g->grudges()->hates( *attacker, *target );
+		spendStamina( *attacker, hate ? cost * 100 - cost * Grudges::Saved > rand() % 100 + ( cost - 1 ) * 100 ? cost : cost - 1 : cost, request.interval, skill );
 	}
 	if ( spell )
 	{
@@ -321,6 +325,7 @@ AttackResult Combat::request( const AttackRequest& request )
 	}
 	target->attack( request.type, height, skill, damage, attacker->getPos(), attacker->id(), &result, spell ? MissilePenetration : shot ? ShotPenetration : request.penetration );
 	hinder( request, *target, result );
+	g->grudges()->struck( *attacker, *target, result );
 	if ( shot )
 	{
 		++stats.shots;

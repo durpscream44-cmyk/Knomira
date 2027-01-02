@@ -19,6 +19,8 @@
  *  @brief Implementation of the Game class: tick loop, clock/calendar, plant processing, save/load, and manager accessors.
  */
 #include "diplomacy.h"
+#include "chronicle.h"
+#include "grudges.h"
 #include "families.h"
 #include "festivals.h"
 #include "game.h"
@@ -138,6 +140,8 @@ Game::Game( QObject* parent ) :
 	m_legends.reset( new Legends( this ) );
 	m_festivals.reset( new Festivals( this ) );
 	m_families.reset( new Families( this ) );
+	m_chronicle.reset( new Chronicle( this ) );
+	m_grudges.reset( new Grudges( this ) );
 	m_diplomacy.reset( new Diplomacy( this ) );
 	m_forest.reset( new Forest( this ) );
 	m_overworld.reset( new Overworld );
@@ -320,6 +324,8 @@ void Game::loop()
 			m_legends->onTick( GameState::dayChanged );
 			m_festivals->onTick( GameState::tick );
 			m_families->onTick( GameState::tick, GameState::dayChanged, GameState::hourChanged );
+			m_chronicle->onTick( GameState::dayChanged, GameState::seasonChanged );
+			m_grudges->onTick( GameState::dayChanged, GameState::seasonChanged );
 			m_diplomacy->onTick( GameState::tick );
 			m_forest->onTick( GameState::dayChanged );
 			m_eventManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
@@ -690,6 +696,16 @@ TownBell* Game::bell()
 Diplomacy* Game::diplomacy()
 {
 	return m_diplomacy.get();
+}
+
+Chronicle* Game::chronicle()
+{
+	return m_chronicle.get();
+}
+
+Grudges* Game::grudges()
+{
+	return m_grudges.get();
 }
 
 Families* Game::families()

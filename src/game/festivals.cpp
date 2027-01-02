@@ -1,6 +1,8 @@
 #include "festivals.h"
 
 #include "../base/db.h"
+#include "chronicle.h"
+#include "families.h"
 #include "../base/gamestate.h"
 #include "../base/global.h"
 #include "../base/logger.h"
@@ -245,6 +247,7 @@ void Festivals::end( const QString& because )
 	const auto text = QString( "%1 is over. " ).arg( what ? what->title : "The feast" ) + ( because.isEmpty() ? QString() : because + " " )
 		+ ( came ? QString( "%1 of %2 settlers %3celebrated%4." ).arg( came ).arg( people ).arg( away ? "at home " : "" ).arg( great ? ", and nobody will forget it soon" : "" ) : QString( "Nobody had time for it." ) );
 	say( text );
+	if ( great ) g->chronicle()->tell( "feast", 4, QString( "%1 brought %2 settlers to one table." ).arg( what ? what->title : "A feast" ).arg( came ) );
 	if ( great ) g->overworld()->note( Overworld::Growth, 1, QString( "%1 of %2 brought %3 settlers to one table." ).arg( what ? what->title : "A feast", g->overworld()->homeName() ).arg( came ) );
 	m_start = 0;
 	m_last  = GameState::tick;
@@ -277,6 +280,11 @@ void Festivals::onTick( quint64 tick )
 	if ( m_raid && !before ) m_killed = m_lost = 0;
 	if ( before && !m_raid )
 	{
+		if ( m_killed + m_lost >= Battle )
+		{
+			const auto name = "Battle of " + Families::date();
+			g->chronicle()->tell( "battle", qMin( 8, 2 + ( m_killed + 2 * m_lost ) / 3 ), QString( "The %1: %2 raiders and %3 of us fell." ).arg( name ).arg( m_killed ).arg( m_lost ) );
+		}
 		// Waiting behind the gates is no victory, and nobody dances on a grave.
 		if ( m_killed >= Battle && !m_lost )
 		{

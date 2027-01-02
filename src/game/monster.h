@@ -70,6 +70,11 @@ public:
 	/** @brief Leads a raid with a relic: tougher than the others, and with a name. */
 	void setChampion( int relic, const QString& name );
 	int relic() const { return m_relic; }
+	/** @brief An old enemy who is back, tougher each time. */
+	void setVeteran( int visits, const QString& name );
+	void setRealm( int realm ) { m_realm = realm; }
+	int realm() const { return m_realm; }
+	bool lostHeart = false; // thought about running once, that is enough
 	bool bleeds() const { return m_bleeds; }
 	/** @brief Leads an army. */
 	void setCaptain( const QString& name ) { setChampion( -1, name ); m_captain = true; }
@@ -110,7 +115,7 @@ private:
 
 	QString m_armor;
 	QStringList m_loot;
-	int m_legend = -1, m_relic = -1; // in the overworld
+	int m_legend = -1, m_relic = -1, m_realm = -1; // in the overworld
 	int m_blow   = 0;  // damage of its fists, 0 for an ordinary raider
 	int m_hide   = 0;
 	bool m_heals = false, m_bleeds = true;

@@ -20,6 +20,9 @@
  */
 #include "canwork.h"
 #include "families.h"
+#include "chronicle.h"
+#include "families.h"
+#include "trade.h"
 
 #include "../base/config.h"
 #include "../base/db.h"
@@ -1379,6 +1382,12 @@ bool CanWork::craft()
 		if ( extraSteps )
 		{
 			g->inv()->raiseBaseValue( itemID, 25 * extraSteps );
+		}
+		// A masterpiece is told once of each kind, the next one hardly.
+		if ( qIndex >= topQuality && DB::select( "HasQuality", "Items", m_job->item() ).toBool() )
+		{
+			const auto what = Trade::label( m_job->item(), g->inv()->materialSID( itemID ) );
+			g->chronicle()->tell( "masterpiece " + m_job->item(), 4, QString( "%1 made a legendary %2." ).arg( g->families()->fullName( id() ), what ), { id() }, "made a legendary " + what + "." );
 		}
 	};
 

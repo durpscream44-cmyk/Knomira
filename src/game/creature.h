@@ -322,6 +322,12 @@ public:
 		return m_claimedItems;
 	}
 
+	/** @brief Its number among the sworn enemies, -1 for everybody else. */
+	int sworn() const { return m_sworn; }
+	void setSworn( int number ) { m_sworn = number; }
+	bool usable( CreaturePart part ) const { return m_anatomy.usable( part ); }
+	void toughen( double times ) { m_anatomy.toughen( times ); }
+
 	bool isAnimal() const { return m_type == CreatureType::ANIMAL; }
 	bool isMonster() const { return m_type == CreatureType::MONSTER; }
 
@@ -383,6 +389,7 @@ protected:
 
 	unsigned int m_currentAttackTarget = 0;
 	bool m_goneOffMap = false;
+	int m_sworn       = -1;
 
 	QVariantMap m_btBlackBoard;
 
@@ -495,4 +502,4 @@ struct CreatureCompare
 	{
 		return ( *a < *b );
 	}
-};
+};

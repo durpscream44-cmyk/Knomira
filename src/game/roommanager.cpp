@@ -115,6 +115,9 @@ void RoomManager::addRoom( Position firstClick, QList<QPair<Position, bool>> fie
 			case RoomType::School:
 				sp->setName( "School" );
 				break;
+			case RoomType::TrophyHall:
+				sp->setName( "Trophy hall" );
+				break;
 			default:
 				break;
 		}

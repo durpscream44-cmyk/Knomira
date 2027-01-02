@@ -19,6 +19,7 @@
  *  Implementation of CreatureManager for ticking, spawning, and removing animals and monsters.
  */
 #include "diplomacy.h"
+#include "grudges.h"
 #include "festivals.h"
 #include "legends.h"
 #include "creaturemanager.h"
@@ -91,6 +92,7 @@ void CreatureManager::onTick( quint64 tickNumber, bool seasonChanged, bool dayCh
 					auto a = dynamic_cast<Animal*>( creature );
 					g->inv()->createItem( a->getPos(), "AnimalCorpse", { a->species() } );
 				}
+				g->grudges()->slain( *creature );
 				if ( auto* raider = dynamic_cast<Monster*>( creature ) )
 				{
 					raider->dropLoot();

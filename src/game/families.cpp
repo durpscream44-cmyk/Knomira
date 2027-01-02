@@ -2,6 +2,8 @@
 #include "families.h"
 
 #include "../base/gamestate.h"
+#include "diplomacy.h"
+#include "chronicle.h"
 #include "../base/global.h"
 #include "../base/logger.h"
 #include "../base/pathfinder.h"
@@ -269,6 +271,7 @@ void Families::wed( unsigned int a, unsigned int b )
 	say( QString( "%1 and %2 are married. They are the %3 family now." ).arg( one->name, two->name, one->family ) );
 	remember( a, "married " + two->name + "." );
 	remember( b, "married " + one->name + "." );
+	g->chronicle()->tell( "wed", 3, one->name + " and " + two->name + " were married." );
 	for ( auto id : { a, b } )
 		if ( auto* gnome = g->gm()->gnome( id ) ) gnome->feel( "wed" );
 	g->festivals()->suggest( "wedding" );
@@ -316,6 +319,7 @@ Gnome* Families::birth( unsigned int motherID )
 	const auto motherName = mother->name;
 	m_people.insert( one.id, one );
 	remember( one.id, "born, " + lineage( one.id ) + "." );
+	g->chronicle()->tell( "born", 3, fullName( one.id ) + " was born, " + lineage( one.id ) + "." );
 	baby->updateSprite();
 	say( QString( "%1 was born, %2." ).arg( fullName( one.id ), lineage( one.id ) ) );
 	const QString word = one.male ? "a son" : "a daughter";
@@ -460,6 +464,7 @@ void Families::died( const Gnome& gnome, const QString& cause )
 	one->due         = 0;
 	one->crib        = Position();
 	one->story << QString( "%1: %2, %3 years old." ).arg( date(), one->cause ).arg( years );
+	if ( one->cause.contains( "battle" ) ) g->diplomacy()->lost( one->id );
 	m_duties.remove( one->id );
 	if ( auto* partner = known( one->partner ) )
 	{
@@ -473,6 +478,7 @@ void Families::died( const Gnome& gnome, const QString& cause )
 	for ( auto& other : m_people )
 		if ( other.master == one->id ) { other.master = 0; other.path = Parents; }
 	m_news << QString( "%1 %2, %3 years old." ).arg( fullName( one->id ), one->cause ).arg( years );
+	g->chronicle()->tell( one->cause.contains( "old age" ) ? "elder died" : "died", one->cause.contains( "battle" ) ? 2 : 4, m_news.last() );
 }
 
 // ---------------------------------------------------------------- babies

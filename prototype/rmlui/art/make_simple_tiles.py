@@ -294,6 +294,54 @@ def furniture(t, name):
                 x, y = x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4
                 t.line([(x, y), (x, y + 6)], WOOD)
         return
+    STONE, GOLD = (168, 166, 160), (224, 184, 84)
+    def block(x0, y0, w, h, color):  # a stone slab, seen like the tiles
+        t.poly([(x0, y0), (x0 + w, y0 - w / 2), (x0 + 2 * w, y0), (x0 + w, y0 + w / 2)], color)
+        t.poly([(x0, y0), (x0 + w, y0 + w / 2), (x0 + w, y0 + w / 2 + h), (x0, y0 + h)], shade(color, .78))
+        t.poly([(x0 + w, y0 + w / 2), (x0 + 2 * w, y0), (x0 + 2 * w, y0 + h), (x0 + w, y0 + w / 2 + h)], shade(color, .6))
+    if name == "Tomb":           # a low coffin with a headstone
+        t.poly([(4, 8), (9, 4), (14, 6), (14, 22), (4, 27)], shade(STONE, .9))
+        t.line([(9, 9), (9, 17)], shade(STONE, .5))
+        t.line([(6, 13), (12, 11)], shade(STONE, .5))
+        t.poly([(8, 25), (17, 20), (29, 26), (20, 31)], STONE)
+        t.poly([(8, 25), (20, 31), (20, 35), (8, 29)], shade(STONE, .75))
+        t.poly([(20, 31), (29, 26), (29, 30), (20, 35)], shade(STONE, .58))
+        return
+    if name == "Monument":       # a wall full of writing
+        t.poly([(3, 10), (20, 2), (29, 6), (12, 14)], STONE)
+        t.poly([(3, 10), (12, 14), (12, 33), (3, 28)], shade(STONE, .62))
+        t.poly([(12, 14), (29, 6), (29, 25), (12, 33)], shade(STONE, .85))
+        for i in range(5):
+            t.line([(14, 17 + 3 * i), (27 - 3 * (i % 2), 11 + 3 * i + 1.4 * (i % 2))], shade(STONE, .45))
+        return
+    if name == "VictoryStatue":  # a hero with a raised sword
+        block(6, 27, 10, 3, STONE)
+        for x in (13, 18):
+            t.box(x, 18, x + 2, 26, GOLD)
+        t.box(12, 11, 20, 19, GOLD)
+        t.ball(16, 7, 3.4, 3.4, GOLD)
+        t.poly([(13, 5), (16, -1), (19, 5)], shade(GOLD, .8))
+        t.line([(20, 12), (25, 8)], shade(GOLD, .8), 2)
+        t.line([(25, 9), (27, 0)], (226, 230, 236), 2)
+        t.line([(12, 12), (8, 17)], shade(GOLD, .8), 2)
+        return
+    if name == "WeaponAltar":    # a weapon across a block
+        block(5, 23, 11, 5, STONE)
+        t.poly([(9, 23), (16, 19.5), (23, 23), (16, 26.5)], HUES["Red"])
+        t.line([(7, 20), (23, 24)], DARKWOOD, 2)
+        t.poly([(21, 17), (27, 19), (26, 28), (21, 26)], (214, 220, 228))
+        return
+    if name == "TrophyMount":    # antlers on a shield
+        t.poly([(7, 32), (16, 27), (25, 32), (16, 35)], shade(STONE, .8))
+        t.box(15, 20, 17, 31, DARKWOOD)
+        t.poly([(8, 9), (24, 9), (23, 19), (16, 25), (9, 19)], DARKWOOD)
+        t.ball(16, 15, 3.6, 5, (150, 112, 74))
+        t.ball(14.6, 13, .8, .8, (20, 20, 20), None)
+        t.ball(17.4, 13, .8, .8, (20, 20, 20), None)
+        for side in (-1, 1):
+            t.line([(16 + 2 * side, 10), (16 + 7 * side, 3), (16 + 11 * side, 1)], (240, 228, 200), 2)
+            t.line([(16 + 7 * side, 3), (16 + 6 * side, -1)], (240, 228, 200))
+        return
     t.poly([(3, 20), (18, 12), (29, 18), (14, 26)], WOOD)
     t.poly([(3, 20), (14, 26), (14, 34), (3, 28)], shade(WOOD, .78))
     t.poly([(14, 26), (29, 18), (29, 26), (14, 34)], shade(WOOD, .58))

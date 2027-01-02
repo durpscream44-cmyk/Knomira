@@ -587,11 +587,14 @@
       <button id="bell_ring">Ring the bell</button>
       <button class="half" id="bell_here">Gather here</button>
       <button class="half" id="bell_home">Gather at bell</button>
+      <p class="eyebrow">SWORN ENEMIES</p>
+      <div id="sworn_enemies" class="hint"></div>
       <p class="eyebrow">ALERTS</p>
       <button id="alert_pause">Alert pause ON</button>
     </div>
 
     <div id="page_history" class="page">
+      <button id="history_chronicle">Chronicle of the colony</button>
       <button class="half" id="history_colony">Events</button>
       <button class="half" id="history_battle">Battles</button>
       <div id="history_panel">

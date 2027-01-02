@@ -23,6 +23,7 @@
 #include "aggregatortileinfo.h"
 
 #include "../base/counter.h"
+#include "../game/chronicle.h"
 #include "../base/db.h"
 #include "../base/dbhelper.h"
 #include "../base/gamestate.h"
@@ -152,6 +153,8 @@ void AggregatorTileInfo::onUpdateTileInfo( unsigned int tileID )
 		{
 			m_tileInfo.water = "Water: " + QString::number( ( 100 / 10 ) * tile.fluidLevel ) + "% ";
 		}
+
+		if ( const auto carved = g->chronicle()->inscription( pos ); !carved.isEmpty() ) m_tileInfo.constructed = carved;
 
 		m_tileInfo.creatures.clear();
 		m_tileInfo.items.clear();

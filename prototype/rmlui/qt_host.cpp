@@ -37,6 +37,7 @@
 #include <QWindow>
 #ifdef KNOMIRA_SHELL_ENGINE_PROBE
 #include "shell_engine_probe.h"
+#include "chronicle_board.h"
 #include <QApplication>
 #include <QFileDialog>
 #include <QInputDialog>
@@ -699,8 +700,8 @@ public:
         if (action == "limit_stop_less" || action == "limit_stop_more") limits_.adjustStop(action == "limit_stop_more" ? 1 : -1);
         if (action == "limit_gather") gather_.toggle();
         if (game && action == "haul_beasts") game->packs()->automatic = !game->packs()->automatic;
-        if (action == "history_colony" || action == "history_battle") {
-            const int mode = action == "history_colony" ? 1 : 2;
+        if (action == "history_colony" || action == "history_battle" || action == "history_chronicle") {
+            const int mode = action == "history_colony" ? 1 : action == "history_battle" ? 2 : 3;
             historyMode_ = historyMode_ == mode ? 0 : mode;
             historyPage_ = 0;
         }
@@ -808,10 +809,24 @@ public:
         if (auto* alert = document_->GetElementById("raid_alert"))
             alert->SetProperty("display", shelter_.warning.isEmpty() ? "none" : "block");
         label("history_colony", historyMode_ == 1 ? "Close events" : "Events");
+        label("history_chronicle", historyMode_ == 3 ? "Close chronicle" : "Chronicle of the colony");
+        if (game) {
+            std::string foes;
+            for (const auto& line : ChronicleBoard::enemies(game)) foes += (foes.empty() ? "" : "<br/>") + EscapeRmlText(line);
+            label("sworn_enemies",foes);
+        }
         label("history_battle", historyMode_ == 2 ? "Close battles" : "Battles");
         if (auto* panel = document_->GetElementById("history_panel"))
             panel->SetProperty("display", historyMode_ ? "block" : "none");
         if (!historyMode_) return;
+        if (historyMode_ == 3) {
+            if (!game) return;
+            historyPage_ = std::clamp(historyPage_,0,ChronicleBoard::pages(game)-1);
+            std::string told;
+            for (const auto& line : ChronicleBoard::page(game,historyPage_)) told += (told.empty() ? "" : "<br/>") + EscapeRmlText(line);
+            label("history_entries",told);
+            return;
+        }
         const auto entries = Global::logger().history(historyMode_ == 2);
         const int pages = std::max(1,(int(entries.size())+11)/12);
         historyPage_ = std::clamp(historyPage_,0,pages-1);
