@@ -379,10 +379,14 @@ void EventManager::executeEvent( Event& event )
  */
 void EventManager::spawnGnome( Position location, int amount )
 {
+	QStringList names;
 	for ( int i = 0; i < amount; ++i )
 	{
 		g->m_gnomeManager->addGnome( location );
+		names.append( g->m_gnomeManager->gnomes().last()->name() );
 	}
+	if ( !names.isEmpty() )
+		Global::logger().log( LogType::COLONY, names.join( ", " ) + ( names.size() == 1 ? " has joined the colony." : " have joined the colony." ), 0 );
 }
 
 /** @brief Spawns hostile creatures at the given location (invasion event).

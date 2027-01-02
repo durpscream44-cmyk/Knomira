@@ -137,20 +137,20 @@
     #footer { margin-top: 10px; color: #a7b8b6; font-size: 13px; }
     /* Only the opt-in world-renderer probe shows this transparent HUD.
        Ordinary menus keep their original opaque screen background. */
-    #raid_alert { display: none; position: absolute; top: 100px; left: 100vw; margin-left: -412px; width: 360px;
+    #raid_alert { display: none; position: absolute; top: 100px; left: 50vw; margin-left: -140px; width: 360px;
                   padding: 10px 16px; background-color: #5b2620ee; border: 2px #e0936f;
                   color: #ffe9d8; font-size: 18px; text-align: center; pointer-events: none; }
     #top_bar { display: none; position: absolute; left: 0px; top: 0px; width: 100vw; height: 46px; background-color: #17262cf2; border-bottom: 2px #bc9760; }
     #top_bar p { display: inline-block; margin: 0px; font-size: 16px; line-height: 30px; }
-    #top_bar button { display: inline-block; width: auto; min-height: 30px; margin: 0px 0px 0px 6px; padding: 2px 12px; font-size: 15px; line-height: 22px; }
+    #top_bar button { flex-shrink: 0; white-space: nowrap; display: inline-block; width: auto; min-height: 30px; margin: 0px 0px 0px 6px; padding: 2px 12px; font-size: 15px; line-height: 22px; }
     #top_time { position: absolute; left: 14px; top: 8px; width: 440px; }
     #simulation_status { width: 208px; color: #faf0d5; }
     #top_stock { position: absolute; left: 470px; top: 8px; width: 330px; }
     #top_stock p { margin-right: 18px; }
     #top_stock .short { color: #e9ad5c; }
     #top_stock .empty { color: #f08a78; }
-    #top_alert { display: flex; flex-direction: row; position: absolute; left: 374px; top: 54px; max-width: 600px; height: 30px; padding: 3px 8px; overflow: hidden; background-color: #17262ce0; border: 1px #bc9760; visibility: hidden; }
-    #top_bar #alert_status { display: block; flex: 0 1 auto; height: 30px; overflow: hidden; white-space: nowrap; color: #d1d9d5; }
+    #top_alert { display: flex; flex-direction: row; position: absolute; left: 374px; top: 54px; max-width: 600px; max-height: 64px; padding: 3px 8px; overflow: hidden; background-color: #17262ce0; border: 1px #bc9760; visibility: hidden; }
+    #top_bar #alert_status { display: block; flex: 0 1 auto; max-height: 64px; overflow: hidden; line-height: 21px; font-size: 15px; color: #d1d9d5; }
     #atlas_open { position: absolute; right: 128px; top: 7px; }
     #exit_world_probe { position: absolute; right: 12px; top: 7px; }
     button.chosen { background-color: #5d7a45; border-color: #e4d39a; }
@@ -171,10 +171,19 @@
     #world_hud #tabs button { width: 75px; padding: 3px 2px; margin: 2px 3px 2px 0px; font-size: 14px; }
     #world_hud .chips { width: 322px; }
     #world_hud .chips button { width: auto; min-height: 26px; padding: 1px 8px; margin: 2px 4px 2px 0px; font-size: 14px; border: 1px #53666b; }
-    #world_hud .rows { width: 322px; max-height: 32vh; overflow-y: auto; margin-top: 6px; background-color: #101b20; }
+    #world_hud .rows { width: 322px; max-height: 26vh; overflow-y: auto; margin-top: 6px; background-color: #101b20; }
     #world_hud .short_rows { max-height: 20vh; }
     #world_hud .rows button { display: block; width: 306px; min-height: 26px; margin: 0px; padding: 1px 8px; text-align: left; font-size: 15px; border: 1px #22343c; }
     .page { display: none; }
+    #ask_card { display: none; position: absolute; left: 50vw; margin-left: -230px; top: 30vh; width: 420px; padding: 18px 20px; background-color: #26343e; border: 2px #e4bd78; }
+    #ask_card h2 { font-size: 24px; }
+    #ask_card p { display: block; margin: 0px 0px 14px 0px; font-size: 16px; }
+    #ask_card button { display: inline-block; width: 203px; min-height: 38px; margin: 0px 6px 0px 0px; padding: 5px 8px; font-size: 16px; }
+    #pile_part { display: none; }
+    #step_card { display: none; position: absolute; right: 12px; top: 58px; width: 320px; padding: 10px 14px; background-color: #17262cf0; border: 2px #7fae6a; }
+    #step_card p { display: block; margin: 0px 0px 8px 0px; font-size: 15px; color: #faf0d5; }
+    #step_card .eyebrow { font-size: 13px; color: #a5cf90; margin-bottom: 4px; }
+    #step_card button { display: inline-block; width: 152px; min-height: 30px; margin: 0px 4px 0px 0px; padding: 3px 6px; font-size: 14px; line-height: 20px; }
     #recipe_status { color: #f4d395; font-size: 15px; }
     #world_hud .need_label { margin: 8px 0px 3px 0px; color: #e3e9e6; font-size: 15px; }
     #world_hud .need_track { width: 316px; height: 12px; background-color: #101b20; border: 1px #61756f; }
@@ -511,6 +520,14 @@
     </div>
 
     <div id="page_stock" class="page">
+      <p class="eyebrow">SELECTED STOCKPILE</p>
+      <p class="hint" id="pile_hint">Click a stockpile on the map to choose what it takes.</p>
+      <div id="pile_part">
+        <div id="pile_kinds" class="chips"></div>
+        <button class="half" id="pile_all">Take everything</button>
+        <button class="half" id="pile_none">Take nothing</button>
+        <button id="pile_first">Fill this one first</button>
+      </div>
       <p class="eyebrow">RESOURCES</p>
       <p class="hint" id="resource_status"></p>
       <button id="resources_open">Open resource screen (N)</button>
@@ -576,6 +593,18 @@
       <button id="auto_snapshots">Copies every five minutes OFF</button>
       <p class="hint">Copies go to a folder you choose and are kept until you remove them.</p>
     </div>
+  </div>
+  <div id="step_card">
+    <p class="eyebrow">NEXT STEP</p>
+    <p id="step_text"></p>
+    <button id="step_do">Do this now</button>
+    <button id="step_hide">Hide these tips</button>
+  </div>
+  <div id="ask_card">
+    <h2 id="ask_title"></h2>
+    <p id="ask_text"></p>
+    <button id="ask_yes">Yes</button>
+    <button id="ask_no">No</button>
   </div>
   <div id="tile_card">
     <p id="action_status">Click anything on the map to look at it.</p>

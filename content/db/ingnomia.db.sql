@@ -12136,7 +12136,7 @@ INSERT INTO "Events_OnSuccess" ("ID","Action","CenterCamera","Count","Message","
 INSERT INTO "Events_OnFailure" ("ID","Message","Title") VALUES ('EventMigration','Unfortunately those gnomes didn''t find an entry to your base.','Gnomes got lost.');
 INSERT INTO "Events_OnFailure" ("ID","Message","Title") VALUES ('EventInvasion','Luckily for you those goblins didn''t find a way to your base.','Goblins got lost.');
 INSERT INTO "Events_Init" ("ID","Title","Message","Min","Max","Pause","Require","Location") VALUES ('EventTrader','none','none',1.0,1.0,1,'FreeMarketStall','RandomBorderTile');
-INSERT INTO "Events_Init" ("ID","Title","Message","Min","Max","Pause","Require","Location") VALUES ('EventMigration','New Gnomes','$Num new gnomes have arrived. Do you accept them into your base?',1.0,5.0,1,'Query','RandomBorderTile');
+INSERT INTO "Events_Init" ("ID","Title","Message","Min","Max","Pause","Require","Location") VALUES ('EventMigration','Newcomers','Newcomers: $Num. They have heard of your colony and would like to stay. Do you take them in?',1.0,5.0,1,'Query','RandomBorderTile');
 INSERT INTO "Events_Init" ("ID","Title","Message","Min","Max","Pause","Require","Location") VALUES ('EventInvasion','none','none',1.0,5.0,0,'None','RandomBorderTile');
 INSERT INTO "Events_Expires" ("ID","After","Unit","Title","Message") VALUES ('EventMigration',1.0,'Day','You waited too long','Unfortunately your decision took too long and they are looking elsewhere.');
 INSERT INTO "Events" ("ID","Trigger_","TriggerCount","TriggerUnit","NotBeforeDay","NotInPeaceful") VALUES ('EventTrader','Kingdom',0.0,'none',0,'false');

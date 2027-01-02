@@ -67,3 +67,25 @@ Taken from the owner's two design documents of 26 December 2026, "Knomira auto-m
 - "Stop the tick from waiting on searches" was left out on purpose. A search that runs into the next tick would read the world while it changes. The new estimate and the combined lookups already removed most of the wait.
 - "Retreat when more than half are down" is a choice per squad and off by default. In the open it cost lives: raiders are as fast as settlers. Against nine raiders the test squad lost nobody standing and everybody retreating.
 - Large workshops return 60 percent of the open field, as the document suggests. Confirmed by the owner on 28 December.
+
+## The player version (2027-01)
+
+`Knomira` (CMake target `knomira_game_content`) is the game itself. It is the same window and engine as the
+world test build, with these differences, all behind `KNOMIRA_PLAYER`:
+
+- Saves, settings and the log are in `Documents/My Games/Knomira` (Linux: `$XDG_DATA_HOME/Knomira`). Test
+  builds keep their own temporary folder, and a build cannot be both.
+- A save is written beside the old one and takes its place only when every file was written.
+- Pictures come from the folder the player chose, `content/tilesheet`, `My Games/Knomira/tilesheet`, an
+  installed Ingnomia, or at last `content/simple-tiles`, in that order. The simple set is drawn by
+  `prototype/rmlui/art/make_simple_tiles.py` and is original work of this repository. Run the script again
+  after adding sprites to the database.
+- `Knomira --check` makes, saves, loads and removes a colony without a window. The Windows workflow
+  (`windows-game.yml`) runs it on the finished package.
+
+With the simple set every engine test can run anywhere: point `KNOMIRA_TEST_CONTENT_DIR` at a folder that
+holds `db`, `ai`, `JSON`, `shaders` and the simple set as `tilesheet`.
+
+Found on the way: newcomers ask to join at the start of each season through `EventConnector::signalEvent`.
+Nothing answered it without Noesis, so no colony could ever grow. `KNOMIRA_NEWCOMERS=1` accepts them in the
+managed runs too.

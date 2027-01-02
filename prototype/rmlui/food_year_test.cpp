@@ -133,6 +133,10 @@ int main(int argc, char** argv) {
         auto* connector = manager.eventConnector();
         QObject::connect(connector, &EventConnector::signalHeartbeat,
                          connector, &EventConnector::onHeartbeatResponse);
+        // Newcomers ask at the start of a season. Without an answer nobody ever joins.
+        if (qEnvironmentVariableIntValue("KNOMIRA_NEWCOMERS") == 1)
+            QObject::connect(connector, &EventConnector::signalEvent, connector,
+                             [connector](unsigned int id, const QString&, const QString&, bool, bool yesno) { if (yesno) connector->onAnswer(id, true); }, Qt::QueuedConnection);
         auto* settings = Global::newGameSettings;
         // Fix the map seed for comparisons. Preserve supplies and world parameters.
         const bool managed = qEnvironmentVariableIntValue("KNOMIRA_MANAGED_CARAVAN") == 1;

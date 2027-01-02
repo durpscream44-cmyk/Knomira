@@ -124,7 +124,7 @@ bool KnomiraShellEngineProbe::prepare(QString* error) {
     };
     usual("AutoSaveContinue", true);
     usual("AudioMasterVolume", 0.5);
-    usual("lightMin", 0.3);
+    usual("lightMin", 0.5);
 #endif
     if (!DB::init())
         return fail(error, QStringLiteral("Original game database did not initialize."));

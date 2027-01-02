@@ -86,7 +86,8 @@ struct ColonyAlerts {
             Global::logger().log(LogType::COLONY,news.text,0);
             if (started) list.prepend(news);
         }
-        if (fields.needsPlayer && !asked) add(fields.status,ColonyShelter::homeTile(game));
+        // Advice, not an emergency: it is shown, but the game goes on.
+        if (fields.needsPlayer && !asked) list.prepend({fields.status,ColonyShelter::homeTile(game),GameState::tick});
         asked = fields.needsPlayer;
         // Work nobody may do stops the colony sooner or later. Told once for each kind.
         for (const auto& skill : workers.nobody)

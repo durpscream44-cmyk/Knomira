@@ -86,6 +86,7 @@
 #include "resource_board.h"
 #include "grow_manager.h"
 #include "stockpile_defaults.h"
+#include "first_steps.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
 #include "../../src/game/workshop.h"
@@ -400,6 +401,9 @@ public:
         CloseSquads();
         CloseAtlas();
         CloseGameMenu(false);
+        questions_.clear();
+        fallen_ = false;
+        AskNext();
         heldKeys_.clear();
         board_ = {};
         historyPage_ = 0;
@@ -722,6 +726,8 @@ public:
                     fill->SetClass("need_critical",percent < 35);
                 }
             };
+            RefreshSteps(game);
+            WatchFallen(game);
             label("top_food","Food " + std::to_string(have.food));
             label("top_drink","Drink " + std::to_string(have.drink));
             label("top_settlers","Settlers " + std::to_string(settlers));
@@ -1612,7 +1618,11 @@ public:
     // Every button on show, in the order of the page. Hidden tabs are left out.
     std::vector<Rml::Element*> HudButtons() const {
         std::vector<Rml::Element*> out;
-        for (const char* panel : {"top_bar", "world_hud"}) {
+        if (!questions_.isEmpty() && document_) {
+            for (const char* id : {"ask_yes", "ask_no"}) if (auto* button = document_->GetElementById(id)) out.push_back(button);
+            return out;
+        }
+        for (const char* panel : {"top_bar", "world_hud", "step_card"}) {
             auto* root = document_ ? document_->GetElementById(panel) : nullptr;
             if (!root) continue;
             Rml::ElementList found;
@@ -1661,6 +1671,7 @@ public:
         }
         if (auto* hud = document_->GetElementById("world_hud")) hud->SetScrollTop(0);
         if (name == "craft") RefreshShops();
+        if (name == "stock") RefreshPile();
         historyMode_ = name == "history" && !historyMode_ ? 1 : historyMode_;
         historyRefresh_ = 0;
         ColonyHistory();
@@ -1679,6 +1690,126 @@ public:
     }
     static std::string ListButton(const std::string& id, const QString& text, bool chosen, const char* kind = "") {
         return "<button id='" + id + "' class='" + kind + (chosen ? " chosen" : "") + "'>" + EscapeRmlText(text) + "</button>";
+    }
+
+    Stockpile* SelectedPile() const {
+        auto* game = worldViewActive_ && Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!game || !selectedFarmTile_) return nullptr;
+        Position at(selectedFarmTile_);
+        return game->spm()->getStockpileAtPos(at);
+    }
+    static bool PileTakes(Filter& filter, const QString& category) {
+        for (const auto& group : filter.groups(category)) for (const auto& item : filter.items(category, group)) for (const auto& material : filter.materials(category, group, item))
+            if (filter.getCheckState(category, group, item, material)) return true;
+        return false;
+    }
+
+    // What the selected stockpile takes, one button for each kind of goods.
+    void RefreshPile() {
+        auto* pile = SelectedPile();
+        if (auto* part = document_ ? document_->GetElementById("pile_part") : nullptr) part->SetProperty("display", pile ? "block" : "none");
+        if (auto* hint = document_ ? document_->GetElementById("pile_hint") : nullptr)
+            hint->SetInnerRML(pile ? "Green goods are brought here. Click to change." : "Click a stockpile on the map to choose what it takes.");
+        if (!pile) return;
+        std::string chips;
+        const auto categories = pile->pFilter()->categories();
+        for (int i = 0; i < categories.size(); ++i)
+            chips += ListButton("pile_kind_" + std::to_string(i), categories.at(i), PileTakes(*pile->pFilter(), categories.at(i)), "chip");
+        FillList("pile_kinds", chips);
+        if (auto* button = document_->GetElementById("pile_first")) button->SetInnerRML(pile->priority() == 0 ? "Filled first" : "Fill this one first");
+    }
+
+    void PileAction(const std::string& action) {
+        QMetaObject::invokeMethod(this, [this, action] {
+            auto* pile = SelectedPile();
+            if (!pile) return;
+            const auto categories = pile->pFilter()->categories();
+            if (action == "pile_all" || action == "pile_none") { for (const auto& one : categories) pile->setCheckState(action == "pile_all", one); }
+            else if (action == "pile_first") Global::eventConnector->game()->spm()->setPriority(pile->id(), 0);
+            else if (const int i = QString::fromStdString(action.substr(10)).toInt(); action.rfind("pile_kind_",0) == 0 && i < categories.size())
+                pile->setCheckState(!PileTakes(*pile->pFilter(), categories.at(i)), categories.at(i));
+            RefreshPile();
+            requestUpdate();
+        }, Qt::QueuedConnection);
+    }
+
+    // ---- questions from the game, one at a time
+
+    struct Question { unsigned int id = 0; QString title, text, yes, no; };
+
+    void AskNext() {
+        auto* card = document_ ? document_->GetElementById("ask_card") : nullptr;
+        if (!card) return;
+        if (questions_.isEmpty()) { card->SetProperty("display", "none"); return; }
+        const auto& one = questions_.first();
+        const auto put = [&](const char* id, const QString& text) { if (auto* e = document_->GetElementById(id)) e->SetInnerRML(EscapeRmlText(text)); };
+        put("ask_title", one.title);
+        put("ask_text", one.text);
+        put("ask_yes", one.yes);
+        put("ask_no", one.no);
+        card->SetProperty("display", "block");
+        worldHudIndex_ = 0;
+        hudId_ = "ask_yes";
+        if (auto* yes = document_->GetElementById("ask_yes")) yes->Focus(true);
+        requestUpdate();
+    }
+
+    // The event asks again every tick until it is answered, so the same question is kept once.
+    void Ask(const Question& question) {
+        if (!worldViewActive_) return;
+        for (const auto& one : std::as_const(questions_)) if (one.id == question.id) return;
+        if (questions_.isEmpty()) askPaused_ = !engineProbe_ || engineProbe_->paused();
+        questions_.append(question);
+        SetSimulationPaused(true);
+        if (questions_.size() == 1) AskNext();
+    }
+
+    void Answer(bool yes) {
+        QMetaObject::invokeMethod(this, [this, yes] {
+            if (questions_.isEmpty() || !worldViewActive_ || !Global::eventConnector) return;
+            const auto one = questions_.takeFirst();
+            AskNext();
+            if (one.id == Fallen) { if (yes) { CloseGameMenu(false); QueueProbeSaveOperation(true); } return; }
+            auto* game = Global::eventConnector->game();
+            const int before = game ? int(game->gm()->gnomes().size()) : 0;
+            Global::eventConnector->onAnswer(one.id, yes);
+            if (game && int(game->gm()->gnomes().size()) > before) GoTo(game->gm()->gnomes().last()->getPos());
+            if (questions_.isEmpty() && !askPaused_) SetSimulationPaused(false);
+            historyRefresh_ = 0;
+            ColonyHistory();
+        }, Qt::QueuedConnection);
+    }
+
+    // The last settler is gone. Newcomers may still come in the next season.
+    void WatchFallen(Game* game) {
+        if (!game->gm()->gnomes().isEmpty()) { fallen_ = false; return; }
+        if (fallen_) return;
+        fallen_ = true;
+        Ask({Fallen, "The colony has fallen", "None of your settlers is left. You can go back to your last save, or wait: newcomers may find the place in the next season.", "Load the last save", "Wait for newcomers"});
+    }
+    static constexpr unsigned int Fallen = 0xffffffffu;
+
+    void RefreshSteps(Game* game) {
+        step_ = FirstSteps::next(game);
+        if (auto* card = document_->GetElementById("step_card")) card->SetProperty("display", step_.text.isEmpty() ? "none" : "block");
+        if (auto* text = document_->GetElementById("step_text")) if (const auto rml = EscapeRmlText(step_.text); text->GetInnerRML() != rml) text->SetInnerRML(rml);
+    }
+
+    void StepAction(const std::string& action) {
+        QMetaObject::invokeMethod(this, [this, action] {
+            auto* game = worldViewActive_ && Global::eventConnector ? Global::eventConnector->game() : nullptr;
+            if (!game) return;
+            if (action == "step_hide") FirstSteps::hide();
+            else if (step_.screen == "squads") OpenSquads();
+            else if (build_.select(step_.action, step_.item)) {
+                ShowTab("build");
+                designationActive_ = true;
+                build_.place();
+                RefreshDesignationMode();
+            }
+            RefreshSteps(game);
+            requestUpdate();
+        }, Qt::QueuedConnection);
     }
 
     // All workshops of the colony. A click goes there and opens its recipes.
@@ -2002,6 +2133,7 @@ public:
     void ShowHud(bool on) {
         for (const char* id : {"world_hud", "top_bar", "tile_card"})
             if (auto* part = document_ ? document_->GetElementById(id) : nullptr) part->SetProperty("display", on ? "block" : "none");
+        if (!on && document_) if (auto* card = document_->GetElementById("step_card")) card->SetProperty("display", "none");
     }
 
     // The level to look from: over the trees in the open, the level itself underground.
@@ -2077,7 +2209,9 @@ public:
                     RefreshPastureStatus();
                     if (auto* game = Global::eventConnector->game(); game && tileId && !designationActive_) {
                         const Position at(tileId);
-                        if (game->wsm()->workshopAt(at)) { ShowTab("craft"); RefreshShops(); }
+                        RefreshPile();
+                        if (SelectedPile()) ShowTab("stock");
+                        else if (game->wsm()->workshopAt(at)) { ShowTab("craft"); RefreshShops(); }
                         else if (game->fm()->getFarmAtPos(at) || game->fm()->getPastureAtPos(at)) ShowTab("farm");
                     }
                     if (auto* selection = document_->GetElementById("selection_status"))
@@ -2089,6 +2223,11 @@ public:
                     if (!document_) return;
                     if (auto* details = document_->GetElementById("tile_info"))
                         details->SetInnerRML(FormatTileInfo(info));
+                }, Qt::QueuedConnection);
+                QObject::connect(Global::eventConnector, &EventConnector::signalEvent, this,
+                                 [this](unsigned int id, const QString& title, const QString& text, bool, bool yesno) {
+                    if (yesno) Ask({id, title, text, "Welcome them", "Send them away"});
+                    else if (!text.isEmpty()) Global::logger().log(LogType::COLONY, text, 0);
                 }, Qt::QueuedConnection);
                 worldHudConnected_ = true;
             }
@@ -3124,6 +3263,7 @@ protected:
                         bool haveFarmCandidate = false;
                         auto* game = Global::eventConnector->game();
                         const int farmsBefore = game ? game->fm()->countFarms() : 0;
+                        const Position stockpileSpot = selection.isEmpty() ? Position() : selection.first().first;
                         const auto stockpilesBefore = game && orderAction == "CreateStockpile"
                             ? game->spm()->allStockpiles() : QList<unsigned int>();
                         if (orderAction == "CreateFarm" && Global::sel->hasFirstClick()) {
@@ -3140,29 +3280,11 @@ protected:
                             for (const auto id : game->spm()->allStockpiles()) {
                                 if (!stockpilesBefore.contains(id)) {
                                     if (auto* stockpile = game->spm()->getStockpile(id)) {
-                                        QStringList choices{"General storage", "Food and drinks", "Farm goods"};
-                                        const int firstResource = choices.size();
-                                        for (const auto& resource : ShellResources) choices.append(resource.label);
-                                        const bool wasPaused = engineProbe_->paused();
-                                        worldIoPending_ = true;
-                                        engineProbe_->setPaused(true);
-                                        bool accepted = false;
-                                        const QString preset = QInputDialog::getItem(
-                                            nullptr, "Stockpile contents", "Choose what this stockpile accepts",
-                                            choices, 0, false, &accepted);
-                                        const QStringList categories = !accepted || preset == choices.first()
-                                            ? QStringList{}
-                                            : preset == choices.at(1) ? QStringList{"Food", "Drinks"}
-                                            : QStringList{"Grown"};
-                                        const auto index = choices.indexOf(preset);
-                                        if (accepted && index >= firstResource)
-                                            configureResourceStockpile(*stockpile, *game->inv(), ShellResources[index - firstResource]);
-                                        else configureNewShellStockpile(*stockpile, *game->inv(), categories);
-                                        engineProbe_->setPaused(wasPaused);
-                                        worldIoPending_ = false;
-                                        RefreshSimulationStatus();
-                                        if (!accepted && status)
-                                            status->SetInnerRML("Stockpile created with general storage filters.");
+                                        // It takes everything. What it takes can be changed on the Stock tab.
+                                        configureNewShellStockpile(*stockpile, *game->inv());
+                                        selectedFarmTile_ = stockpileSpot.toInt();
+                                        ShowTab("stock");
+                                        RefreshPile();
                                     }
                                 }
                             }
@@ -3172,29 +3294,22 @@ protected:
                         }
                         if (!status) return;
                         if (Global::sel->hasFirstClick()) {
-                            status->SetInnerRML("First corner selected. Click the second corner or right-click to cancel.");
-                        } else if (orderAction == "CreateRoom" || orderAction == "CreateDorm") {
-                            const int count = game ? game->rm()->allRooms().size() : 0;
-                            status->SetInnerRML("Room designation completed | Total rooms: " + std::to_string(count));
-                        } else if (orderAction == "CreatePasture") {
-                            const int count = game ? game->fm()->countPastures() : 0;
-                            status->SetInnerRML("Pasture designation completed | Total pastures: " + std::to_string(count));
-                        } else if (orderAction == "CreateFarm") {
-                            const int count = game ? game->fm()->countFarms() : 0;
-                            status->SetInnerRML("Farm designation completed | Default crop: Wheat | Total farms: " + std::to_string(count));
-                        } else if (orderAction == "CreateStockpile") {
-                            const int count = game ? game->spm()->allStockpiles().size() : 0;
-                            status->SetInnerRML("Stockpile designation completed | Total stockpiles: " + std::to_string(count));
+                            status->SetInnerRML("Now click the opposite corner. Right-click cancels.");
                         } else {
                             const int added = engineProbe_->jobCount() - before;
                             RefreshBuildMenu();
-                            status->SetInnerRML((build_.active() ? EscapeRmlText(build_.entry().name) : std::string(orderAction == "Mine" ? "Mining" :
-                                orderAction == "BuildItem" ? "Bed" :
-                                orderAction == "BuildFloor" ? "Plank floor" :
-                                orderAction == "BuildWall" ? "Wall" :
-                                orderAction == "BuildWorkshop" ? "Workshop" : "Tree felling")) +
-                                " designation | Jobs added: " + std::to_string(added) +
-                                " | Total jobs: " + std::to_string(engineProbe_->jobCount()));
+                            // Areas are marked one at a time, so the next click does not start another.
+                            const bool area = orderAction.startsWith("Create");
+                            const QString name = build_.active() ? build_.entry().name : QString("That");
+                            status->SetInnerRML(EscapeRmlText(name + (added > 0 ? QString(": %1 new %2. Your settlers will get to it. Right-click stops.").arg(added).arg(added == 1 ? "order" : "orders")
+                                : area ? QString(" is marked.") : QString(" is not possible there."))));
+                            if (area) {
+                                const auto done = status->GetInnerRML();
+                                Global::sel->clear();
+                                designationActive_ = false;
+                                RefreshDesignationMode();
+                                status->SetInnerRML(done);
+                            }
                         }
                     }, Qt::QueuedConnection);
                 }
@@ -3459,7 +3574,7 @@ private:
         if (!context_) return false;
         for (Rml::Element* element = context_->GetElementAtPoint(position);
              element; element = element->GetParentNode()) {
-            if (element->GetId() == "world_hud" || element->GetId() == "top_bar" || element->GetId() == "tile_card" || element->GetId() == "game_menu" || element->GetId() == "jobs_screen" || element->GetId() == "squads_screen" || element->GetId() == "atlas_screen") return true;
+            if (element->GetId() == "world_hud" || element->GetId() == "top_bar" || element->GetId() == "tile_card" || element->GetId() == "step_card" || element->GetId() == "ask_card" || element->GetId() == "game_menu" || element->GetId() == "jobs_screen" || element->GetId() == "squads_screen" || element->GetId() == "atlas_screen") return true;
         }
 #else
         Q_UNUSED(position);
@@ -3957,9 +4072,9 @@ private:
             if (auto* option = document_->GetElementById(id)) option->AddEventListener("click", &events_);
         for (const char* id : EmbarkButtonIds)
             if (auto* option = document_->GetElementById(id)) option->AddEventListener("click", &events_);
-        for (const char* id : {"atlas_home", "atlas_caravan", "atlas_share", "atlas_close"})
+        for (const char* id : {"ask_yes", "ask_no", "atlas_home", "atlas_caravan", "atlas_share", "atlas_close"})
             if (auto* option = document_->GetElementById(id)) option->AddEventListener("click", &events_);
-        for (const char* panel : {"top_bar", "world_hud"})
+        for (const char* panel : {"top_bar", "world_hud", "step_card"})
             if (auto* root = document_->GetElementById(panel)) {
                 Rml::ElementList found;
                 root->GetElementsByTagName(found, "button");
@@ -4100,6 +4215,9 @@ private:
     int worldHudIndex_ = -1;     // 0 or more while the keyboard or controller is on a button
     std::string hudId_, tab_ = "build";
     QHash<QString,std::string> lists_;
+    FirstSteps::Step step_;
+    QList<Question> questions_;
+    bool askPaused_ = true, fallen_ = false;
     bool pendingWorldScroll_ = false;
     bool showingOptions_ = false;
     int optionIndex_ = 0;
@@ -4265,6 +4383,12 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->QueueImportSession(true);
     } else if (id.rfind("tab_", 0) == 0) {
         window_->ShowTab(id.substr(4));
+    } else if (id.rfind("pile_", 0) == 0) {
+        window_->PileAction(id);
+    } else if (id == "ask_yes" || id == "ask_no") {
+        window_->Answer(id == "ask_yes");
+    } else if (id.rfind("step_", 0) == 0) {
+        window_->StepAction(id);
     } else if (id.rfind("shop_", 0) == 0) {
         window_->OpenShop(QString::fromStdString(id.substr(5)).toUInt());
     } else if (id == "squads_open") {
@@ -4417,6 +4541,19 @@ int main(int argc, char** argv) {
 #endif
         return 2;
     }
+#ifdef KNOMIRA_PLAYER
+    // For the build server, which has no graphics card: make a colony, save it, load it, and remove it again.
+    if (application.arguments().contains(QStringLiteral("--check"))) {
+        const bool fine = probe.startNewGame(&engineError, QStringLiteral("Build check"), QStringLiteral("120531")) &&
+                          probe.saveTestColony(&engineError) && probe.loadTestColony(&engineError);
+        for (const auto& save : findIngnomiaSavesInRoot(probe.saveRoot()))
+            if (QString error; save.kingdomName.startsWith(QStringLiteral("Build check"))) probe.deleteSave(save.absolutePath, &error);
+        if (!fine) qCritical() << "Check failed:" << engineError;
+        else qInfo() << "Check passed, pictures:" << probe.pictures();
+        probeDiagnosticLog.flush();
+        return fine ? 0 : 3;
+    }
+#endif
     QtMenuWindow window(&probe);
 #else
     QtMenuWindow window;

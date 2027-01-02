@@ -462,6 +462,7 @@ int main(int argc, char** argv) {
                         element("top_bar")->SetProperty("display", "block");
                         element("top_alert")->SetProperty("visibility", "visible");
                         element("recipe_part")->SetProperty("display", "block");
+                        element("pile_part")->SetProperty("display", "block");
                         for (const auto& [page, name] : buttons) {
                             const char* id = name.c_str();
                             const bool top = page.empty() && name.rfind("tab_", 0) != 0;
