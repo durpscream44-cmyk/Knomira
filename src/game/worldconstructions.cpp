@@ -28,6 +28,7 @@
  */
 
 #include "../base/db.h"
+#include "chronicle.h"
 #include "../base/gamestate.h"
 #include "../base/global.h"
 #include "../base/util.h"
@@ -1192,6 +1193,7 @@ bool World::constructItem( QString itemSID, Position pos, int rotation, QList<un
 	}
 
 	addToUpdateList( pos );
+	g->chronicle()->built( itemSID, pos );
 	switch ( typeEnum )
 	{
 		case CI_STORAGE:
@@ -1369,6 +1371,7 @@ bool World::deconstruct2( QVariantMap constr, Position decPos, bool isFloor, Pos
 	if ( constr.value( "ConstructionID" ).toString() == "Item" )
 	{
 		unsigned itemID = constr.value( "Item" ).toUInt();
+		g->chronicle()->removed( decPos );
 
 		QString type  = constr.value( "Type" ).toString();
 		QString group = constr.value( "Group" ).toString();

@@ -23,10 +23,12 @@
 #include "aggregatortileinfo.h"
 
 #include "../base/counter.h"
+#include "../game/chronicle.h"
 #include "../base/db.h"
 #include "../base/dbhelper.h"
 #include "../base/gamestate.h"
 #include "../base/global.h"
+#include "../game/families.h"
 #include "../game/game.h"
 #include "../game/creaturemanager.h"
 #include "../game/farmingmanager.h"
@@ -152,6 +154,8 @@ void AggregatorTileInfo::onUpdateTileInfo( unsigned int tileID )
 			m_tileInfo.water = "Water: " + QString::number( ( 100 / 10 ) * tile.fluidLevel ) + "% ";
 		}
 
+		if ( const auto carved = g->chronicle()->inscription( pos ); !carved.isEmpty() ) m_tileInfo.constructed = carved;
+
 		m_tileInfo.creatures.clear();
 		m_tileInfo.items.clear();
 
@@ -249,6 +253,8 @@ void AggregatorTileInfo::onUpdateTileInfo( unsigned int tileID )
 				{
 					GuiTICreatureInfo gct;
 					gct.text = "Gnome: " + gnome->name();
+					if ( const auto* one = g->families()->person( gnome->id() ) )
+						gct.text = QString( "%1, %2, %3" ).arg( g->families()->fullName( one->id ) ).arg( int( g->families()->age( *one ) ) ).arg( one->craft.isEmpty() || one->stage < Families::Adult ? Families::stageName( g->families()->stage( one->id ) ) : Families::craftName( one->craft ) );
 					gct.id   = gnome->id();
 					gct.type = gnome->type();
 					if( gct.type == CreatureType::AUTOMATON )
@@ -568,4 +574,4 @@ void AggregatorTileInfo::onSetAutomatonCore( unsigned int id, QString core )
 	{
 		automat->setCoreType( core );
 	}
-}
+}

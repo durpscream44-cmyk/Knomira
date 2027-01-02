@@ -118,6 +118,7 @@ Creature::Creature( QVariantMap in, Game* game ) :
 	m_currentAttackTarget( in.value( "CurrentAttackTarget" ).toUInt() ),
 
 	m_goneOffMap( in.value( "GoneOffMap" ).toBool() ),
+	m_sworn( in.value( "Sworn", -1 ).toInt() ),
 
 	//combat variables
 	m_lastOnTick( in.value( "LastOnTick" ).value<quint64>() ),
@@ -262,6 +263,7 @@ void Creature::serialize( QVariantMap& out ) const
 	out.insert( "Expires", m_expires );
 
 	out.insert( "GoneOffMap", m_goneOffMap );
+	if ( m_sworn >= 0 ) out.insert( "Sworn", m_sworn );
 
 	if ( m_claimedItems.size() )
 	{
@@ -1481,4 +1483,4 @@ bool Creature::equipmentChanged()
 	bool tmp = m_equipmentChanged;
 	m_equipmentChanged = false;
 	return tmp;
-}
+}

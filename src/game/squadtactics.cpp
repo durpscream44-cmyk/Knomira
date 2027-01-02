@@ -21,6 +21,7 @@
 #include "squadtactics.h"
 
 #include "../base/gamestate.h"
+#include "grudges.h"
 #include "../base/logger.h"
 #include "../base/pathfinder.h"
 #include "combat.h"
@@ -430,6 +431,14 @@ void SquadTactics::look( const Squad& squad )
 		++retreats;
 		Global::logger().log( LogType::COMBAT, squad.name + " retreats. More than half are down.", fight.leader );
 	}
+
+	// An old enemy within reach goes before everybody else.
+	for ( auto id : fight.enemies )
+		if ( const auto* enemy = g->cm()->creature( id ); enemy && !enemy->isDead() && g->grudges()->named( *enemy ) && tiles( head->getPos(), enemy->getPos() ) <= Range )
+		{
+			fight.target = id;
+			return;
+		}
 
 	// Stay on the target while it is part of the fight. Otherwise whoever hits a member, then the nearest.
 	if ( fight.target && fight.enemies.contains( fight.target ) )

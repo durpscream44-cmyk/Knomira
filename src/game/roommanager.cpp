@@ -106,6 +106,20 @@ void RoomManager::addRoom( Position firstClick, QList<QPair<Position, bool>> fie
 			case RoomType::Dining:
 				sp->setName( "Dining Room" );
 				break;
+			case RoomType::Nursery:
+				sp->setName( "Nursery" );
+				break;
+			case RoomType::Preschool:
+				sp->setName( "Preschool" );
+				break;
+			case RoomType::School:
+				sp->setName( "School" );
+				break;
+			case RoomType::TrophyHall:
+				sp->setName( "Trophy hall" );
+				break;
+			default:
+				break;
 		}
 
 		m_rooms.insert( sp->id(), sp );
@@ -524,4 +538,4 @@ bool RoomManager::cancelAlarmJob( unsigned int roomID )
 		}
 	}
 	return false;
-}
+}

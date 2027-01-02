@@ -50,10 +50,17 @@ bool IO::saveFile( QString url, const QJsonDocument& jd )
 	if ( !file.open( QIODevice::WriteOnly ) )
 	{
 		qWarning( "Couldn't open save file." );
+		s_writeFailed = true;
 		return false;
 	}
 
-	file.write( jd.toJson() );
+	const QByteArray text = jd.toJson();
+	const bool whole      = file.write( text ) == text.size() && file.flush();
 	file.close();
-	return true;
+	if ( !whole )
+	{
+		qWarning() << "Could not write all of" << url;
+		s_writeFailed = true;
+	}
+	return whole;
 }

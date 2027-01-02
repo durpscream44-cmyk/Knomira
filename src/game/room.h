@@ -39,7 +39,11 @@ enum class RoomType : unsigned char
 	PersonalRoom,
 	Dorm,
 	Dining,
-	Hospital
+	Hospital,
+	Nursery,
+	Preschool,
+	School,
+	TrophyHall
 };
 
 /** @brief A single tile within a room, tracking position, furniture, bed/chair state, and creature occupancy. */

@@ -76,6 +76,19 @@
             <Action ID="ArmUp"/>
         </SequenceStar>
     </BehaviorTree>
+    <BehaviorTree ID="Baby">
+        <SequenceStar>
+            <Condition ID="IsBaby"/>
+            <Action ID="BeBaby"/>
+        </SequenceStar>
+    </BehaviorTree>
+    <BehaviorTree ID="Family">
+        <SequenceStar>
+            <Condition ID="HasFamilyDuty"/>
+            <Action ID="AbortJob"/>
+            <Action ID="FamilyDuty"/>
+        </SequenceStar>
+    </BehaviorTree>
     <BehaviorTree ID="Festival">
         <SequenceStar>
             <Condition ID="Celebrates"/>
@@ -386,6 +399,7 @@
     <!--  ===================================  -->
     <BehaviorTree ID="MainTree">
         <Fallback>
+            <SubTree ID="Baby"/>
             <SubTree ID="RingBell"/>
             <SubTree ID="AlarmTree"/>
             <SubTree ID="SquadOrders"/>
@@ -395,6 +409,7 @@
             <SubTree ID="Mission"/>
             <SubTree ID="CriticalNeeds"/>
             <SubTree ID="ArmUp"/>
+            <SubTree ID="Family"/>
             <SubTree ID="SquadDuty"/>
             <SubTree ID="Festival"/>
             <FallbackStar name="GnomeStandard">

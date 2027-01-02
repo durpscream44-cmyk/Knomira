@@ -2,6 +2,9 @@
 // colony cannot solve alone. The screen pauses and jumps to them unless the player switched that off.
 #pragma once
 #include "../../src/game/legends.h"
+#include "../../src/game/families.h"
+#include "../../src/game/grudges.h"
+#include "../../src/game/siege.h"
 #include "../../src/game/festivals.h"
 #include "../../src/game/diplomacy.h"
 #include "farm_manager.h"
@@ -78,6 +81,17 @@ struct ColonyAlerts {
             if (urgent) add(news,ColonyShelter::homeTile(game));
             else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
         }
+        for (auto news = game->families()->takeNews(); !news.isEmpty(); news = game->families()->takeNews()) {
+            // Only what somebody can still change stops the game.
+            if (news.contains("looks after") || news.contains("very weak")) add(news,ColonyShelter::homeTile(game));
+            else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
+        }
+        for (auto news = game->grudges()->takeNews(); !news.isEmpty(); news = game->grudges()->takeNews()) {
+            if (news.contains("is back") || news.contains("has returned")) add(news,gate.isZero() ? ColonyShelter::homeTile(game) : gate);
+            else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
+        }
+        for (auto news = game->siege()->takeNews(); !news.isEmpty(); news = game->siege()->takeNews())
+            add(news,game->siege()->target().isZero() ? (gate.isZero() ? ColonyShelter::homeTile(game) : gate) : game->siege()->target());
         // Good news goes into the list without stopping the game.
         for (auto news = game->festivals()->takeNews(); !news.isEmpty(); news = game->festivals()->takeNews()) if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
         if (const auto* merchant = game->trade()->merchant(); merchant && merchant->id() != welcomed) {
@@ -86,7 +100,8 @@ struct ColonyAlerts {
             Global::logger().log(LogType::COLONY,news.text,0);
             if (started) list.prepend(news);
         }
-        if (fields.needsPlayer && !asked) add(fields.status,ColonyShelter::homeTile(game));
+        // Advice, not an emergency: it is shown, but the game goes on.
+        if (fields.needsPlayer && !asked) list.prepend({fields.status,ColonyShelter::homeTile(game),GameState::tick});
         asked = fields.needsPlayer;
         // Work nobody may do stops the colony sooner or later. Told once for each kind.
         for (const auto& skill : workers.nobody)

@@ -17,6 +17,7 @@
 #include "../../src/game/plant.h"
 #include "../../src/game/room.h"
 #include "../../src/game/roommanager.h"
+#include "../../src/game/siege.h"
 #include "../../src/game/squadtactics.h"
 #include "../../src/game/stockpile.h"
 #include "../../src/game/stockpilemanager.h"
@@ -134,6 +135,7 @@ struct ColonyShelter {
         if (raiders) {
             warning = leaving == raiders ? QString("%1 raiders are leaving.").arg(raiders)
                                          : QString("Raid! %1 raiders on the map.").arg(raiders);
+            if (game->siege()->battering()) warning += QString(" They are breaking in at %1 %2, %3% of it still stands.").arg(game->siege()->target().x).arg(game->siege()->target().y).arg(game->siege()->strength(game->siege()->target()));
             if (hours) warning += QString(" More in about %1.").arg(in);
         } else warning = hours ? QString("Raiders will arrive in about %1.").arg(in) : QString();
         if (hours && warnedTick != raidTick) {
@@ -150,6 +152,17 @@ struct ColonyShelter {
             closedForRaid = true;
             save();
         }
+    }
+
+    // Whether somebody builds this or brings the material for it.
+    static bool builds(Game* game, const QSharedPointer<Job>& job, unsigned int gnome) {
+        if (job.isNull()) return false;
+        if (job->workedBy() == gnome) return true;
+        for (auto id : job->haulSubJobs()) {
+            const auto haul = game->jm()->getJob(id);
+            if (haul && haul->workedBy() == gnome) return true;
+        }
+        return false;
     }
 
     void update(Game* game) {
@@ -384,7 +397,14 @@ private:
 
     int openGates(Game* game) const { return int(exits(game).size()); }
 
-    static QPair<QString,int> material(Game* game, const QString& item) {
+    static QPair<QString,int> material(Game* game, const QString& item, const QSet<unsigned int>& area = {}) {
+        if (!area.isEmpty()) {
+            QPair<QString,int> most{{}, 0};
+            QMap<QString,int> found;
+            for (const auto& one : game->inv()->allItems()) if (one.itemSID() == item && one.isFree() && area.contains(one.getPos().toInt())) ++found[one.materialSID()];
+            for (auto it = found.begin(); it != found.end(); ++it) if (it.value() > most.second) most = {it.key(), it.value()};
+            return most;
+        }
         QPair<QString,int> best{{}, 0};
         const auto counts = game->inv()->materialCountsForItem(item);
         for (auto it = counts.begin(); it != counts.end(); ++it)
@@ -440,17 +460,29 @@ private:
     // While gates are being closed nobody may walk out through one. Coming in is fine.
     void keepIndoors(Game* game) const {
         QSet<QPair<unsigned int, unsigned int>> steps;
+        QSet<unsigned int> sites, area;
         if (phase == Phase::Closing) {
             bool leak = false;
             const auto start = home(game);
             if (!start.isZero()) {
                 const auto safe = inside(game, start, leak);
+                // A block lying outside is out of reach now, even if it is the nearest.
+                for (const auto& gate : gates) { sites.insert(gate.toInt()); area.insert(gate.toInt()); }
+                area += safe;
                 for (const auto& gate : gates)
                     for (const auto& to : game->w()->connectedNeighbors(gate))
                         if (!safe.contains(to.toInt()) && !gates.contains(to)) steps.insert({gate.toInt(), to.toInt()});
+                        else if (safe.contains(to.toInt())) {
+                            // Whoever has something to do outside would wait in the opening. Only the builder may stand there.
+                            const auto job = game->jm()->getJobAtPos(gate);
+                            Position here = gate;
+                            for (auto* gnome : game->gm()->gnomesAtPosition(here))
+                                if (!gnome->isDead() && !gnome->isOnMission() && !builds(game, job, gnome->id())) gnome->forceMove(to);
+                        }
             }
         }
         game->gm()->setBlockedSteps(steps);
+        game->jm()->setSheltered(sites, area);
     }
 
     bool besieged() const { return raiders > leaving; }
@@ -515,7 +547,9 @@ private:
                 ++open;
                 if (!game->jm()->getJobAtPos(gate).isNull()) continue;
                 if (clearPlant(game, gate)) { urgent(game, gate); continue; }
-                const auto block = material(game, "Block"), plank = material(game, "Plank");
+                bool hole = false;
+                const auto safe = inside(game, home(game), hole);
+                const auto block = material(game, "Block", safe), plank = material(game, "Plank", safe);
                 const bool stone = block.second > 0;
                 if ((stone || plank.second > 0) &&
                     order("BuildWall", gate, stone ? "BlockWall" : "PlankWall", stone ? block.first : plank.first))
@@ -529,11 +563,13 @@ private:
                 }
             }
             if (!open) { phase = Phase::Closed; strandedSince = 0; say("Gates closed."); }
-            else status = blocked ? QString("Cannot wall the gate at%1. Check blocks and planks, or what stands there.").arg(where.chopped(1))
+            else status = blocked ? QString("Cannot wall the gate at%1. Check blocks and planks inside the wall, or what stands there.").arg(where.chopped(1))
                                   : QString("Closing %1 gates.").arg(open);
             break;
         }
         case Phase::Closed:
+            // Nobody builds a wall among raiders. After the raid the gate is put back in order.
+            if (besieged() && game->siege()->breached()) { status = "The raiders have broken in!"; break; }
             if (openGates(game)) { phase = Phase::Closing; break; }
             if (!out) { strandedSince = 0; status = "Gates closed. Everyone is inside."; break; }
             if (!strandedSince) strandedSince = GameState::tick;

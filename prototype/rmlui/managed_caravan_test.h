@@ -484,6 +484,11 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     std::printf("Guards %llu %d tiles behind the gate at %s\n",now,int(tiles.size()),qPrintable(gate.toString()));
                 }
             }
+            // Whoever falls is replaced, as a player would do.
+            if (guardPlace && !game->tactics()->raidAlert() && now % day < 600) {
+                auto& squad = game->mil()->squads().first();
+                for (auto* one : game->gm()->gnomes()) if (squad.gnomes.size() < 5 && !squad.gnomes.contains(one->id()) && !one->isDead() && game->families()->adult(one->id())) game->mil()->moveGnomeDown(one->id());
+            }
             if (guardPlace && game->tactics()->raidAlert()) {
                 ++alertChecks;
                 for (auto id : game->mil()->squads().first().gnomes)
@@ -507,6 +512,17 @@ static bool runManagedCaravan(GameManager& manager, QSet<unsigned int> crew, Wor
                     if (out) indoors.remove(g->id()); else indoors.insert(g->id());
                 }
             } else { trails.clear(); indoors.clear(); leaking = false; }
+            // A gate that takes too long to close, and what is in the way.
+            static quint64 closing = 0;
+            if (shelter.phase != ColonyShelter::Phase::Closing) closing = 0;
+            else if (!closing) closing = now;
+            else if (now - closing > 1800 && (now - closing) % 1200 == 0)
+                for (auto gate : shelter.gates) if (game->w()->isWalkableGnome(gate)) {
+                    const auto job = game->jm()->getJobAtPos(gate);
+                    std::printf("Stuck %llu gate %s, %d items on it, %d people, job %s\n",now,qPrintable(gate.toString()),int(inv->countItemsAtPos(gate)),int(game->gm()->gnomesAtPosition(gate).size()),
+                        job.isNull() ? "none" : qPrintable(QString("%1 %2 %3 by %4 missing %5 spots %6 of %7 %8").arg(job->type(),job->item(),job->material()).arg(job->workedBy()).arg(job->componentMissing()).arg(job->possibleWorkPositions().size()).arg(job->origWorkPosOffsets().size()).arg(job->description())));
+                    for (auto* one : game->gm()->gnomes()) std::printf("  %s%s at %s, target %s, %s, builds %d\n",!job.isNull() && one->id() == job->workedBy() ? "* " : "",qPrintable(one->name()),qPrintable(one->getPos().toString()),qPrintable(one->currentTarget().toString()),qPrintable(one->getActivity()),int(!job.isNull() && one->doesWork(job->requiredSkill())));
+                }
             if (shelter.status != shelterStatus) {
                 shelterStatus = shelter.status;
                 std::printf("Shelter %llu %s\n",now,qPrintable(shelterStatus));

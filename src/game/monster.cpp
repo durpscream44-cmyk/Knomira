@@ -19,6 +19,9 @@
  *  @brief Hostile creature implementation: aggro management, combat AI, target selection, and sprite handling.
  */
 #include "diplomacy.h"
+#include "siege.h"
+#include "grudges.h"
+#include "families.h"
 #include "stockpilemanager.h"
 #include "stockpile.h"
 #include "monster.h"
@@ -85,6 +88,8 @@ Monster::Monster( QVariantMap in, Game* game ) :
 	m_loot         = in.value( "Loot" ).toStringList();
 	m_legend       = in.value( "Legend", -1 ).toInt();
 	m_relic        = in.value( "Relic", -1 ).toInt();
+	m_realm        = in.value( "Realm", -1 ).toInt();
+	lostHeart      = in.value( "LostHeart" ).toBool();
 	m_blow         = in.value( "Blow" ).toInt();
 	m_hide         = in.value( "Hide" ).toInt();
 	m_heals        = in.value( "Heals" ).toBool();
@@ -105,6 +110,8 @@ void Monster::serialize( QVariantMap& out )
 	if ( !m_loot.isEmpty() ) out.insert( "Loot", m_loot );
 	if ( m_legend >= 0 ) out.insert( "Legend", m_legend );
 	if ( m_relic >= 0 ) out.insert( "Relic", m_relic );
+	if ( m_realm >= 0 ) out.insert( "Realm", m_realm );
+	if ( lostHeart ) out.insert( "LostHeart", true );
 	if ( m_blow ) out.insert( "Blow", m_blow );
 	if ( m_hide ) out.insert( "Hide", m_hide );
 	if ( m_heals ) out.insert( "Heals", true );
@@ -165,6 +172,13 @@ void Monster::setChampion( int relic, const QString& name )
 	m_name  = name;
 	m_anatomy.toughen( 1.6 );
 	setArmor( m_armor.isEmpty() || m_armor == "Leather" ? QString( "Chainmail" ) : QString( "Plate" ) );
+}
+
+void Monster::setVeteran( int visits, const QString& name )
+{
+	setChampion( m_relic, name );
+	m_blow = qMin( 9, 5 + visits );
+	lostHeart = false;
 }
 
 QString Monster::dropLoot()
@@ -343,7 +357,8 @@ void Monster::generateAggroList()
 	Global::reseedRandom();
 	for ( auto& gn : g->gm()->gnomes() )
 	{
-		if ( !gn->isOnMission() )
+		// Nobody lays a hand on children.
+		if ( !gn->isOnMission() && g->families()->adult( gn->id() ) )
 		{
 			AggroEntry ae { rand() % 100, gn->id() };
 			m_aggroList.append( ae );
@@ -424,6 +439,7 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 		if ( leaveMap() )
 		{
 			g->legends()->left( *this );
+			g->grudges()->escaped( *this );
 			for ( const auto& one : m_booty )
 			{
 				const auto v = one.toList();
@@ -439,6 +455,10 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 	{
 		// on his way
 	}
+	else if ( besieges( tickNumber ) )
+	{
+		// at the gate
+	}
 	else if ( m_behaviorTree )
 	{
 		m_behaviorTree->tick();
@@ -449,6 +469,38 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 	m_lastOnTick = tickNumber;
 
 	return CreatureTickResult::OK;
+}
+
+/** @brief Nobody came out and the time for waiting is over: he works on the walls until there is somebody to fight. */
+bool Monster::besieges( quint64 tick )
+{
+	if ( !m_raider || m_thief || m_legend >= 0 || !m_blockedSince || tick < m_blockedSince + quint64( m_patience ) * Siege::Parley * Global::util->ticksPerDay / 24 ) return false;
+	if ( ( tick + m_id ) % 50 == 0 && findTarget() == BT_RESULT::SUCCESS )
+	{
+		m_blockedSince = 0;
+		m_currentPath.clear();
+		return false;
+	}
+	return g->siege()->batter( *this );
+}
+
+bool Monster::goBatter( const Position& spot, const Position& wall )
+{
+	m_currentAttackTarget = 0;
+	if ( m_position != spot )
+	{
+		if ( currentTarget() != spot )
+		{
+			m_currentPath.clear();
+			setCurrentTarget( spot );
+		}
+		actionMove( false );
+		return false;
+	}
+	m_facing = getFacing( m_position, wall );
+	if ( m_rightHandCooldown > 0 || m_globalCooldown > 0 ) return false;
+	m_rightHandCooldown = Siege::Swing;
+	return true;
 }
 
 void Monster::giveUp()
@@ -463,7 +515,7 @@ void Monster::giveUp()
 bool Monster::cornered() const
 {
 	for ( auto* gnome : g->gm()->gnomes() )
-		if ( !gnome->isDead() && !gnome->isUnconscious() && !gnome->goneOffMap() && gnome->getPos().z == m_position.z &&
+		if ( g->families()->adult( gnome->id() ) && !gnome->isDead() && !gnome->isUnconscious() && !gnome->goneOffMap() && gnome->getPos().z == m_position.z &&
 			 qMax( qAbs( gnome->getPos().x - m_position.x ), qAbs( gnome->getPos().y - m_position.y ) ) <= ( gnome->equipment().rightHandHeld.item.isEmpty() ? 1 : TooClose ) &&
 			 g->w()->regionMap().checkConnectedRegions( m_position, gnome->getPos() ) ) return true;
 	return false;
@@ -527,6 +579,7 @@ bool Monster::steal()
 		for ( const auto id : take )
 		{
 			m_booty << QVariant( QVariantList { inv->itemSID( id ), inv->materialSID( id ), DB::select( "HasQuality", "Items", inv->itemSID( id ) ).toBool() ? int( inv->quality( id ) ) : 2 } );
+			if ( inv->quality( id ) >= 6 ) g->grudges()->robbed( *this, inv->madeBy( id ), inv->itemSID( id ), inv->materialSID( id ), inv->quality( id ) );
 			inv->pickUpItem( id, 1 );
 			inv->destroyObject( id );
 		}
@@ -829,4 +882,4 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 	noteAttacker( attackerID, strength );
 
 	return true;
-}
+}

@@ -19,6 +19,10 @@
  *  @brief Implementation of the Game class: tick loop, clock/calendar, plant processing, save/load, and manager accessors.
  */
 #include "diplomacy.h"
+#include "siege.h"
+#include "chronicle.h"
+#include "grudges.h"
+#include "families.h"
 #include "festivals.h"
 #include "game.h"
 
@@ -136,6 +140,10 @@ Game::Game( QObject* parent ) :
 	m_caravans.reset( new Caravans( this ) );
 	m_legends.reset( new Legends( this ) );
 	m_festivals.reset( new Festivals( this ) );
+	m_families.reset( new Families( this ) );
+	m_chronicle.reset( new Chronicle( this ) );
+	m_grudges.reset( new Grudges( this ) );
+	m_siege.reset( new Siege( this ) );
 	m_diplomacy.reset( new Diplomacy( this ) );
 	m_forest.reset( new Forest( this ) );
 	m_overworld.reset( new Overworld );
@@ -214,7 +222,8 @@ void Game::start()
 		stop();
 	}
 	m_timer = new QTimer( this );
-	connect( m_timer, &QTimer::timeout, this, &Game::loop );
+	connect( m_timer, &QTimer::timeout, this, &Game::turn );
+	m_turnClock.start();
 	m_timer->start( m_millisecondsSlow );
 }
 
@@ -229,6 +238,30 @@ void Game::stop()
 		m_timer->stop();
 		delete m_timer;
 	}
+}
+
+/**
+ * @brief Called by the timer. Runs as many ticks as are due, so that the speed of the game does not
+ *        depend on how long a frame takes. A machine that cannot keep up slows down instead of freezing:
+ *        the simulation never takes more time than everything else did since the last turn.
+ */
+void Game::turn()
+{
+	constexpr int mostTicks = 20;
+	const qint64 step       = qMax( 1, m_timer->interval() );
+	const qint64 passed     = m_turnClock.restart();
+	m_owedMs                = qMin( m_owedMs + passed, mostTicks * step );
+	const qint64 allowed    = qBound( step, passed - m_lastTurnMs, qint64( 100 ) );
+	QElapsedTimer spent;
+	spent.start();
+	do
+	{
+		loop();
+		m_owedMs -= step;
+	} while ( !m_paused && m_owedMs >= step && spent.elapsed() < allowed );
+	if ( m_paused )
+		m_owedMs = 0;
+	m_lastTurnMs = spent.elapsed();
 }
 
 /**
@@ -292,6 +325,10 @@ void Game::loop()
 			m_caravans->onTick( GameState::tick );
 			m_legends->onTick( GameState::dayChanged );
 			m_festivals->onTick( GameState::tick );
+			m_families->onTick( GameState::tick, GameState::dayChanged, GameState::hourChanged );
+			m_chronicle->onTick( GameState::dayChanged, GameState::seasonChanged );
+			m_siege->onTick( GameState::hourChanged );
+			m_grudges->onTick( GameState::dayChanged, GameState::seasonChanged );
 			m_diplomacy->onTick( GameState::tick );
 			m_forest->onTick( GameState::dayChanged );
 			m_eventManager->onTick( GameState::tick, GameState::seasonChanged, GameState::dayChanged, GameState::hourChanged, GameState::minuteChanged );
@@ -662,6 +699,26 @@ TownBell* Game::bell()
 Diplomacy* Game::diplomacy()
 {
 	return m_diplomacy.get();
+}
+
+Chronicle* Game::chronicle()
+{
+	return m_chronicle.get();
+}
+
+Siege* Game::siege()
+{
+	return m_siege.get();
+}
+
+Grudges* Game::grudges()
+{
+	return m_grudges.get();
+}
+
+Families* Game::families()
+{
+	return m_families.get();
 }
 
 Festivals* Game::festivals()

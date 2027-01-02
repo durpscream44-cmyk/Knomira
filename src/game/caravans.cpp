@@ -1,4 +1,5 @@
 #include "diplomacy.h"
+#include "families.h"
 #include "caravans.h"
 
 #include "../base/db.h"
@@ -64,7 +65,7 @@ Gnome* Caravans::member( unsigned int id ) const
 
 bool Caravans::free( const Gnome& gnome ) const
 {
-	return !gnome.isDead() && !gnome.isOnMission() && !gnome.goneOffMap() && !gnome.isUnconscious();
+	return !gnome.isDead() && !gnome.isOnMission() && !gnome.goneOffMap() && !gnome.isUnconscious() && g->families()->adult( gnome.id() );
 }
 
 QList<unsigned int> Caravans::beasts() const

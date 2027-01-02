@@ -19,6 +19,7 @@
  *  @brief Gnome behavior-tree action and condition callbacks (movement, jobs, eating, combat, missions, etc.).
  */
 #include "caravans.h"
+#include "families.h"
 #include "festivals.h"
 #include "legends.h"
 #include "../base/config.h"
@@ -626,11 +627,15 @@ BT_RESULT Gnome::actionGetJob( bool halt )
 	{
 		return BT_RESULT::FAILURE;
 	}
+	// Children play. The older ones carry things.
+	const auto stage = g->families()->stage( m_id );
+	if ( stage < Families::Youth ) return BT_RESULT::FAILURE;
+	const auto skills = stage == Families::Youth ? QStringList { "Hauling" } : m_skillPriorities;
 
 #ifdef CHECKTIME
 	QElapsedTimer timer;
 	timer.start();
-	m_jobID      = g->jm()->getJob( m_skillPriorities, m_id, m_position );
+	m_jobID      = g->jm()->getJob( skills, m_id, m_position );
 	auto elapsed = timer.elapsed();
 	if ( elapsed > 100 )
 	{
@@ -648,7 +653,7 @@ BT_RESULT Gnome::actionGetJob( bool halt )
 		const auto job = g->jm()->getJob( next );
 		m_jobID        = job && !job->isCanceled() && !job->isAborted() ? next : 0;
 		if ( job && !m_jobID ) g->jm()->giveBackJob( next );
-		if ( !m_jobID ) m_jobID = g->jm()->getJob( m_skillPriorities, m_id, m_position );
+		if ( !m_jobID ) m_jobID = g->jm()->getJob( skills, m_id, m_position );
 		// One more crop, or what he picked, if it still is on his way.
 		else if ( const auto errand = ++m_errands < MostErrands ? pickOnTheWay( *job ) : 0; errand || m_errands <= MostErrands )
 		{
@@ -668,7 +673,7 @@ BT_RESULT Gnome::actionGetJob( bool halt )
 	else
 	{
 		m_errands      = 0;
-		m_jobID        = g->jm()->getJob( m_skillPriorities, m_id, m_position );
+		m_jobID        = g->jm()->getJob( skills, m_id, m_position );
 		const auto job = m_jobID ? g->jm()->getJob( m_jobID ) : nullptr;
 		const auto pick = job ? pickOnTheWay( *job ) : 0;
 		if ( const auto errand = pick ? pick : job ? haulOnTheWay( *job ) : 0 )

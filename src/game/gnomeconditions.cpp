@@ -19,6 +19,7 @@
 /** @file gnomeconditions.cpp
  *  @brief Gnome behavior-tree condition callbacks (hunger, thirst, sleep, combat readiness, etc.).
  */
+#include "families.h"
 #include "festivals.h"
 #include "gnome.h"
 #include "../game/animal.h"
@@ -391,7 +392,7 @@ BT_RESULT Gnome::conditionIsCivilian( bool halt )
 /// @return BT_RESULT::SUCCESS if a valid hunt/attack target exists, BT_RESULT::FAILURE otherwise.
 BT_RESULT Gnome::conditionIsInCombat( bool halt )
 {
-	if ( Combat::fallenBack( *this ) || g->tactics()->leashed( *this ) ) return BT_RESULT::FAILURE;
+	if ( !g->families()->adult( m_id ) || Combat::fallenBack( *this ) || g->tactics()->leashed( *this ) ) return BT_RESULT::FAILURE;
 	return Creature::conditionIsInCombat( halt );
 }
 

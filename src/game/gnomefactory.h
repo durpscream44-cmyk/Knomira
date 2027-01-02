@@ -37,7 +37,7 @@ public:
 
 	bool init();
 
-	Gnome* createGnome( Position& pos );
+	Gnome* createGnome( Position& pos, bool newborn = false );
 	GnomeTrader* createGnomeTrader( Position& pos );
 	Gnome* createGnome( QVariantMap values );
 	GnomeTrader* createGnomeTrader( QVariantMap values );

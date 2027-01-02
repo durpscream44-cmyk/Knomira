@@ -1825,6 +1825,14 @@ static void sameMap(GameManager& manager, EventConnector* connector) {
         for (auto* raider : game->cm()->monsters()) { require(raider->isRaider(), "Not a raider"); kinds.insert(raider->name()); }
         std::printf("%s (%s, x%.1f, gear %+d): %d raiders\n", qPrintable(from.name), qPrintable(Overworld::folkName(world.realms()[i].folk)), host.size, host.gear, came);
         ++seen;
+        // The next ones leave the colony some days of rest.
+        auto* talk = game->diplomacy();
+        require(came <= talk->most() && talk->calmUntil() > quint64(GameState::tick) + 6 * 14400, "Too many, or no rest after a raid");
+        game->em()->addRaidEvent(from);
+        const int now = int(game->cm()->monsters().size());
+        advance(manager, 20);
+        require(int(game->cm()->monsters().size()) == now && game->em()->recallRaid(i), "The next raid did not wait");
+        auto state = talk->serialize(); state["Calm"] = 0; talk->load(state);
     }
     std::printf("Raiders: %s\n", qPrintable(QStringList(kinds.begin(), kinds.end()).join(", ")));
     require(seen > 1 && std::any_of(kinds.begin(), kinds.end(), [](const QString& name) { return name.startsWith("Wolfkin"); }), "Nobody raids, or under the wrong name");

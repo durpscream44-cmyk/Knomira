@@ -870,6 +870,26 @@ void Selection::onSecondClick( bool shift, bool ctrl )
 		g->rm()->addRoom( m_firstClick, m_selection, RoomType::Hospital );
 		return;
 	}
+	if ( m_action == "CreateNursery" )
+	{
+		g->rm()->addRoom( m_firstClick, m_selection, RoomType::Nursery );
+		return;
+	}
+	if ( m_action == "CreatePreschool" )
+	{
+		g->rm()->addRoom( m_firstClick, m_selection, RoomType::Preschool );
+		return;
+	}
+	if ( m_action == "CreateTrophyHall" )
+	{
+		g->rm()->addRoom( m_firstClick, m_selection, RoomType::TrophyHall );
+		return;
+	}
+	if ( m_action == "CreateSchool" )
+	{
+		g->rm()->addRoom( m_firstClick, m_selection, RoomType::School );
+		return;
+	}
 	if ( m_action == "CreateNoPass" )
 	{
 		g->rm()->addNoPass( m_firstClick, m_selection );
@@ -1029,4 +1049,4 @@ void Selection::updateGui()
 {
 	emit signalActionChanged( "" );
 	emit signalSize( "" );
-}
+}

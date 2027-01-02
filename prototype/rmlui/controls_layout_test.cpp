@@ -448,10 +448,29 @@ int main(int argc, char** argv) {
                                          alert->GetAbsoluteLeft(), right(alert), right(hud));
                             status = 16;
                         }
-                        for (auto id : {"need_food_less", "need_food_more", "need_drink_less", "need_drink_more", "auto_orders", "alert_goto", "alert_pause", "fields_auto", "fields_home", "fields_zone", "fields_clear", "fields_lock", "fields_swap", "fields_extra_less", "fields_extra_more", "grow_surplus", "mines_zone", "mines_clear", "mines_less", "mines_more", "zones_show", "shelter_gate", "shelter_toggle", "shelter_auto", "bell_ring", "bell_here", "bell_home", "squads_open", "resources_open", "work_open", "work_keep", "work_back", "limit_prev", "limit_next", "limit_less", "limit_more", "limit_stop_less", "limit_stop_more", "limit_gather", "haul_beasts", "history_colony", "history_battle", "history_newer", "history_older", "build_kind", "build_place", "build_prev", "build_next", "build_material", "build_turn", "build_parts", "recipe_prev", "recipe_next", "recipe_slot", "recipe_material",
-                                        "recipe_quality", "recipe_auto", "recipe_once", "recipe_repeat", "recipe_stop"}) {
+                        // Every button of every tab, and of the bar at the top, must be in reach.
+                        std::vector<std::pair<std::string, std::string>> buttons;
+                        for (const char* page : {"", "page_build", "page_farm", "page_craft", "page_stock", "page_people", "page_defense", "page_history"}) {
+                            auto* root = element(*page ? page : "top_bar");
+                            if (!root) { std::fprintf(stderr, "No %s\n", page); status = 12; continue; }
+                            Rml::ElementList found;
+                            root->GetElementsByTagName(found, "button");
+                            if (found.empty()) status = 12;
+                            for (auto* one : found) buttons.push_back({page, one->GetId()});
+                        }
+                        for (const char* tab : {"build", "farm", "craft", "stock", "people", "defense", "history"}) buttons.push_back({"", std::string("tab_") + tab});
+                        element("top_bar")->SetProperty("display", "block");
+                        element("top_alert")->SetProperty("visibility", "visible");
+                        element("recipe_part")->SetProperty("display", "block");
+                        element("pile_part")->SetProperty("display", "block");
+                        for (const auto& [page, name] : buttons) {
+                            const char* id = name.c_str();
+                            const bool top = page.empty() && name.rfind("tab_", 0) != 0;
+                            for (const char* other : {"page_build", "page_farm", "page_craft", "page_stock", "page_people", "page_defense", "page_history"})
+                                element(other)->SetProperty("display", page == other ? "block" : "none");
                             auto* b = element(id);
                             if (!b) { status = 12; continue; }
+                            context->Update();
                             b->Focus(true);
                             KnomiraInput::ScrollWorldControl(b);
                             context->Update();
@@ -461,7 +480,7 @@ int main(int argc, char** argv) {
                             auto* hit = context->GetElementAtPoint(center);
                             if (hit != b) std::printf("Hit %s instead of %s\n", hit ? hit->GetTagName().c_str() : "null", id);
                             while (hit && hit != b) hit = hit->GetParentNode();
-                            if (!hit || center.y < 0 || center.y >= size.y || right(b) > right(hud)) {
+                            if (!hit || center.y < 0 || center.y >= size.y || right(b) > (top ? float(size.x) : right(hud))) {
                                 std::fprintf(stderr, "Cannot reach %s at %.1f %.1f in %d x %d\n",
                                              id, center.x, center.y, size.x, size.y);
                                 status = 13;
@@ -473,7 +492,7 @@ int main(int argc, char** argv) {
                             b->Click();
                             b->RemoveEventListener("click", &listener);
                             if (listener.clicks != 2) {
-                                std::fprintf(stderr, "Expected pointer and activation clicks for %s\\n", id);
+                                std::fprintf(stderr, "Expected pointer and activation clicks for %s\n", id);
                                 status = 14;
                             }
                         }

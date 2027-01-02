@@ -5,6 +5,7 @@
 
 #include <QList>
 #include <QMap>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -108,9 +109,18 @@ public:
 	double pause( int realm ) const;
 	/** @brief They are at the edge of the map. Returns how many are left after friends met them on the road. */
 	int arriving( int realm, int amount );
-	void arrived( int realm, int amount ) { m_raid = realm; m_came = amount; m_killed = 0; }
+	void arrived( int realm, int amount );
+	static constexpr int Pause = 8, Mourning = 24; // days without raiders after a raid, and after a bitter one
+	static constexpr int Each = 3; // grown settlers for one raider more
+	static constexpr int Enough = 3; // once one in so many of us has fallen, they have what they came for
+	/** @brief The most raiders that come to a colony of this size. */
+	int most() const { return 1 + adults() / Each; }
+	/** @brief Raiders on the road wait until then. */
+	quint64 calmUntil() const { return m_calm; }
 	void announce( int realm, const RaidPlan& plan );
 	void fell( const Monster& monster );
+	/** @brief One of us died in battle. */
+	void lost( unsigned int gnome );
 	/** @brief Goods that left the map with a thief. */
 	void stolen( const QString& what, int pieces, int worth );
 	/** @brief Settlers fought at the side of a friend. */
@@ -152,6 +162,10 @@ private:
 	QMap<int, int> m_beaten, m_kept;
 	int m_helper = -1;
 	int m_raid = -1, m_came = 0, m_killed = 0;
+	int adults() const;
+	int m_stood = 0;       // settlers when they came
+	QSet<unsigned int> m_fallen;
+	quint64 m_calm = 0;
 	int m_stolen = 0, m_stolenWorth = 0;
 	QStringList m_loot;
 	QList<QPair<QString, bool>> m_news;

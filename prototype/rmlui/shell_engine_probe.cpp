@@ -1,5 +1,5 @@
-// PLAY-01F: original engine bridge for an explicitly isolated desktop probe.
-// The target compiling this file MUST carry KNOMIRA_ISOLATED_TEST_DATA_ROOT.
+// Original engine bridge. A target compiling this file carries exactly one of
+// KNOMIRA_ISOLATED_TEST_DATA_ROOT (tests, disposable folder) and KNOMIRA_PLAYER (the game).
 #include "shell_engine_probe.h"
 #include "session_archive.h"
 #include "embark_world.h"
@@ -24,11 +24,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QSet>
 #include <QThread>
 #include <algorithm>
 
-#ifndef KNOMIRA_ISOLATED_TEST_DATA_ROOT
-#error The shell-engine probe must never use the production save root
+#if defined(KNOMIRA_ISOLATED_TEST_DATA_ROOT) == defined(KNOMIRA_PLAYER)
+#error Choose the test root or the player's folder, never both or neither
 #endif
 
 namespace {
@@ -36,6 +37,33 @@ bool fail(QString* error, const QString& detail) {
     if (error) *error = detail;
     return false;
 }
+
+#ifdef KNOMIRA_PLAYER
+constexpr auto SimplePictures = "/simple-tiles";
+
+bool hasAllSheets(const QString& folder) {
+    if (folder.isEmpty() || !QDir(folder).exists()) return false;
+    QSet<QString> sheets;
+    for (const auto& row : DB::selectRows("BaseSprites")) sheets.insert(row.value("Tilesheet").toString());
+    return !sheets.isEmpty() && std::all_of(sheets.cbegin(), sheets.cend(), [&](const QString& name) {
+        return !name.isEmpty() && QFileInfo(folder + QLatin1Char('/') + name).isFile(); });
+}
+
+// The player's choice, then the places a tilesheet folder usually is, then the simple set of this repository.
+QString findPictures(Config* config, const QString& content) {
+    QStringList places{config->get("picturesChosen").toString(), content + QStringLiteral("/tilesheet"),
+                       IO::getDataFolder() + QStringLiteral("/tilesheet")};
+#ifdef Q_OS_WIN
+    for (const char* variable : {"ProgramFiles(x86)", "ProgramFiles"})
+        if (const QString programs = qEnvironmentVariable(variable); !programs.isEmpty())
+            places << QDir::fromNativeSeparators(programs) + QStringLiteral("/Steam/steamapps/common/Ingnomia/content/tilesheet");
+#endif
+    places << content + QLatin1String(SimplePictures);
+    for (const auto& place : places)
+        if (hasAllSheets(place)) return QDir(place).canonicalPath();
+    return {};
+}
+#endif
 }
 
 KnomiraShellEngineProbe::KnomiraShellEngineProbe() = default;
@@ -49,11 +77,15 @@ KnomiraShellEngineProbe::~KnomiraShellEngineProbe() {
     qunsetenv("KNOMIRA_TEST_DATA_ROOT");
 }
 
-bool KnomiraShellEngineProbe::prepare(QString* error) {
-    if (manager_) return true;
-    if (config_ || root_)
-        return fail(error, QStringLiteral("An earlier engine bootstrap failed; restart this probe."));
-
+bool KnomiraShellEngineProbe::openDataRoot(QString* error) {
+#ifdef KNOMIRA_PLAYER
+    const QString folder = IO::getDataFolder();
+    if (folder.isEmpty() || !QDir().mkpath(folder + QStringLiteral("/save")))
+        return fail(error, QStringLiteral("The folder for saved games cannot be created: ") + folder);
+    dataRoot_ = QDir(folder).canonicalPath();
+    if (dataRoot_.isEmpty())
+        return fail(error, QStringLiteral("The folder for saved games cannot be opened: ") + folder);
+#else
     qputenv("ALSOFT_DRIVERS", "null");
     root_ = std::make_unique<QTemporaryDir>();
     if (!root_->isValid())
@@ -69,11 +101,31 @@ bool KnomiraShellEngineProbe::prepare(QString* error) {
         Knomira::DataPaths::validateIsolatedTestRoot(root) != root ||
         IO::getDataFolder() != root)
         return fail(error, QStringLiteral("Isolated engine data-root validation failed."));
+    dataRoot_ = root;
+#endif
+    return true;
+}
+
+bool KnomiraShellEngineProbe::prepare(QString* error) {
+    if (manager_) return true;
+    if (config_ || root_)
+        return fail(error, QStringLiteral("An earlier engine bootstrap failed; restart this probe."));
+
+    if (!openDataRoot(error)) return false;
 
     config_ = std::make_unique<Config>();
     if (!config_->valid())
         return fail(error, QStringLiteral("Original game configuration did not initialize."));
     Global::cfg = config_.get();
+#ifdef KNOMIRA_PLAYER
+    // Settings a new player has never seen. An older settings file keeps what it says.
+    const auto usual = [this](const char* key, const QVariant& value) {
+        if (!config_->get(key).isValid()) config_->set(key, value);
+    };
+    usual("AutoSaveContinue", true);
+    usual("AudioMasterVolume", 0.5);
+    usual("lightMin", 0.5);
+#endif
     if (!DB::init())
         return fail(error, QStringLiteral("Original game database did not initialize."));
     DB::initStructs();
@@ -97,13 +149,18 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
         return fail(error, QStringLiteral("Invalid colony setup."));
     if (!prepare(error) || !prepareContent(error)) return false;
     if (manager_->game())
-        return fail(error, QStringLiteral("A test colony is already running."));
+        return fail(error, QStringLiteral("A colony is already running."));
 
     auto* embark = Global::newGameSettings;
     // Setters report whether a value changed. Repeated values are valid.
-    embark->setKingdomName(colonyName);
+#ifdef KNOMIRA_PLAYER
+    const QString name = freeColonyName(colonyName);
+#else
+    const QString name = colonyName;
+#endif
+    embark->setKingdomName(name);
     embark->setSeed(colonySeed);
-    if (embark->kingdomName() != colonyName || embark->seed() != colonySeed)
+    if (embark->kingdomName() != name || embark->seed() != colonySeed)
         return fail(error, QStringLiteral("Test embark values could not be applied."));
     configureEmbarkWorld(embark, settlers);
     Overworld::chosen.clear();
@@ -113,7 +170,7 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
     }
     manager_->eventConnector()->onStartNewGame();
     if (!manager_->game())
-        return fail(error, QStringLiteral("Original engine did not create a test colony."));
+        return fail(error, QStringLiteral("The world could not be made."));
     manager_->eventConnector()->onSetPause(true);
     if (manager_->game()->gm()->gnomes().size() != settlers)
         return fail(error, QStringLiteral("Colony started with an unexpected population."));
@@ -121,6 +178,12 @@ bool KnomiraShellEngineProbe::startNewGame(QString* error, const QString& colony
 }
 
 bool KnomiraShellEngineProbe::prepareContent(QString* error) {
+#ifdef KNOMIRA_PLAYER
+    const QString content = QDir(QCoreApplication::applicationDirPath() + QStringLiteral("/content")).absolutePath();
+    const QString assetDir = QDir(content).canonicalPath();
+    if (assetDir.isEmpty())
+        return fail(error, QStringLiteral("The content folder beside the game is missing. Unpack the whole download again."));
+#else
     QString content = qEnvironmentVariable("KNOMIRA_TEST_CONTENT_DIR");
     if (content.isEmpty()) {
         const QString adjacentTestContent = QDir::cleanPath(
@@ -137,7 +200,8 @@ bool KnomiraShellEngineProbe::prepareContent(QString* error) {
     const QString assetDir = QDir(content).canonicalPath();
     if (assetDir.isEmpty())
         return fail(error, QStringLiteral("Test asset directory could not be resolved."));
-    qInfo() << "Isolated probe content directory:" << assetDir;
+#endif
+    qInfo() << "Content directory:" << assetDir;
 
     // The original world renderer reads these GLSL files from cfg->dataPath.
     // Fail before creating a test colony: tilesheets alone are not sufficient
@@ -172,12 +236,22 @@ bool KnomiraShellEngineProbe::prepareContent(QString* error) {
                                + relativePath);
     }
 
+#ifdef KNOMIRA_PLAYER
+    const QString sheets = findPictures(config_.get(), assetDir);
+    if (sheets.isEmpty())
+        return fail(error, QStringLiteral("The pictures of the game are missing. Choose their folder in the main menu, Pictures."));
+    config_->set("tilesheetPath", sheets);
+    // Sounds usually lie beside the pictures: content/tilesheet and content/audio.
+    const QString sounds = QDir::cleanPath(sheets + QStringLiteral("/../audio"));
+    config_->set("audioPath", QFileInfo(sounds).isDir() ? sounds : QString());
+#else
     for (const auto& row : DB::selectRows("BaseSprites")) {
         const QString tilesheet = row.value("Tilesheet").toString();
         if (tilesheet.isEmpty() || QFileInfo(tilesheet).fileName() != tilesheet ||
             !QFileInfo::exists(assetDir + QStringLiteral("/tilesheet/") + tilesheet))
             return fail(error, QStringLiteral("Required original tilesheet missing or invalid: ") + tilesheet);
     }
+#endif
 
     config_->set("dataPath", assetDir);
     config_->set("CurrentVersion", QStringLiteral("0.9.0.0"));
@@ -214,9 +288,7 @@ bool KnomiraShellEngineProbe::setFast(bool fast) {
 }
 
 QString KnomiraShellEngineProbe::saveRoot() const {
-    return root_ && root_->isValid()
-        ? root_->path() + QStringLiteral("/save")
-        : QString();
+    return dataRoot_.isEmpty() ? QString() : dataRoot_ + QStringLiteral("/save");
 }
 
 int KnomiraShellEngineProbe::jobCount() const {
@@ -298,14 +370,16 @@ bool KnomiraShellEngineProbe::unassignSelectedSettler() {
     return manager_->game()->mil()->removeGnome(selectedSettler_);
 }
 
-namespace {
-bool validProbeSlot(const QTemporaryDir* root, const QString& slot) {
-    if (!root || !root->isValid() || slot.isEmpty()) return false;
-    const QString rootPath = Knomira::DataPaths::validateIsolatedTestRoot(root->path());
+// Only whole saves below the save folder of this session or player.
+bool KnomiraShellEngineProbe::validSlot(const QString& slot) const {
+    if (dataRoot_.isEmpty() || slot.isEmpty()) return false;
+#ifndef KNOMIRA_PLAYER
+    if (Knomira::DataPaths::validateIsolatedTestRoot(dataRoot_) != dataRoot_) return false;
+#endif
     const QString canonicalSlot = QDir(slot).canonicalPath();
-    const QString savePath = QDir(rootPath + QStringLiteral("/save")).canonicalPath();
-    if (rootPath.isEmpty() || savePath.isEmpty() || canonicalSlot.isEmpty() ||
-        !savePath.startsWith(rootPath + QLatin1Char('/')) ||
+    const QString savePath = QDir(saveRoot()).canonicalPath();
+    if (savePath.isEmpty() || canonicalSlot.isEmpty() ||
+        !savePath.startsWith(dataRoot_ + QLatin1Char('/')) ||
         !canonicalSlot.startsWith(savePath + QLatin1Char('/')))
         return false;
     for (const char* name : {"game.json", "world.dat"}) {
@@ -316,37 +390,86 @@ bool validProbeSlot(const QTemporaryDir* root, const QString& slot) {
     }
     return true;
 }
+
+bool KnomiraShellEngineProbe::deleteSave(const QString& slot, QString* error) {
+    const QString path = QDir(slot).canonicalPath();
+    QDir colony(path);
+    // <save>/<colony>/<slot>, nothing above and nothing else.
+    if (!validSlot(slot) || !colony.cdUp() || QFileInfo(colony.path()).canonicalPath() != QDir(saveRoot()).canonicalPath())
+        return fail(error, QStringLiteral("This is not a save of the game."));
+    if (!QDir(path).removeRecursively())
+        return fail(error, QStringLiteral("The save could not be deleted whole. Another program may be using it."));
+    if (lastTestSave_ == path) lastTestSave_.clear();
+    QDir().rmdir(colony.path());   // only when it was the last one
+    return true;
 }
 
-bool KnomiraShellEngineProbe::saveTestColony(QString* error) {
+QString KnomiraShellEngineProbe::freeColonyName(const QString& wanted) const {
+    const auto taken = [this](const QString& name) {
+        // IO::save names the folder after the colony, without spaces.
+        return QDir(saveRoot() + QLatin1Char('/') + name.simplified().remove(QLatin1Char(' '))).exists();
+    };
+    QString name = wanted.simplified();
+    for (int i = 2; taken(name); ++i) name = wanted.simplified() + QLatin1Char(' ') + QString::number(i);
+    return name;
+}
+
+bool KnomiraShellEngineProbe::choosePictures(const QString& folder, QString* error) {
+#ifdef KNOMIRA_PLAYER
+    if (!config_) return fail(error, QStringLiteral("The game has not started yet."));
+    QString found;
+    for (const char* inside : {"", "/tilesheet", "/content/tilesheet"})
+        if (!folder.isEmpty() && found.isEmpty() && hasAllSheets(folder + QLatin1String(inside)))
+            found = QDir(folder + QLatin1String(inside)).canonicalPath();
+    if (!folder.isEmpty() && found.isEmpty())
+        return fail(error, QStringLiteral("That folder does not hold all the pictures of the game (terrain.png, gnomes.png and the others)."));
+    config_->set("picturesChosen", found);
+    return prepareContent(error);
+#else
+    Q_UNUSED(folder);
+    return fail(error, QStringLiteral("Test builds take their pictures from KNOMIRA_TEST_CONTENT_DIR."));
+#endif
+}
+
+QString KnomiraShellEngineProbe::pictures() const {
+#ifdef KNOMIRA_PLAYER
+    if (!config_) return {};
+    const QString path = findPictures(config_.get(), QDir(QCoreApplication::applicationDirPath() + QStringLiteral("/content")).canonicalPath());
+    return path.endsWith(QLatin1String(SimplePictures)) ? QStringLiteral("simple") : path;
+#else
+    return {};
+#endif
+}
+
+bool KnomiraShellEngineProbe::saveTestColony(QString* error, bool automatic) {
     if (!manager_ || manager_->thread() != QThread::currentThread() || !manager_->game())
-        return fail(error, QStringLiteral("No isolated colony is active."));
+        return fail(error, QStringLiteral("There is no colony to save."));
     const bool wasPaused = manager_->paused();
     manager_->setPaused(true);
     // The engine's IO returns the actual numbered slot. All writes use the
     // already validated temporary data root, including internal autosaves.
     IO io(manager_->game(), nullptr);
-    const QString slot = io.save();
+    const QString slot = io.save(automatic);
     manager_->setPaused(wasPaused);
-    if (!validProbeSlot(root_.get(), slot))
-        return fail(error, QStringLiteral("The disposable save could not be verified."));
+    if (!validSlot(slot))
+        return fail(error, QStringLiteral("The colony could not be saved. Is the disk full? The save before this one was kept."));
     lastTestSave_ = QDir(slot).canonicalPath();
     return true;
 }
 
 bool KnomiraShellEngineProbe::hasTestSave() const {
-    return validProbeSlot(root_.get(), lastTestSave_);
+    return validSlot(lastTestSave_);
 }
 
 QString KnomiraShellEngineProbe::exportSession(const QString& parent, QString* error) {
-    if (!hasTestSave() || !root_) {
+    if (!hasTestSave()) {
         fail(error, QStringLiteral("Save the colony before exporting."));
         return {};
     }
-    const QString root = QDir(root_->path()).canonicalPath();
+    const QString root = dataRoot_;
     const QString dest = QDir(parent).canonicalPath();
     if (dest.isEmpty() || dest == root || dest.startsWith(root + QLatin1Char('/'))) {
-        fail(error, QStringLiteral("Choose a folder outside the disposable session."));
+        fail(error, QStringLiteral("Choose a folder outside the game's own folder."));
         return {};
     }
     const QString result = Knomira::SessionArchive::exportSlot(lastTestSave_, dest);
@@ -355,19 +478,19 @@ QString KnomiraShellEngineProbe::exportSession(const QString& parent, QString* e
 }
 
 QString KnomiraShellEngineProbe::importSession(const QString& archive, QString* error) {
-    if (!root_ || !root_->isValid() || !manager_ || manager_->game() ||
+    if (dataRoot_.isEmpty() || !manager_ || manager_->game() ||
         manager_->thread() != QThread::currentThread() || !Knomira::SessionArchive::isArchive(archive)) {
         fail(error, QStringLiteral("Choose a Knomira session archive from the main menu."));
         return {};
     }
     const QString saves = saveRoot();
     if (!QDir().mkpath(saves)) {
-        fail(error, QStringLiteral("Could not create the disposable save folder."));
+        fail(error, QStringLiteral("Could not create the save folder."));
         return {};
     }
     QTemporaryDir imported(QDir(saves).filePath(QStringLiteral("Imported-XXXXXX")));
     const QString slot = imported.filePath(QStringLiteral("1"));
-    if (!imported.isValid() || !Knomira::SessionArchive::importSlot(archive, slot) || !validProbeSlot(root_.get(), slot)) {
+    if (!imported.isValid() || !Knomira::SessionArchive::importSlot(archive, slot) || !validSlot(slot)) {
         fail(error, QStringLiteral("Could not import the session archive."));
         return {};
     }
@@ -381,7 +504,7 @@ bool KnomiraShellEngineProbe::loadTestColony(QString* error) {
 
 bool KnomiraShellEngineProbe::endTestColony(QString* error) {
     if (!manager_ || manager_->thread() != QThread::currentThread() || !manager_->game())
-        return fail(error, QStringLiteral("No isolated colony is active."));
+        return fail(error, QStringLiteral("There is no colony to save."));
     manager_->setPaused(true);
     manager_->endCurrentGame();
     selectedSettler_ = 0;
@@ -390,8 +513,8 @@ bool KnomiraShellEngineProbe::endTestColony(QString* error) {
 
 bool KnomiraShellEngineProbe::loadTestColonyFrom(const QString& requestedSlot, QString* error) {
     if (!manager_ || manager_->thread() != QThread::currentThread() ||
-        !validProbeSlot(root_.get(), requestedSlot) || !IO::saveCompatible(requestedSlot))
-        return fail(error, QStringLiteral("No verified disposable save is available."));
+        !validSlot(requestedSlot) || !IO::saveCompatible(requestedSlot))
+        return fail(error, QStringLiteral("This save cannot be opened. It is damaged or comes from a version that is too old."));
     if (!prepareContent(error)) return false;
     const QString slot = QDir(requestedSlot).canonicalPath();
     bool loaded = false;
@@ -401,7 +524,7 @@ bool KnomiraShellEngineProbe::loadTestColonyFrom(const QString& requestedSlot, Q
     QObject::disconnect(result);
     if (!loaded || !manager_->game()) {
         manager_->endCurrentGame();
-        return fail(error, QStringLiteral("Disposable load failed. Exit and restart the probe."));
+        return fail(error, QStringLiteral("The save could not be loaded. Try an older one."));
     }
     manager_->setPaused(true);
     lastTestSave_ = slot;

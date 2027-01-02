@@ -1,6 +1,7 @@
 #include "legends.h"
 
 #include "../base/db.h"
+#include "chronicle.h"
 #include "../base/gamestate.h"
 #include "../base/global.h"
 #include "../base/logger.h"
@@ -190,9 +191,10 @@ void Legends::slain( Monster& monster )
 	auto& world = *g->overworld();
 	// Whoever it hated most was in its way the longest.
 	QString by;
+	unsigned int slayer = 0;
 	int most = -1;
 	for ( const auto& entry : monster.aggroList() )
-		if ( const auto* gnome = g->gm()->gnome( entry.id ); gnome && entry.aggro > most && Combat::adjacent( gnome->getPos(), monster.getPos() ) ) { most = entry.aggro; by = gnome->name(); }
+		if ( const auto* gnome = g->gm()->gnome( entry.id ); gnome && entry.aggro > most && Combat::adjacent( gnome->getPos(), monster.getPos() ) ) { most = entry.aggro; by = gnome->name(); slayer = gnome->id(); }
 	const auto who = by.isEmpty() ? world.homeName() : by + " of " + world.homeName();
 	if ( const int number = monster.legend(); number >= 0 && number < world.beasts().size() )
 	{
@@ -202,6 +204,8 @@ void Legends::slain( Monster& monster )
 		beast.by    = who;
 		m_coming    = -1;
 		m_quiet     = GameState::tick + quint64( Quiet ) * Global::util->ticksPerDay;
+		g->chronicle()->tell( "legend slain", 9, QString( "%1 slew %2, %3, before the gates." ).arg( who, beast.name, LegendKind::one( beast.kind ) ) );
+		g->chronicle()->won( { "the head of " + beast.name, QString( "%1 slew %2 in year %3." ).arg( who, beast.name ).arg( GameState::year ), slayer, true } );
 		tell( 3, QString( "%1 slew %2, %3, before the gates." ).arg( who, beast.name, LegendKind::one( beast.kind ) ), number );
 		for ( auto& realm : world.realms() )
 			if ( realm.fell < 0 && !realm.foe ) realm.toPlayer = qMin( 100, realm.toPlayer + 15 );

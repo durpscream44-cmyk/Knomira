@@ -1,6 +1,7 @@
 #include "diplomacy.h"
 
 #include "../base/db.h"
+#include "families.h"
 #include "../base/gamestate.h"
 #include "../base/global.h"
 #include "../base/logger.h"
@@ -27,7 +28,7 @@ const QList<RaidPlan>& RaidPlan::table()
 	static const QList<RaidPlan> all {
 		{ .id = "raid", .text = "They want a fight.", .weight = 10 },
 		{ .id = "thieves", .text = "They came to steal, and will run with what they can carry.", .weight = 9, .dead = false, .size = .8, .gear = -1, .thieves = true },
-		{ .id = "siege", .text = "They set up a siege and will wait three days before closed gates.", .weight = 6, .temperMin = 60, .year = 3, .gear = 1, .days = 3 },
+		{ .id = "siege", .text = "They set up a siege for three days. If nobody comes out, they break the gates down.", .weight = 6, .temperMin = 60, .year = 3, .gear = 1, .days = 3 },
 		{ .id = "war", .text = "This is an army with a captain. Without him most of them will run.", .weight = 8, .temperMin = 50, .year = 4, .dead = false, .anger = -70, .size = 1.3, .gear = 1, .days = 2, .captain = true },
 	};
 	return all;
@@ -284,6 +285,40 @@ void Diplomacy::fell( const Monster& monster )
 			++run;
 		}
 	say( QString( "%1, their captain, is dead." ).arg( monster.name().section( " in ", 0, 0 ) ) + ( run ? QString( " %1 of them run." ).arg( run ) : QString() ) );
+}
+
+int Diplomacy::adults() const
+{
+	int out = 0;
+	for ( const auto* gnome : g->gm()->gnomes() ) out += !gnome->isDead() && g->families()->adult( gnome->id() );
+	return out;
+}
+
+void Diplomacy::arrived( int realm, int amount )
+{
+	m_raid   = realm;
+	m_came   = amount;
+	m_killed = 0;
+	m_stood  = adults();
+	m_fallen.clear();
+	m_calm = GameState::tick + quint64( Pause ) * Global::util->ticksPerDay;
+}
+
+void Diplomacy::lost( unsigned int gnome )
+{
+	if ( m_raid < 0 ) return;
+	m_fallen << gnome;
+	if ( m_fallen.size() < qMax( 2, ( m_stood + Enough - 1 ) / Enough ) ) return;
+	// A colony is worth more to them alive.
+	int run = 0;
+	for ( auto* raider : g->cm()->monsters() )
+		if ( raider->isRaider() && raider->legend() < 0 && !raider->isDead() && !raider->isLeaving() )
+		{
+			raider->giveUp();
+			++run;
+		}
+	m_calm = GameState::tick + quint64( Mourning ) * Global::util->ticksPerDay;
+	if ( run ) say( QString( "The raiders have had enough blood and go home. %1 of us are dead. Nobody will come for a while." ).arg( m_fallen.size() ), true );
 }
 
 void Diplomacy::stolen( const QString& what, int pieces, int worth )
@@ -632,7 +667,7 @@ QVariantMap Diplomacy::serialize() const
 	for ( const auto& m : m_messages ) messages << QVariant( QVariantList { m.id, int( m.kind ), m.realm, m.enemy, m.until, m.amount, m.good } );
 	for ( auto it = m_envoys.begin(); it != m_envoys.end(); ++it ) envoys << QVariant( QVariantList { it.key(), it->back, it->money } );
 	return { { "Messages", messages }, { "LastID", m_lastID }, { "Truce", saved( m_truce ) }, { "Envoys", envoys }, { "Refused", saved( m_refused ) }, { "Told", saved( m_told ) },
-			 { "Beaten", saved( m_beaten ) }, { "Kept", saved( m_kept ) }, { "Helper", m_helper }, { "Raid", QVariantList { m_raid, m_came, m_killed, m_stolen, m_stolenWorth } }, { "Loot", m_loot } };
+			 { "Beaten", saved( m_beaten ) }, { "Kept", saved( m_kept ) }, { "Helper", m_helper }, { "Raid", QVariantList { m_raid, m_came, m_killed, m_stolen, m_stolenWorth } }, { "Loot", m_loot }, { "Calm", m_calm }, { "Stood", m_stood }, { "Fallen", int( m_fallen.size() ) } };
 }
 
 void Diplomacy::load( const QVariantMap& in )
@@ -658,4 +693,8 @@ void Diplomacy::load( const QVariantMap& in )
 	m_stolen        = raid.value( 3 ).toInt();
 	m_stolenWorth   = raid.value( 4 ).toInt();
 	m_loot          = in.value( "Loot" ).toStringList();
+	m_calm          = in.value( "Calm" ).toULongLong();
+	m_stood         = in.value( "Stood" ).toInt();
+	m_fallen.clear();
+	for ( int i = 0; i < in.value( "Fallen" ).toInt(); ++i ) m_fallen << i; // only how many counts
 }

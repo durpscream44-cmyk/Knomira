@@ -57,9 +57,10 @@ bool GnomeFactory::init()
 
 /** @brief Creates a new gnome at the given position with a unique randomized name, gender, attributes, needs, and skills.
  *  @param pos World position to place the gnome.
+ *  @param newborn Has learned nothing yet.
  *  @return Pointer to the newly created Gnome.
  */
-Gnome* GnomeFactory::createGnome( Position& pos )
+Gnome* GnomeFactory::createGnome( Position& pos, bool newborn )
 {
 	QString name  = "NotSet";
 	Gender gender = ( rand() % 2 == 0 ) ? Gender::MALE : Gender::FEMALE;
@@ -121,7 +122,7 @@ Gnome* GnomeFactory::createGnome( Position& pos )
 	{
 		QString skillID = skill.value( "ID" ).toString();
 
-		gnome->addSkill( skillID, rand() % 2000 );
+		gnome->addSkill( skillID, newborn ? 0 : rand() % 2000 );
 		gnome->setSkillActive( skillID, true );
 	}
 
@@ -221,4 +222,4 @@ GnomeTrader* GnomeFactory::createGnomeTrader( QVariantMap values )
 	GnomeTrader* gnome = new GnomeTrader( values, g );
 	gnome->init();
 	return gnome;
-}
+}

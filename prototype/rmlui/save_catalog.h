@@ -12,6 +12,8 @@ struct KnomiraSaveEntry {
     QString absolutePath;
     QString version;
     QDateTime modifiedAt;
+    int year = 0, day = 0;   // of the colony, 0 when the save does not say
+    QString season;
 };
 
 // Enumerate only immediate children of the original Ingnomia save folder.

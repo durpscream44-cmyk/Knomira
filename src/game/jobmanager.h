@@ -137,5 +137,19 @@ public:
 	 *  @param from  Where the hauler stands.
 	 *  @param room  How many more things he can carry. */
 	QList<unsigned int> moreDeliveries( const Job& first, const Position& from, int room );
+
+	/** @brief Building at these sites uses only material lying in this area, such as inside the wall while its gates are being closed. */
+	void setSheltered( const QSet<unsigned int>& sites, const QSet<unsigned int>& area )
+	{
+		m_shelteredSites = sites;
+		m_shelteredArea  = area;
+	}
+
+private:
+	QSet<unsigned int> m_shelteredSites;
+	QSet<unsigned int> m_shelteredArea;
+	unsigned int closestMaterial( const Job& job, const Position& from, const QString& item, const QString& material ) const;
+
+public:
 	static constexpr int DueDeliveries = 24; // the oldest ones, of which the hauler takes the nearest
 };

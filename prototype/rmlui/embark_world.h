@@ -5,7 +5,11 @@
 
 // Keep the disposable simulation comparisons on the playable world's settings.
 inline void configureEmbarkWorld(NewGameSettings* embark, int settlers) {
-    embark->setWorldSize(64);
+#ifdef KNOMIRA_PLAYER
+    embark->setWorldSize(100);
+#else
+    embark->setWorldSize(64);   // small and quick for tests
+#endif
     embark->setZLevels(130);
     embark->setGround(100);
     embark->setNumGnomes(settlers);

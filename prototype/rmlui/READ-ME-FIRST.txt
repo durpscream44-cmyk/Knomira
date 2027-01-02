@@ -1,0 +1,23 @@
+KNOMIRA
+
+Unpack the whole folder, then start Knomira.exe.
+It needs Windows 10 or 11, 64 bit, and a graphics card with OpenGL 4.3.
+Windows may warn that the program is unknown, because it is not signed.
+Choose "More info", then "Run anyway".
+
+Your colonies are kept in Documents\My Games\Knomira\save.
+The game also saves by itself, and when you close it.
+
+PICTURES
+The game comes with a simple picture set of its own. If you own Ingnomia or
+have a tilesheet folder, choose it under Settings, Pictures. Ingnomia from
+Steam is found by itself.
+
+KEYS
+Drag or W A S D     move the map          Mouse wheel      level up and down
+Ctrl and the wheel  zoom                  Q and E          turn the view
+Space               pause                 F5               save
+Esc                 menu                  F11              full screen
+M world map   J jobs   U squads   N resources
+
+If something goes wrong, log.txt in Documents\My Games\Knomira says what.

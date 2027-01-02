@@ -576,7 +576,8 @@ void MainWindowRenderer::updateRenderParams()
 	m_debug   = Global::debugMode;
 
 	m_projectionMatrix.setToIdentity();
-	m_projectionMatrix.ortho( -m_width / 2, m_width / 2, -m_height / 2, m_height / 2, -( m_volume.max.x + m_volume.max.y + m_volume.max.z + 1 ), -m_volume.min.z );
+	// One pixel of a picture is one pixel of the window, also when a side has an odd length.
+	m_projectionMatrix.ortho( -( m_width / 2 ), m_width - m_width / 2, m_height / 2 - m_height, m_height / 2, -( m_volume.max.x + m_volume.max.y + m_volume.max.z + 1 ), -m_volume.min.z );
 	m_projectionMatrix.scale( m_scale, m_scale );
 	m_projectionMatrix.translate( m_moveX, -m_moveY );
 }

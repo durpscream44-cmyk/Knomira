@@ -265,24 +265,13 @@ jobs:
             "bindings_list", "capture_action_name", "capture_prompt",
             "capture_current", "capture_error", "capture_clear",
             "capture_cancel", "controls_reset", "controls_back",
-            "world_hud", "exit_world_probe"
+            "world_hud", "exit_world_probe", "tab_build", "page_build", "game_menu", "options_panel"
           )
           foreach ($id in $required) {
             if ($ids -notcontains $id) { throw "Missing control-menu element: $id" }
           }
           $duplicates = $ids | Group-Object | Where-Object { $_.Count -gt 1 }
           if ($duplicates) { throw "Duplicate RML element IDs: $($duplicates.Name -join ', ')" }
-          $hostSource = Get-Content "prototype/rmlui/qt_host.cpp" -Raw
-          $worldButtons = [regex]::Match($hostSource, 'WorldButtonIds\s*\{([^}]+)\}')
-          if (!$worldButtons.Success) { throw "World HUD navigation list missing." }
-          $worldIds = @([regex]::Matches($worldButtons.Groups[1].Value, '"([a-z_]+)"') |
-            ForEach-Object { $_.Groups[1].Value })
-          if ($worldIds.Count -eq 0 -or @($worldIds | Select-Object -Unique).Count -ne $worldIds.Count) {
-            throw "World HUD navigation IDs are empty or duplicated."
-          }
-          foreach ($id in $worldIds) {
-            if ($ids -notcontains $id) { throw "Missing world HUD navigation control: $id" }
-          }
           Write-Host "Controls screen XML and expected static IDs validated."
 
       - name: Stage Qt and FreeType runtime for desktop testing

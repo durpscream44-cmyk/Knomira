@@ -1,0 +1,85 @@
+name: Knomira for Windows
+
+on:
+  push:
+    branches: [completion/claude-integration]
+  pull_request:
+    paths:
+      - "src/**"
+      - "content/**"
+      - "3rdparty/**"
+      - "prototype/rmlui/**"
+      - ".github/workflows/windows-game.yml"
+  workflow_dispatch:
+
+jobs:
+  game:
+    name: Build and package the game
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Install the other libraries
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP/vcpkg"
+          & "$env:RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          & "$env:RUNNER_TEMP/vcpkg/vcpkg.exe" install "glfw3:x64-windows" "freetype:x64-windows" "openal-soft:x64-windows"
+          if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S prototype/rmlui -B build/game -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" -DKNOMIRA_BUILD_GAME_SHELL=ON
+          if ($LASTEXITCODE -ne 0) { throw "Configuration failed." }
+          cmake --build build/game --config Release --target knomira_game_content knomira_rmlui_layout_test --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+
+      - name: Put everything the game needs beside it
+        shell: pwsh
+        run: |
+          $made = Get-ChildItem build/game -Recurse -Filter Knomira.exe | Select-Object -First 1
+          $package = "package/Knomira"
+          New-Item -ItemType Directory -Path $package | Out-Null
+          Copy-Item "$($made.DirectoryName)/Knomira.exe", "$($made.DirectoryName)/game_shell.rml" $package
+          Copy-Item "$($made.DirectoryName)/content" $package -Recurse
+          & "$env:QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations --no-compiler-runtime --no-opengl-sw "$package/Knomira.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Qt runtime deployment failed." }
+          Get-ChildItem "$env:RUNNER_TEMP/vcpkg/installed/x64-windows/bin" -Filter "*.dll" | Copy-Item -Destination $package -Force
+          # The Visual C++ runtime, so that nothing has to be installed first.
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC143.CRT" -Directory | Select-Object -Last 1
+          Copy-Item "$($crt.FullName)/*.dll" $package -Force
+          Copy-Item LICENSE "$package/LICENSE.txt"
+          Copy-Item prototype/rmlui/READ-ME-FIRST.txt $package
+
+      - name: Make, save, load and delete a colony with the packaged game
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $package = Resolve-Path "package/Knomira"
+          Copy-Item "$env:QT_ROOT_DIR/plugins/platforms/qoffscreen.dll" "$package/platforms/"
+          $env:PATH = "$env:SystemRoot/system32;$env:SystemRoot"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:QT_PLUGIN_PATH = ""
+          $process = Start-Process "$package/Knomira.exe" -ArgumentList "--check" -PassThru
+          $done = $process.WaitForExit(180000)
+          $log = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "My Games/Knomira/log.txt"
+          if (Test-Path $log) { Get-Content $log -Tail 30 }
+          if (!$done) { $process.Kill(); throw "The game did not finish its check." }
+          if ($process.ExitCode -ne 0) { throw "The game failed its check: $($process.ExitCode)" }
+          Remove-Item "$package/platforms/qoffscreen.dll"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Knomira-Windows
+          path: package
+          if-no-files-found: error

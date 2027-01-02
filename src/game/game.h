@@ -53,6 +53,10 @@ class Trade;
 class Caravans;
 class Legends;
 class Festivals;
+class Chronicle;
+class Families;
+class Grudges;
+class Siege;
 class Diplomacy;
 class Forest;
 class Overworld;
@@ -138,6 +142,10 @@ public:
 	Caravans* caravans();
 	Legends* legends();
 	Festivals* festivals();
+	Families* families();
+	Chronicle* chronicle();
+	Grudges* grudges();
+	Siege* siege();
 	Diplomacy* diplomacy();
 	Forest* forest();
 	Overworld* overworld();
@@ -163,6 +171,10 @@ private:
 	QScopedPointer<Caravans> m_caravans;
 	QScopedPointer<Legends> m_legends;
 	QScopedPointer<Festivals> m_festivals;
+	QScopedPointer<Families> m_families;
+	QScopedPointer<Chronicle> m_chronicle;
+	QScopedPointer<Grudges> m_grudges;
+	QScopedPointer<Siege> m_siege;
 	QScopedPointer<Diplomacy> m_diplomacy;
 	QScopedPointer<Forest> m_forest;
 	QScopedPointer<Overworld> m_overworld;
@@ -170,6 +182,9 @@ private:
 	QPointer<QTimer> m_timer;
 	
 	QElapsedTimer m_upsTimer;
+	QElapsedTimer m_turnClock; // since the last turn began
+	qint64 m_owedMs     = 0;   // time the simulation is behind
+	qint64 m_lastTurnMs = 0;
 	int m_upsCounter;
 	int m_upsCounter1;
 	int m_avgLoopTime;
@@ -210,6 +225,7 @@ private:
 	QPointer<SoundManager> m_soundManager;
 
 public slots:
+	void turn();
 	void loop();
 	void start();
 	void stop();
