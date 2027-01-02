@@ -113,7 +113,10 @@ bool SpriteFactory::init()
 		if ( !m_pixmapSources.contains( tilesheet ) )
 		{
 			QPixmap pm;
-			loaded = pm.load( Global::cfg->get( "dataPath" ).toString() + "/tilesheet/" + tilesheet );
+			// The player can keep the pictures in a folder of their own.
+			const QString own = Global::cfg->get( "tilesheetPath" ).toString();
+			loaded = !own.isEmpty() && pm.load( own + "/" + tilesheet );
+			if ( !loaded ) loaded = pm.load( Global::cfg->get( "dataPath" ).toString() + "/tilesheet/" + tilesheet );
 			if ( !loaded )
 			{
 				loaded = pm.load( tilesheet );
@@ -1857,4 +1860,4 @@ QVector<uint8_t> SpriteFactory::pixelData( int index )
 {
 	QMutexLocker ml( &m_mutex );
 	return m_pixelData[index];
-}
+}

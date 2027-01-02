@@ -214,7 +214,8 @@ void Game::start()
 		stop();
 	}
 	m_timer = new QTimer( this );
-	connect( m_timer, &QTimer::timeout, this, &Game::loop );
+	connect( m_timer, &QTimer::timeout, this, &Game::turn );
+	m_turnClock.start();
 	m_timer->start( m_millisecondsSlow );
 }
 
@@ -229,6 +230,30 @@ void Game::stop()
 		m_timer->stop();
 		delete m_timer;
 	}
+}
+
+/**
+ * @brief Called by the timer. Runs as many ticks as are due, so that the speed of the game does not
+ *        depend on how long a frame takes. A machine that cannot keep up slows down instead of freezing:
+ *        the simulation never takes more time than everything else did since the last turn.
+ */
+void Game::turn()
+{
+	constexpr int mostTicks = 20;
+	const qint64 step       = qMax( 1, m_timer->interval() );
+	const qint64 passed     = m_turnClock.restart();
+	m_owedMs                = qMin( m_owedMs + passed, mostTicks * step );
+	const qint64 allowed    = qBound( step, passed - m_lastTurnMs, qint64( 100 ) );
+	QElapsedTimer spent;
+	spent.start();
+	do
+	{
+		loop();
+		m_owedMs -= step;
+	} while ( !m_paused && m_owedMs >= step && spent.elapsed() < allowed );
+	if ( m_paused )
+		m_owedMs = 0;
+	m_lastTurnMs = spent.elapsed();
 }
 
 /**

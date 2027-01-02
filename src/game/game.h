@@ -170,6 +170,9 @@ private:
 	QPointer<QTimer> m_timer;
 	
 	QElapsedTimer m_upsTimer;
+	QElapsedTimer m_turnClock; // since the last turn began
+	qint64 m_owedMs     = 0;   // time the simulation is behind
+	qint64 m_lastTurnMs = 0;
 	int m_upsCounter;
 	int m_upsCounter1;
 	int m_avgLoopTime;
@@ -210,6 +213,7 @@ private:
 	QPointer<SoundManager> m_soundManager;
 
 public slots:
+	void turn();
 	void loop();
 	void start();
 	void stop();

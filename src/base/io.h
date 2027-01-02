@@ -51,6 +51,8 @@ public:
 
 	bool saveGameExists();
 
+	/** Set when any file could not be written whole. save() clears it first. */
+	static inline bool s_writeFailed = false;
 	QString save( bool autosave = false );
 	bool load( QString folder );
 

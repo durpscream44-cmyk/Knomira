@@ -40,15 +40,16 @@ QVector<KnomiraSaveEntry> findIngnomiaSavesInRoot(const QString& saveRoot) {
         const QDir kingdomFolder(kingdom.absoluteFilePath());
         const auto saveSlots = kingdomFolder.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
         for (const QFileInfo& slot : saveSlots) {
-            if (slot.fileName().endsWith(QStringLiteral(".backup"), Qt::CaseInsensitive))
+            if (slot.fileName().endsWith(QStringLiteral(".backup"), Qt::CaseInsensitive) ||
+                slot.fileName().endsWith(QStringLiteral(".saving"), Qt::CaseInsensitive))
                 continue;
             const QString gameJson = slot.absoluteFilePath() + QStringLiteral("/game.json");
             QFile input(gameJson);
             if (!input.open(QIODevice::ReadOnly))
                 continue;
             // This is metadata, not a full-game parse. Cap memory for corrupt
-            // files; a legitimate game.json should be much smaller than 2 MiB.
-            if (input.size() > 2 * 1024 * 1024)
+            // files. The generated world and its history make game.json a few MiB large.
+            if (input.size() > 64 * 1024 * 1024)
                 continue;
             QJsonParseError error;
             const QJsonDocument doc = QJsonDocument::fromJson(input.readAll(), &error);
@@ -67,6 +68,9 @@ QVector<KnomiraSaveEntry> findIngnomiaSavesInRoot(const QString& saveRoot) {
             entry.version = metadata.value(QStringLiteral("Version")).toString();
             if (entry.version.isEmpty())
                 entry.version = metadata.value(QStringLiteral("version")).toString(QStringLiteral("unknown"));
+            entry.year = metadata.value(QStringLiteral("year")).toInt();
+            entry.day = metadata.value(QStringLiteral("day")).toInt();
+            entry.season = metadata.value(QStringLiteral("seasonString")).toString();
             entry.modifiedAt = QFileInfo(gameJson).lastModified();
             saves.push_back(std::move(entry));
         }

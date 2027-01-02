@@ -49,8 +49,18 @@ AggregatorSound::AggregatorSound( QObject* parent ) :
 	QString exePath = QCoreApplication::applicationDirPath();
 
 	// Camera position connection is made in GameManager::postCreationInit() with QueuedConnection
-	auto device    = std::make_shared<AL::Device>();
-	m_audioContext = std::make_shared<AL::Context>( device );
+	try
+	{
+		auto device    = std::make_shared<AL::Device>();
+		m_audioContext = std::make_shared<AL::Context>( device );
+	}
+	catch ( const std::exception& e )
+	{
+		// A computer without speakers still plays the game, only without sound.
+		m_audioContext.reset();
+		qWarning() << "No sound device, the game stays silent:" << e.what();
+		return;
+	}
 	AL::Context::Lock lock( m_audioContext );
 	m_audioListener = std::make_shared<AL::Listener>( m_audioContext );
 	try
@@ -72,6 +82,7 @@ AggregatorSound::~AggregatorSound()
 {
 	// The QObject tree is destroyed on the game thread. Release AL objects
 	// while their context is current there, before destroying the context.
+	if ( !m_audioContext ) return;
 	AL::Context::Lock lock( m_audioContext );
 	m_activeEffects.clear();
 	m_buffers.clear();
@@ -85,6 +96,7 @@ void AggregatorSound::init( Game* game )
 {
 	g = game;
 
+	if ( !m_audioContext ) return;
 	AL::Context::Lock lock( m_audioContext );
 	m_audioListener->setVolume( Global::cfg->get( "AudioMasterVolume" ).toFloat() );
 	QList<QVariantMap> soundList = DB::selectRows( "Sounds" );
@@ -92,8 +104,8 @@ void AggregatorSound::init( Game* game )
 	{
 		QString soundID  = sound.value( "ID" ).toString() + "." + sound.value( "Material" ).toString();
 		QString filename = sound.value( "SoundFile" ).toString();
-		QString exePath  = QCoreApplication::applicationDirPath();
-		filename         = exePath + "/content/audio/" + filename;
+		const QString own = Global::cfg->get( "audioPath" ).toString();
+		filename          = ( own.isEmpty() ? QCoreApplication::applicationDirPath() + "/content/audio" : own ) + "/" + filename;
 
 		try
 		{
@@ -114,6 +126,7 @@ void AggregatorSound::init( Game* game )
 /// @param effectRequest Sound request produced by SoundManager.
 void AggregatorSound::onPlayEffect( const SoundEffect& effectRequest )
 {
+	if ( !m_audioContext ) return;
 	AL::Context::Lock lock( m_audioContext );
 
 	QString soundID       = effectRequest.type + ".";
@@ -159,6 +172,7 @@ void AggregatorSound::onPlayEffect( const SoundEffect& effectRequest )
 /// @param effectRequest Sound request produced by SoundManager.
 void AggregatorSound::onPlayNotify( const SoundEffect& effectRequest )
 {
+	if ( !m_audioContext ) return;
 	AL::Context::Lock lock( m_audioContext );
 
 	QString soundID       = effectRequest.type + ".";
@@ -291,6 +305,7 @@ void AggregatorSound::garbageCollection()
 /// @param scale Camera zoom factor (affects virtual listener distance).
 void AggregatorSound::onCameraPosition( float x, float y, float z, int r, float scale )
 {
+	if ( !m_audioContext ) return;
 	AL::Context::Lock lock( m_audioContext );
 	garbageCollection();
 	m_viewLevel = z;

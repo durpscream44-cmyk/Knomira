@@ -1,29 +1,40 @@
 <rml>
 <head>
-  <title>Knomira | Noesis-Free Shell</title>
+  <title>Knomira</title>
   <style>
-    body { margin: 0; color: #e6e3d6; font-family: "Segoe UI"; font-size: 17px; }
+    body { margin: 0; width: 100%; height: 100%; color: #e6e3d6; font-family: "Segoe UI"; font-size: 17px; }
     #screen { width: 100%; height: 100%; display: flex; flex-direction: column;
               background-color: #121c24; align-items: center; justify-content: center; }
     .panel { display: block; width: 640px; padding: 32px; background-color: #26343e;
-             border: 2px solid #bc9760; }
+             border: 2px #bc9760; }
     .eyebrow { display: block; color: #d5b178; font-size: 14px; letter-spacing: 2px; margin: 0px 0px 6px 0px; }
     h1 { display: block; font-size: 57px; color: #faf0d5; margin: 0px 0px 10px 0px; }
     h2 { display: block; font-size: 30px; color: #faf0d5; margin: 0px 0px 10px 0px; }
     .subtitle { display: block; font-size: 16px; color: #d1d9d5; margin: 0px 0px 20px 0px; }
     button { display: block; width: 100%; min-height: 52px; margin: 0px 0px 10px 0px;
-             padding: 8px; border: 2px solid #9b8055; background-color: #3a5055;
+             padding: 8px; box-sizing: border-box; line-height: 1.6; border: 2px #9b8055; background-color: #3a5055;
              color: #fff4df; font-family: "Segoe UI"; font-size: 19px; text-align: center;
              cursor: pointer; }
     button:hover { background-color: #536b70; border-color: #e4bd78; }
     button:focus { background-color: #576f65; border-color: #fff1b0; }
     button:focus-visible { background-color: #576f65; border-color: #fff1b0; }
     button:active { background-color: #6e836d; }
-    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #atlas_screen, #save_import, #save_library { display: none; }
+    #save_browser, #exit_confirm, #settings_panel, #binding_capture, #atlas_screen, #save_import, #save_library, #options_panel, #game_menu { display: none; }
     #exit_yes { border-color: #c88977; }
     #save_list { height: 265px; overflow-y: auto; margin-bottom: 12px;
                  background-color: #17252a; padding: 12px; }
     #save_list button { text-align: left; font-size: 16px; min-height: 44px; }
+    .save_row { display: flex; flex-direction: row; width: 100%; margin-bottom: 8px; }
+    #save_list .save_row button { min-height: 40px; margin: 0px; }
+    #save_list .save_row .save_load { flex: 1; width: auto; }
+    #save_list .save_row .save_delete { flex: 0 0 auto; width: 92px; margin-left: 8px; text-align: center; background-color: #4a3530; }
+    #options_panel button { min-height: 44px; font-size: 17px; }
+    #continue_game { background-color: #5d7a45; }
+    #game_menu { position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh; background-color: #081119b0; }
+    #game_card { display: block; position: absolute; left: 50vw; top: 50vh; margin-left: -240px; margin-top: -235px; width: 430px;
+                 padding: 24px; background-color: #26343e; border: 2px #bc9760; }
+    #game_card button { min-height: 44px; font-size: 17px; }
+    #game_note { display: block; font-size: 14px; color: #d1d9d5; margin: 4px 0px 0px 0px; }
 
     /* Category tabs and separate device views keep one action per row readable. */
     #settings_panel { width: 1020px; padding: 26px; }
@@ -31,7 +42,7 @@
                     align-items: center; margin-bottom: 12px; }
     #settings_header { width: 720px; }
     #settings_hint { display: block; font-size: 15px; color: #d0dcd8; margin: 0px 0px 14px 0px; }
-    #settings_state { font-size: 14px; border: 1px solid #6b958d;
+    #settings_state { font-size: 14px; border: 1px #6b958d;
                       padding: 9px 12px; color: #d1e6de; background-color: #18312f; }
     .tab-strip { display: flex; flex-direction: row; margin-bottom: 12px; }
     .tab-button { flex: 1; width: auto; min-height: 45px; margin: 0px 6px 0px 0px;
@@ -48,7 +59,7 @@
     button.category-button { display: block; flex-grow: 0; flex-shrink: 0;
                              flex-basis: 220px; width: 220px; min-width: 220px;
                              min-height: 64px;
-                             padding: 12px 8px; margin: 0px; border: 2px solid #779196;
+                             padding: 12px 8px; margin: 0px; border: 2px #779196;
                              background-color: #314854; color: #f6ecda;
                              font-size: 21px; font-weight: bold; text-align: center; }
     button.category-button:hover { background-color: #4c6570;
@@ -56,7 +67,7 @@
     button.category-button:focus { border-color: #fff0ac;
                                    background-color: #526c6b; }
     button.category-button.tab-selected { background-color: #79613c;
-                                         border: 3px solid #f5cc84;
+                                         border: 3px #f5cc84;
                                          color: #fff5df; }
     .tab-device { font-size: 17px; min-height: 47px; }
     /* RmlUi defaults display to INLINE (including divs); a scroll container
@@ -64,13 +75,13 @@
        columns to near zero. Use real block boxes and pixel-sized columns. */
     .table-header { display: flex; flex-direction: row; flex-wrap: nowrap;
                     width: 960px; box-sizing: border-box; padding: 8px;
-                    background-color: #17262c; border-bottom: 2px solid #8f7959; }
+                    background-color: #17262c; border-bottom: 2px #8f7959; }
     .column-action { display: block; flex-shrink: 0; width: 315px; }
     .column-binding { display: block; flex-shrink: 0; width: 300px; margin-left: 13px; }
     .table-header p { margin: 0px; color: #f4dab1; font-size: 16px; }
     #bindings_list { display: block; box-sizing: border-box; width: 100%;
                      height: 304px; overflow-y: auto; padding: 6px;
-                     background-color: #16262d; border: 1px solid #44545d; }
+                     background-color: #16262d; border: 1px #44545d; }
     .binding-row { display: flex; flex-direction: row; flex-wrap: nowrap;
                    box-sizing: border-box; width: 960px; min-width: 960px;
                    min-height: 74px; align-items: center; padding: 8px;
@@ -87,7 +98,7 @@
                     flex-shrink: 0; box-sizing: border-box;
                     width: 300px; min-width: 300px; margin-left: 13px;
                     min-height: 58px; align-items: center;
-                    background-color: #182f3b; border: 1px solid #748d8b; }
+                    background-color: #182f3b; border: 1px #748d8b; }
     .binding-value { display: block; flex-shrink: 0; box-sizing: border-box;
                      width: 192px; min-width: 192px; margin: 0px; padding: 6px;
                      white-space: nowrap; overflow: hidden;
@@ -97,7 +108,7 @@
                          width: 99px; min-width: 99px; margin: 0px; min-height: 54px;
                          padding: 5px; font-size: 15px; background-color: #3c5e62;
                          color: #fff6de; text-align: center;
-                         border: 2px solid #9cae9d; }
+                         border: 2px #9cae9d; }
     button.bind-button:hover { background-color: #608081; border-color: #ffe2a3; }
     button.bind-button:focus { background-color: #827347; border-color: #ffefa7; }
     #controls_tip { margin: 10px 0px 14px 0px; font-size: 15px; color: #d1dfdc; }
@@ -112,7 +123,7 @@
                        background-color: #081119e8; }
     #capture_card { position: absolute; left: 50%; top: 50%; margin-left: -310px;
                     margin-top: -170px; width: 620px; padding: 26px;
-                    background-color: #273943; border: 3px solid #f2ca83; }
+                    background-color: #273943; border: 3px #f2ca83; }
     #capture_action_name { color: #fff4db; font-size: 26px; margin: 0px 0px 10px 0px; }
     #capture_prompt { color: #f8d28c; font-size: 18px; margin: 0px 0px 14px 0px; }
     #capture_current { color: #d4e0dc; font-size: 16px; margin: 0px 0px 14px 0px; }
@@ -121,37 +132,63 @@
     .capture-options button { width: 48%; margin: 0px 2% 0px 0px; font-size: 17px; min-height: 48px; }
     #capture_cancel { background-color: #70603e; }
     #status { width: 920px; margin-top: 13px; padding: 11px 16px;
-              background-color: #17262c; border: 1px solid #61756f;
+              background-color: #17262c; border: 1px #61756f;
               color: #d4e1de; font-size: 14px; }
     #footer { margin-top: 10px; color: #a7b8b6; font-size: 13px; }
     /* Only the opt-in world-renderer probe shows this transparent HUD.
        Ordinary menus keep their original opaque screen background. */
-    #raid_alert { display: none; position: absolute; top: 16px; left: 100vw; margin-left: -412px; width: 360px;
+    #raid_alert { display: none; position: absolute; top: 100px; left: 100vw; margin-left: -412px; width: 360px;
                   padding: 10px 16px; background-color: #5b2620ee; border: 2px #e0936f;
                   color: #ffe9d8; font-size: 18px; text-align: center; pointer-events: none; }
-    #world_hud { display: none; position: absolute; top: 16px; left: 16px;
-                 width: 410px; max-height: 90vh; overflow-y: auto; padding: 18px; border: 2px solid #bc9760;
-                 background-color: #17262ce6; }
-    #world_hud scrollbarvertical { width: 14px; }
-    #world_hud scrollbarvertical slidertrack { width: 14px; background-color: #101b20; }
-    #world_hud scrollbarvertical sliderbar { width: 14px; min-height: 30px; background-color: #bc9760; }
+    #top_bar { display: none; position: absolute; left: 0px; top: 0px; width: 100vw; height: 46px; background-color: #17262cf2; border-bottom: 2px #bc9760; }
+    #top_bar p { display: inline-block; margin: 0px; font-size: 16px; line-height: 30px; }
+    #top_bar button { display: inline-block; width: auto; min-height: 30px; margin: 0px 0px 0px 6px; padding: 2px 12px; font-size: 15px; line-height: 22px; }
+    #top_time { position: absolute; left: 14px; top: 8px; width: 440px; }
+    #simulation_status { width: 208px; color: #faf0d5; }
+    #top_stock { position: absolute; left: 470px; top: 8px; width: 330px; }
+    #top_stock p { margin-right: 18px; }
+    #top_stock .short { color: #e9ad5c; }
+    #top_stock .empty { color: #f08a78; }
+    #top_alert { display: flex; flex-direction: row; position: absolute; left: 374px; top: 54px; max-width: 600px; height: 30px; padding: 3px 8px; overflow: hidden; background-color: #17262ce0; border: 1px #bc9760; visibility: hidden; }
+    #top_bar #alert_status { display: block; flex: 0 1 auto; height: 30px; overflow: hidden; white-space: nowrap; color: #d1d9d5; }
+    #atlas_open { position: absolute; right: 128px; top: 7px; }
+    #exit_world_probe { position: absolute; right: 12px; top: 7px; }
+    button.chosen { background-color: #5d7a45; border-color: #e4d39a; }
+    #world_hud { display: none; position: absolute; top: 48px; left: 0px; width: 340px; max-height: 80vh;
+                 overflow-y: auto; padding: 10px 12px 12px 12px; background-color: #17262cee; border-right: 2px #bc9760; border-bottom: 2px #bc9760; }
+    #world_hud scrollbarvertical { width: 12px; }
+    #world_hud scrollbarvertical slidertrack { width: 12px; background-color: #101b20; }
+    #world_hud scrollbarvertical sliderbar { width: 12px; min-height: 30px; background-color: #bc9760; }
     #world_hud scrollbarvertical sliderbar:hover { background-color: #f4d395; }
-    #world_hud p { display: block; width: 370px; }
-    #world_hud div { display: block; width: 370px; }
-    #camera_status, #cursor_status, #selection_status, #action_status { display: block; margin: 8px 0px 0px 0px; color: #d1d9d5; font-size: 14px; }
-    #tile_info { display: block; max-width: 330px; max-height: 190px; overflow-y: auto; margin: 8px 0px 0px 0px; color: #e3e9e6; font-size: 12px; }
-    #world_hud button { width: 215px; min-height: 42px; margin-top: 12px; }
-    #world_hud .sim_control { display: inline-block; width: 165px; min-height: 32px; margin: 4px 4px 0px 0px; }
-    #recipe_title { color: #f4d395; margin: 10px 0px 4px; font-size: 19px; }
-    #recipe_inputs, #recipe_status { margin: 6px 0px; font-size: 15px; }
-    #recipe_status { color: #f4d395; }
-    #world_hud .recipe_control { display: inline-block; width: 152px; min-height: 25px;
-                                 margin: 3px; padding: 6px; font-size: 16px; }
-    #world_hud .need_label { margin: 8px 0px 3px; color: #e3e9e6; font-size: 15px; }
-    #world_hud .need_track { width: 320px; height: 14px; background-color: #101b20; border: 1px #61756f; }
-    #world_hud .need_fill { width: 0%; height: 14px; background-color: #7fae6a; }
+    #world_hud p { display: block; width: 318px; margin: 6px 0px 4px 0px; }
+    #world_hud div { display: block; width: 322px; }
+    #world_hud button { display: inline-block; width: 318px; min-height: 30px; margin: 3px 4px 3px 0px; padding: 3px 8px; font-size: 15px; line-height: 22px; }
+    #world_hud .half { width: 156px; }
+    #world_hud .eyebrow { margin-top: 14px; font-size: 13px; }
+    #world_hud .hint { font-size: 14px; color: #d1d9d5; }
+    #world_hud .title { font-size: 18px; color: #f4d395; margin-top: 10px; }
+    #tabs { border-bottom: 1px #bc9760; padding-bottom: 6px; margin-bottom: 6px; }
+    #world_hud #tabs button { width: 75px; padding: 3px 2px; margin: 2px 3px 2px 0px; font-size: 14px; }
+    #world_hud .chips { width: 322px; }
+    #world_hud .chips button { width: auto; min-height: 26px; padding: 1px 8px; margin: 2px 4px 2px 0px; font-size: 14px; border: 1px #53666b; }
+    #world_hud .rows { width: 322px; max-height: 32vh; overflow-y: auto; margin-top: 6px; background-color: #101b20; }
+    #world_hud .short_rows { max-height: 20vh; }
+    #world_hud .rows button { display: block; width: 306px; min-height: 26px; margin: 0px; padding: 1px 8px; text-align: left; font-size: 15px; border: 1px #22343c; }
+    .page { display: none; }
+    #recipe_status { color: #f4d395; font-size: 15px; }
+    #world_hud .need_label { margin: 8px 0px 3px 0px; color: #e3e9e6; font-size: 15px; }
+    #world_hud .need_track { width: 316px; height: 12px; background-color: #101b20; border: 1px #61756f; }
+    #world_hud .need_fill { width: 0%; height: 12px; background-color: #7fae6a; }
     #world_hud .need_low { background-color: #d08a3c; }
     #world_hud .need_critical { background-color: #c24b3f; }
+    #tile_card { display: none; position: absolute; right: 12px; bottom: 12px; width: 320px; padding: 8px 14px 10px 14px;
+                 background-color: #17262ce0; border: 2px #bc9760; }
+    #tile_card p { display: block; margin: 4px 0px 0px 0px; font-size: 14px; color: #d1d9d5; }
+    #tile_card #action_status { font-size: 15px; color: #faf0d5; }
+    #tile_card #action_status.tool_on { color: #f4d395; }
+    #tile_card #tile_info { max-height: 190px; overflow-y: auto; color: #ffffff; }
+    #tile_card #key_help, #tile_card #pad_help { font-size: 12px; color: #a9b6b1; }
+    #pad_help { display: none; }
     /* Sized to the window: the page has no height while the menu is hidden.
        Covers the world so clicks and the wheel never reach the map behind it. */
     #jobs_screen { display: none; position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh;
@@ -286,19 +323,31 @@
     <div id="menu_panel" class="panel">
       <p class="eyebrow">THE WORLD IS WAITING</p>
       <h1>KNOMIRA</h1>
-      <p class="subtitle">Noesis-free engine bootstrap</p>
-      <button id="new_game">New Game (not connected)</button>
-      <button id="load_game">Browse Existing Saves</button>
-      <button id="settings">Settings / Controls</button>
+      <p class="subtitle">Gnomes, their homes and the world around them</p>
+      <button id="continue_game">Continue</button>
+      <button id="new_game">New colony</button>
+      <button id="load_game">Load a colony</button>
+      <button id="settings">Settings</button>
       <button id="quit">Exit</button>
     </div>
     <div id="save_browser" class="panel">
-      <p class="eyebrow">ORIGINAL INGNOMIA SAVES</p>
-      <h2>Saved Kingdoms</h2>
+      <p class="eyebrow">LOAD</p>
+      <h2>Saved colonies</h2>
       <div id="save_list"></div>
-      <button id="save_import">Import session archive</button>
-      <button id="save_library">Browse session folder</button>
+      <button id="save_import">Import a copied colony</button>
+      <button id="save_library">Look for copies in a folder</button>
       <button id="save_back">Back to Main Menu</button>
+    </div>
+    <div id="options_panel" class="panel">
+      <p class="eyebrow">SETTINGS</p>
+      <h2>Settings</h2>
+      <button id="opt_volume">Sound</button>
+      <button id="opt_light">Light at night</button>
+      <button id="opt_autosave">Autosave</button>
+      <button id="opt_fullscreen">Full screen</button>
+      <button id="opt_pictures">Pictures</button>
+      <button id="opt_controls">Keys and controller</button>
+      <button id="opt_back">Back to main menu</button>
     </div>
     <div id="exit_confirm" class="panel">
       <p class="eyebrow">CONFIRM ACTION</p>
@@ -353,216 +402,189 @@
       </div>
     </div>
     <div id="status">Use mouse, keyboard or Xbox controller to navigate.</div>
-    <p id="footer">Test shell — original game saves are never modified.</p>
+    <p id="footer"></p>
   </div>
   <div id="raid_alert"></div>
+  <div id="game_menu">
+    <div id="game_card">
+      <h2>Paused</h2>
+      <button id="game_resume">Back to the colony (Esc)</button>
+      <button id="game_save">Save (F5)</button>
+      <button id="game_reload">Load the last save</button>
+      <button id="game_export">Save a copy to a folder</button>
+      <button id="game_main">Save and go to the main menu</button>
+      <button id="game_quit">Leave the game</button>
+      <p id="game_note"></p>
+    </div>
+  </div>
+  <div id="top_bar">
+    <div id="top_time">
+      <p id="simulation_status"></p>
+      <button id="world_pause">Pause</button>
+      <button id="world_normal">Play</button>
+      <button id="world_fast">Fast</button>
+    </div>
+    <div id="top_stock">
+      <p id="top_settlers"></p>
+      <p id="top_food"></p>
+      <p id="top_drink"></p>
+    </div>
+    <div id="top_alert">
+      <p id="alert_status"></p>
+      <button id="alert_goto">Show me</button>
+    </div>
+    <button id="atlas_open">World map (M)</button>
+    <button id="exit_world_probe">Menu (Esc)</button>
+  </div>
   <div id="world_hud">
-    <p class="eyebrow">ORIGINAL WORLD RENDERER · TEST ONLY</p>
-    <button id="exit_world_probe">Exit Test</button>
-    <p id="camera_status">Floor 100 | Zoom 1.00 | Rotation 0</p>
-    <p id="pad_help" style="display: none; color: #cbb995; font-size: 14px; margin: 6px 0px;"></p>
-    <p id="cursor_status">Hover: —</p>
-    <p id="selection_status">Selected: —</p>
-    <p id="action_status">Mode: tile inspection</p>
-    <p id="tile_info">Click a tile to inspect its contents.</p>
-    <p id="simulation_status">Simulation: paused</p>
-    <p class="need_label" id="alert_status">No alerts.</p>
-    <div>
-      <button class="sim_control" id="alert_goto">Go to alert</button>
-      <button class="sim_control" id="alert_pause">Alert pause ON</button>
+    <div id="tabs">
+      <button id="tab_build">Build</button>
+      <button id="tab_farm">Food</button>
+      <button id="tab_craft">Craft</button>
+      <button id="tab_stock">Stock</button>
+      <button id="tab_people">People</button>
+      <button id="tab_defense">Defense</button>
+      <button id="tab_history">Events</button>
     </div>
-    <div>
-      <button class="sim_control" id="world_pause">Pause</button>
-      <button class="sim_control" id="world_resume">Resume</button>
+
+    <div id="page_build" class="page">
+      <div id="build_kinds" class="chips"></div>
+      <div id="build_items" class="rows"></div>
+      <p id="build_name" class="title"></p>
+      <p id="build_status" class="hint"></p>
+      <button class="half" id="build_place">Start</button>
+      <button class="half" id="build_turn">Turn</button>
+      <button id="build_material">Material: any</button>
+      <button id="build_parts">Make missing parts</button>
     </div>
-    <div>
-      <button class="sim_control" id="world_normal">Normal speed</button>
-      <button class="sim_control" id="world_fast">Fast speed</button>
+
+    <div id="page_farm" class="page">
+      <p class="eyebrow">FOOD AND DRINK</p>
+      <p class="need_label" id="need_food_label">Food</p>
+      <div class="need_track"><div class="need_fill" id="need_food_fill"></div></div>
+      <button class="half" id="need_food_less">Keep less</button>
+      <button class="half" id="need_food_more">Keep more</button>
+      <p class="need_label" id="need_drink_label">Drink</p>
+      <div class="need_track"><div class="need_fill" id="need_drink_fill"></div></div>
+      <button class="half" id="need_drink_less">Keep less</button>
+      <button class="half" id="need_drink_more">Keep more</button>
+      <button id="auto_orders">Auto food and drink OFF</button>
+      <p class="eyebrow">FIELDS</p>
+      <p class="hint" id="fields_status"></p>
+      <button class="half" id="fields_auto">Self-running ON</button>
+      <button class="half" id="fields_home">Near home OFF</button>
+      <button class="half" id="fields_zone">Draw farm zone</button>
+      <button class="half" id="fields_clear">Remove zones</button>
+      <p class="hint" id="fields_extra"></p>
+      <button class="half" id="fields_extra_less">Grow less</button>
+      <button class="half" id="fields_extra_more">Grow more</button>
+      <button id="fields_swap">Swap spare fields for a farmstead OFF</button>
+      <p class="eyebrow">SELECTED FARM</p>
+      <p class="hint" id="farm_crop_status">Click a farm on the map to change its crop.</p>
+      <button class="half" id="cycle_farm_crop">Next crop</button>
+      <button class="half" id="toggle_farm_harvest">Harvest on or off</button>
+      <button id="fields_lock">Lock selected farm</button>
+      <p class="eyebrow">SELECTED PASTURE</p>
+      <p class="hint" id="pasture_animal_status">Click a pasture on the map to change its animal.</p>
+      <button id="cycle_pasture_animal">Next animal</button>
     </div>
-    <p class="eyebrow">COLONY NEEDS</p>
-    <p class="need_label" id="need_food_label">Food</p>
-    <div class="need_track"><div class="need_fill" id="need_food_fill"></div></div>
-    <div>
-      <button class="recipe_control" id="need_food_less">Less food</button>
-      <button class="recipe_control" id="need_food_more">More food</button>
+
+    <div id="page_craft" class="page">
+      <p class="eyebrow">WORKSHOPS</p>
+      <div id="shop_list" class="rows short_rows"></div>
+      <p id="recipe_title" class="title">Click a workshop here or on the map.</p>
+      <div id="recipe_part">
+        <div id="recipe_list" class="chips"></div>
+        <p id="recipe_inputs" class="hint"></p>
+        <p id="recipe_status"></p>
+        <button class="half" id="recipe_once">Make one</button>
+        <button class="half" id="recipe_repeat">Keep making</button>
+        <button class="half" id="recipe_stop">Stop making</button>
+        <button class="half" id="recipe_auto">Any material</button>
+        <button class="half" id="recipe_slot">Next ingredient</button>
+        <button class="half" id="recipe_material">Swap material</button>
+        <button id="recipe_quality">Part quality</button>
+      </div>
+      <p class="eyebrow">LARGE WORKSHOPS</p>
+      <p class="hint" id="grow_status"></p>
+      <button id="grow_surplus">Large workshops use leftovers ON</button>
     </div>
-    <p class="need_label" id="need_drink_label">Drink</p>
-    <div class="need_track"><div class="need_fill" id="need_drink_fill"></div></div>
-    <div>
-      <button class="recipe_control" id="need_drink_less">Less drink</button>
-      <button class="recipe_control" id="need_drink_more">More drink</button>
+
+    <div id="page_stock" class="page">
+      <p class="eyebrow">RESOURCES</p>
+      <p class="hint" id="resource_status"></p>
+      <button id="resources_open">Open resource screen (N)</button>
+      <p class="eyebrow">KEEP IN STOCK</p>
+      <p class="need_label" id="need_limit_label"></p>
+      <div class="need_track"><div class="need_fill" id="need_limit_fill"></div></div>
+      <button class="half" id="limit_prev">Previous item</button>
+      <button class="half" id="limit_next">Next item</button>
+      <button class="half" id="limit_less">Keep less</button>
+      <button class="half" id="limit_more">Keep more</button>
+      <button class="half" id="limit_stop_less">Stop earlier</button>
+      <button class="half" id="limit_stop_more">Stop later</button>
+      <p class="hint" id="limit_status"></p>
+      <button id="limit_gather">Gather near home ON</button>
+      <button id="haul_beasts">Animals pull carts ON</button>
+      <p class="eyebrow">MINING</p>
+      <p class="hint" id="mines_status"></p>
+      <button class="half" id="mines_zone">Draw reserve</button>
+      <button class="half" id="mines_clear">Remove all</button>
+      <p class="hint" id="mines_keep"></p>
+      <button class="half" id="mines_less">Less stone</button>
+      <button class="half" id="mines_more">More stone</button>
+      <button id="zones_show">Show zones ON</button>
     </div>
-    <button id="auto_orders">Auto food and drink OFF</button>
-    <p class="eyebrow">FIELDS</p>
-    <p class="need_label" id="fields_status">Fields are left to you.</p>
-    <div>
-      <button class="sim_control" id="fields_auto">Self-running ON</button>
-      <button class="sim_control" id="fields_home">Near home OFF</button>
+
+    <div id="page_people" class="page">
+      <p class="eyebrow">JOBS</p>
+      <p class="hint" id="work_status"></p>
+      <button id="work_open">Open jobs screen (J)</button>
+      <button class="half" id="work_keep">Save all jobs</button>
+      <button class="half" id="work_back">Bring back jobs</button>
+      <p class="eyebrow">SQUADS</p>
+      <p class="hint" id="squad_status"></p>
+      <button id="squads_open">Open squad screen (U)</button>
     </div>
-    <div>
-      <button class="sim_control" id="fields_zone">Draw farm zone</button>
-      <button class="sim_control" id="fields_clear">Remove zones</button>
+
+    <div id="page_defense" class="page">
+      <p class="eyebrow">SHELTER</p>
+      <p class="hint" id="shelter_status"></p>
+      <button id="shelter_gate">Mark gate at selected tile</button>
+      <button id="shelter_toggle">Call home and close gates</button>
+      <button id="shelter_auto">Close for raids OFF</button>
+      <p class="eyebrow">TOWN BELL</p>
+      <p class="hint" id="bell_status"></p>
+      <button id="bell_ring">Ring the bell</button>
+      <button class="half" id="bell_here">Gather here</button>
+      <button class="half" id="bell_home">Gather at bell</button>
+      <p class="eyebrow">ALERTS</p>
+      <button id="alert_pause">Alert pause ON</button>
     </div>
-    <button id="fields_lock">Lock selected farm</button>
-    <button id="fields_swap">Swap spare fields for a farmstead OFF</button>
-    <div>
-      <button class="sim_control" id="fields_extra_less">Grow less</button>
-      <button class="sim_control" id="fields_extra_more">Grow more</button>
+
+    <div id="page_history" class="page">
+      <button class="half" id="history_colony">Events</button>
+      <button class="half" id="history_battle">Battles</button>
+      <div id="history_panel">
+        <p id="history_entries" class="hint"></p>
+        <button class="half" id="history_newer">Newer</button>
+        <button class="half" id="history_older">Older</button>
+      </div>
+      <p class="eyebrow">SAVES</p>
+      <p class="hint" id="world_io_status">Not saved yet.</p>
+      <button id="world_save_test">Save (F5)</button>
+      <button id="auto_snapshots">Copies every five minutes OFF</button>
+      <p class="hint">Copies go to a folder you choose and are kept until you remove them.</p>
     </div>
-    <p class="need_label" id="fields_extra">Fields grow what the colony needs.</p>
-    <button id="grow_surplus">Large workshops use leftovers ON</button>
-    <p class="need_label" id="grow_status">No large workshops yet.</p>
-    <p class="eyebrow">MINING</p>
-    <p class="need_label" id="mines_status">Stone and ore are left to you.</p>
-    <div>
-      <button class="sim_control" id="mines_zone">Draw reserve</button>
-      <button class="sim_control" id="mines_clear">Remove all</button>
-    </div>
-    <p class="need_label" id="mines_keep">No quarry yet.</p>
-    <div>
-      <button class="recipe_control" id="mines_less">Less stone</button>
-      <button class="recipe_control" id="mines_more">More stone</button>
-    </div>
-    <button id="zones_show">Show zones ON</button>
-    <p class="eyebrow">SHELTER</p>
-    <p class="need_label" id="shelter_status">Mark a gate in your wall to use the shelter.</p>
-    <button id="shelter_gate">Mark gate at selected tile</button>
-    <button id="shelter_toggle">Call home and close gates</button>
-    <button id="shelter_auto">Close for raids OFF</button>
-    <p class="eyebrow">TOWN BELL</p>
-    <p class="need_label" id="bell_status">Build an alarm bell first.</p>
-    <div>
-      <button class="sim_control" id="bell_ring">Ring the bell</button>
-    </div>
-    <div>
-      <button class="sim_control" id="bell_here">Gather here</button>
-      <button class="sim_control" id="bell_home">Gather at bell</button>
-    </div>
-    <p class="eyebrow">JOBS</p>
-    <p class="need_label" id="work_status">Choose who does what, and what comes first.</p>
-    <button id="work_open">Open jobs screen (J)</button>
-    <div>
-      <button class="sim_control" id="work_keep">Save all jobs</button>
-      <button class="sim_control" id="work_back">Bring back jobs</button>
-    </div>
-    <p class="eyebrow">ITEM LIMITS</p>
-    <p class="need_label" id="need_limit_label">Build a workshop to set item limits.</p>
-    <div class="need_track"><div class="need_fill" id="need_limit_fill"></div></div>
-    <div>
-      <button class="recipe_control" id="limit_prev">Previous item</button>
-      <button class="recipe_control" id="limit_next">Next item</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="limit_less">Lower limit</button>
-      <button class="recipe_control" id="limit_more">Raise limit</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="limit_stop_less">Stop earlier</button>
-      <button class="recipe_control" id="limit_stop_more">Stop later</button>
-    </div>
-    <button id="limit_gather">Gather near home ON</button>
-    <button id="haul_beasts">Animals pull carts ON</button>
-    <p class="need_label" id="limit_status"></p>
-    <div>
-      <button class="recipe_control" id="history_colony">History</button>
-      <button class="recipe_control" id="history_battle">Battles</button>
-    </div>
-    <div id="history_panel" style="display: none;">
-      <p id="history_entries">No events this session.</p>
-      <button class="recipe_control" id="history_newer">Newer</button>
-      <button class="recipe_control" id="history_older">Older</button>
-    </div>
-    <p class="eyebrow">DIG, BUILD AND PLACE</p>
-    <p id="build_name">Mine walls</p>
-    <p id="build_status">Click two corners.</p>
-    <div>
-      <button class="sim_control" id="build_kind">Digging</button>
-      <button class="sim_control" id="build_place">Start</button>
-    </div>
-    <div>
-      <button class="sim_control" id="build_prev">Previous</button>
-      <button class="sim_control" id="build_next">Next</button>
-    </div>
-    <div>
-      <button class="sim_control" id="build_material">Material: any</button>
-      <button class="sim_control" id="build_turn">Turn</button>
-    </div>
-    <button id="build_parts">Make missing parts</button>
-    <button id="toggle_mine_preview">Preview mining</button>
-    <button id="toggle_mine_designation">Designate mining</button>
-    <button id="toggle_tree_designation">Designate tree felling</button>
-    <button id="toggle_stockpile_designation">Create stockpile</button>
-    <button id="toggle_farm_designation">Create farm</button>
-    <button id="toggle_room_designation">Create personal room</button>
-    <button id="toggle_dorm">Create shared dorm</button>
-    <button id="toggle_bed">Place pine bed</button>
-    <button id="toggle_floor_designation">Build plank floor (pine)</button>
-    <button id="toggle_wall_designation">Build plank wall (pine)</button>
-    <button id="toggle_granite_wall">Build granite wall</button>
-    <button id="toggle_pasture_designation">Create pasture</button>
-    <p class="eyebrow">WORKSHOP RECIPES</p>
-    <p id="recipe_title">Click a workshop on the map to see its recipes.</p>
-    <div>
-      <button class="recipe_control" id="recipe_prev">Previous recipe</button>
-      <button class="recipe_control" id="recipe_next">Next recipe</button>
-    </div>
-    <p id="recipe_inputs">Choose a workshop to see its ingredients.</p>
-    <div>
-      <button class="recipe_control" id="recipe_slot">Next ingredient</button>
-      <button class="recipe_control" id="recipe_material">Swap material</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="recipe_quality">Part quality</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="recipe_auto">Auto select</button>
-      <button class="recipe_control" id="recipe_once">Queue batch</button>
-    </div>
-    <div>
-      <button class="recipe_control" id="recipe_repeat">Repeat batch</button>
-      <button class="recipe_control" id="recipe_stop">Stop repeat</button>
-    </div>
-    <p id="recipe_status"></p>
-    <p class="eyebrow">BUILD AND QUICK ORDERS</p>
-    <button id="toggle_sawmill">Build sawmill</button>
-    <button id="queue_planks">Queue one plank at selected sawmill</button>
-    <p id="sawmill_status">Inspect a sawmill to queue planks.</p>
-    <button id="toggle_kitchen">Build kitchen</button>
-    <button id="mill_flour">Mill one flour at selected kitchen</button>
-    <button id="bake_bread">Bake one bread at selected kitchen</button>
-    <button id="repeat_baking">Repeat baking at selected kitchen</button>
-    <button id="repeat_milling">Repeat milling at selected kitchen</button>
-    <button id="cancel_kitchen_repeats">Cancel kitchen repeats</button>
-    <p>Queue repeat baking before milling to prioritize bread.</p>
-    <p id="kitchen_status">Inspect a kitchen to queue food.</p>
-    <button id="toggle_distillery">Build distillery</button>
-    <button id="brew_beer">Brew one beer at selected distillery</button>
-    <button id="repeat_brewing">Repeat brewing at selected distillery</button>
-    <button id="cancel_brewing">Cancel brewing repeats</button>
-    <p id="distillery_status">Inspect a distillery to queue drinks.</p>
-    <button id="cycle_pasture_animal">Change selected pasture animal</button>
-    <p id="pasture_animal_status">Inspect a pasture tile to change its animal.</p>
-    <p>Changing the animal type releases animals assigned to this pasture.</p>
-    <button id="cycle_farm_crop">Change selected farm crop</button>
-    <button id="toggle_farm_harvest">Toggle selected farm harvest</button>
-    <p id="farm_crop_status">Inspect a farm tile to change its crop.</p>
-    <div>
-      <button class="sim_control" id="world_save_test">Save test</button>
-      <button class="sim_control" id="world_reload_test">Reload test</button>
-    </div>
-    <p id="world_io_status">No disposable save loaded.</p>
-    <button id="world_save_menu">Save and return to menu</button>
-    <button id="world_export">Save and export session</button>
-    <button id="auto_snapshots">Enable automatic snapshots</button>
-    <p>Snapshots create a new archive every five minutes while running. Archives are kept until you remove them.</p>
-    <p class="eyebrow">SQUADS</p>
-    <p id="squad_status">No squads yet.</p>
-    <button id="squads_open">Open squad screen (U)</button>
-    <p class="eyebrow">RESOURCES</p>
-    <p id="resource_status">Nothing to report.</p>
-    <button id="resources_open">Open resource screen (N)</button>
-    <button id="atlas_open">Open world map (M)</button>
-    <p>Camera: drag or WASD / arrows to pan, Q / E to rotate, +/- to zoom, PageUp / PageDown to change floors. Tab / Shift+Tab or controller navigation selects controls. Enter / controller select activates. Escape exits.</p>
+  </div>
+  <div id="tile_card">
+    <p id="action_status">Click anything on the map to look at it.</p>
+    <p id="selection_status"></p>
+    <p id="tile_info"></p>
+    <p id="cursor_status"></p>
+    <p id="camera_status"></p>
+    <p id="pad_help"></p>
+    <p id="key_help">Drag or WASD moves the map, the wheel changes the level, Ctrl and the wheel zooms, Q and E turn the view, Space pauses.</p>
   </div>
   <div id="jobs_screen">
     <div id="jobs_panel">

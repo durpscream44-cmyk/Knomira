@@ -154,7 +154,7 @@ QString IO::getTempFolder()
  *  animals, farms, workshops, rooms, doors, item history, events, mechanisms, and pipes.
  *
  *  @param autosave If true, saves to the "autosave" slot instead of a new numbered slot.
- *  @return The path to the folder where the game was saved.
+ *  @return The path to the folder where the game was saved, empty if it could not be written.
  */
 QString IO::save( bool autosave )
 {
@@ -215,14 +215,14 @@ QString IO::save( bool autosave )
 
 	if ( Global::debugMode )
 		qDebug() << folder;
-	QString oldFolder;
-	if ( QDir( folder ).exists() )
-	{
-		oldFolder = folder + ".backup";
-		QDir().rename( folder, oldFolder );
-	}
+	// Written beside the old save and swapped in when it is whole, so that a full disk
+	// or a crash in the middle never costs the save that was there before.
+	const QString target = folder;
+	folder += ".saving";
+	QDir( folder ).removeRecursively();
 	QDir().mkdir( folder );
-	
+	s_writeFailed = false;
+
 	folder += "/";
 
 	IO::saveWorld( folder );
@@ -260,13 +260,32 @@ QString IO::save( bool autosave )
 
 	qDebug() << "saving game took: " + QString::number( timer.elapsed() ) + " ms";
 
-	if (!oldFolder.isEmpty())
+	if ( s_writeFailed )
 	{
-		QDir( oldFolder ).removeRecursively();
-		qDebug() << "Savegame backup removed";
+		qWarning() << "Saving failed, the older save is kept:" << target;
+		QDir( folder ).removeRecursively();
+		return QString();
 	}
+	const QString backup = target + ".backup";
+	if ( QDir( target ).exists() )
+	{
+		QDir( backup ).removeRecursively();
+		if ( !QDir().rename( target, backup ) )
+		{
+			qWarning() << "The older save is in use, the new one is dropped:" << target;
+			QDir( folder ).removeRecursively();
+			return QString();
+		}
+	}
+	if ( !QDir().rename( target + ".saving", target ) )
+	{
+		QDir().rename( backup, target );
+		QDir( folder ).removeRecursively();
+		return QString();
+	}
+	QDir( backup ).removeRecursively();
 
-	return folder;
+	return target + "/";
 }
 
 /** @brief Loads an entire game state from the given save folder.
@@ -662,9 +681,14 @@ bool IO::saveWorld( QString folder )
 			out << (quint32)tile.region;
 #endif
 		}
+		if ( out.status() != QDataStream::Ok || !worldFile.flush() ) s_writeFailed = true;
+	}
+	else
+	{
+		s_writeFailed = true;
 	}
 	worldFile.close();
-	return true;
+	return !s_writeFailed;
 }
 
 /** @brief Loads the world grid from a binary file (world.dat) in the given folder.
@@ -1714,4 +1738,4 @@ bool IO::loadPipes( QJsonDocument& jd )
 	QJsonArray ja = jd.array();
 	g->flm()->loadPipes( ja.toVariantList() );
 	return true;
-}
+}

@@ -1,5 +1,6 @@
-# Test-only link of the original simulation. Never reuse these objects in a
-# shipping executable: every IO entry point is compiled with the temp-root guard.
+# The original simulation, shared by the tests and by the game itself. Only
+# io_data_root.cpp decides where files go, so it is the one source built twice:
+# with the temp-root guard for tests, with the player's folder for the game.
 find_package(OpenAL REQUIRED)
 add_subdirectory("../../3rdparty/exprtk" "engine-deps/exprtk")
 add_subdirectory("../../3rdparty/fastnoise" "engine-deps/fastnoise")
@@ -10,26 +11,47 @@ file(GLOB_RECURSE lifecycle_engine_sources CONFIGURE_DEPENDS
     "../../src/gfx/*.cpp" "../../src/gfx/*.h")
 # Crash reporting belongs to the desktop entry point and requires its SDK.
 list(FILTER lifecycle_engine_sources EXCLUDE REGEX "/crashhandler\\.(cpp|h)$")
+list(FILTER lifecycle_engine_sources EXCLUDE REGEX "/io_data_root\\.cpp$")
 file(GLOB lifecycle_aggregator_sources CONFIGURE_DEPENDS
     "../../src/gui/aggregator*.cpp" "../../src/gui/aggregator*.h")
-add_library(knomira_lifecycle_engine STATIC
+add_library(knomira_engine_core STATIC
     ${lifecycle_engine_sources} ${lifecycle_aggregator_sources}
     ../../src/gui/eventconnector.cpp ../../src/gui/eventconnector.h
     ../../src/gui/strings.cpp ../../src/gui/strings.h
     ../../src/gui/openalwrapper.cpp ../../src/gui/openalwrapper.h)
-set_target_properties(knomira_lifecycle_engine PROPERTIES
+set_target_properties(knomira_engine_core PROPERTIES
     CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON AUTOMOC ON)
 # Original sources assume common Qt headers. This contains no legacy game PCH,
 # Noesis headers, replacement simulation objects, or stub aggregators.
-target_precompile_headers(knomira_lifecycle_engine PRIVATE <QtCore> <QWidget>)
-target_compile_definitions(knomira_lifecycle_engine PUBLIC KNOMIRA_ISOLATED_TEST_DATA_ROOT=1)
-target_include_directories(knomira_lifecycle_engine PRIVATE ../../3rdparty/glad/include)
-target_link_libraries(knomira_lifecycle_engine PUBLIC
+target_precompile_headers(knomira_engine_core PRIVATE <QtCore> <QWidget>)
+target_include_directories(knomira_engine_core PRIVATE ../../3rdparty/glad/include)
+target_link_libraries(knomira_engine_core PUBLIC
     Qt6::Core Qt6::Gui Qt6::Xml Qt6::Widgets Qt6::Sql
     PRIVATE OpenAL::OpenAL fastnoise exprtk)
 if(MSVC)
-    target_compile_options(knomira_lifecycle_engine PRIVATE /bigobj)
+    target_compile_options(knomira_engine_core PRIVATE /bigobj)
 endif()
+
+
+# Tests link knomira_lifecycle_engine and can never reach a player's saves.
+add_library(knomira_test_data_root OBJECT ../../src/base/io_data_root.cpp)
+target_compile_definitions(knomira_test_data_root PRIVATE KNOMIRA_ISOLATED_TEST_DATA_ROOT=1)
+add_library(knomira_lifecycle_engine INTERFACE)
+target_compile_definitions(knomira_lifecycle_engine INTERFACE KNOMIRA_ISOLATED_TEST_DATA_ROOT=1)
+target_sources(knomira_lifecycle_engine INTERFACE $<TARGET_OBJECTS:knomira_test_data_root>)
+target_link_libraries(knomira_lifecycle_engine INTERFACE knomira_engine_core)
+
+# The game links knomira_player_engine, which keeps saves in My Games/Knomira.
+add_library(knomira_player_data_root OBJECT ../../src/base/io_data_root.cpp)
+target_compile_definitions(knomira_player_data_root PRIVATE KNOMIRA_PLAYER=1)
+add_library(knomira_player_engine INTERFACE)
+target_compile_definitions(knomira_player_engine INTERFACE KNOMIRA_PLAYER=1)
+target_sources(knomira_player_engine INTERFACE $<TARGET_OBJECTS:knomira_player_data_root>)
+target_link_libraries(knomira_player_engine INTERFACE knomira_engine_core)
+foreach(root_target IN ITEMS knomira_test_data_root knomira_player_data_root)
+    set_target_properties(${root_target} PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+    target_link_libraries(${root_target} PRIVATE Qt6::Core Qt6::Gui Qt6::Xml Qt6::Widgets Qt6::Sql)
+endforeach()
 
 add_executable(knomira_engine_lifecycle_test engine_lifecycle_test.cpp)
 target_link_libraries(knomira_engine_lifecycle_test PRIVATE knomira_lifecycle_engine)

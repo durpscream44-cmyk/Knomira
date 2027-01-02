@@ -50,6 +50,15 @@ inline QString userDataFolder()
     if (isolated.isEmpty())
         qFatal("KNOMIRA_TEST_DATA_ROOT must be a marked directory beneath the system temp folder");
     return isolated;
+#elif defined(KNOMIRA_PLAYER)
+    // The Noesis-free game keeps its own folder, apart from Ingnomia's saves.
+#ifdef Q_OS_WIN
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+           + QStringLiteral("/My Games/Knomira");
+#else
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+           + QStringLiteral("/Knomira");
+#endif
 #elif defined(Q_OS_WIN)
     return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
            + QStringLiteral("/My Games/Ingnomia");
