@@ -78,6 +78,10 @@ public:
 	bool bleeds() const { return m_bleeds; }
 	/** @brief Leads an army. */
 	void setCaptain( const QString& name ) { setChampion( -1, name ); m_captain = true; }
+	/** @brief What one blow of his does to a wall. */
+	int blow() const { return m_blow ? m_blow : qBound( 1, attribute( "Str" ), 5 ); }
+	/** @brief Walks to the spot and strikes at the wall. True when a blow lands. */
+	bool goBatter( const Position& spot, const Position& wall );
 	bool isCaptain() const { return m_captain; }
 	/** @brief Came for goods: takes some from a stockpile and runs, and fights only who is in the way. */
 	void setThief() { m_thief = true; }
@@ -109,6 +113,7 @@ private:
 	int m_level;
 
 	bool leaveMap();
+	bool besieges( quint64 tick );
 	bool cornered() const;
 	/** @brief A step towards other people's goods. False if there are none to be had. */
 	bool steal();

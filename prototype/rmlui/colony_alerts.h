@@ -4,6 +4,7 @@
 #include "../../src/game/legends.h"
 #include "../../src/game/families.h"
 #include "../../src/game/grudges.h"
+#include "../../src/game/siege.h"
 #include "../../src/game/festivals.h"
 #include "../../src/game/diplomacy.h"
 #include "farm_manager.h"
@@ -89,6 +90,8 @@ struct ColonyAlerts {
             if (news.contains("is back") || news.contains("has returned")) add(news,gate.isZero() ? ColonyShelter::homeTile(game) : gate);
             else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
         }
+        for (auto news = game->siege()->takeNews(); !news.isEmpty(); news = game->siege()->takeNews())
+            add(news,game->siege()->target().isZero() ? (gate.isZero() ? ColonyShelter::homeTile(game) : gate) : game->siege()->target());
         // Good news goes into the list without stopping the game.
         for (auto news = game->festivals()->takeNews(); !news.isEmpty(); news = game->festivals()->takeNews()) if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
         if (const auto* merchant = game->trade()->merchant(); merchant && merchant->id() != welcomed) {

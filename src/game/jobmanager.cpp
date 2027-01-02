@@ -1542,6 +1542,14 @@ void JobManager::processJobPhases()
  *  @param job The job needing items.
  *  @param claimedItemIDs Output list of claimed item IDs on success.
  *  @return True if all items were successfully claimed. */
+unsigned int JobManager::closestMaterial( const Job& job, const Position& from, const QString& item, const QString& material ) const
+{
+	if ( !m_shelteredSites.contains( job.pos().toInt() ) ) return g->inv()->getClosestItem( from, true, item, material );
+	for ( auto id : g->inv()->getClosestItems( from, true, item, material, 1000 ) )
+		if ( g->inv()->isInJob( id ) == 0 && m_shelteredArea.contains( g->inv()->getItemPos( id ).toInt() ) ) return id;
+	return 0;
+}
+
 bool JobManager::tryAtomicClaimItems( QSharedPointer<Job> job, const Position& from, QList<unsigned int>& claimedItemIDs )
 {
 	claimedItemIDs.clear();
@@ -1550,7 +1558,7 @@ bool JobManager::tryAtomicClaimItems( QSharedPointer<Job> job, const Position& f
 	{
 		for ( int i = 0; i < req.count; ++i )
 		{
-			unsigned int itemID = g->inv()->getClosestItem( from, true, req.itemSID, req.materialSID );
+			unsigned int itemID = closestMaterial( *job, from, req.itemSID, req.materialSID );
 			if ( itemID == 0 )
 			{
 				for ( auto id : claimedItemIDs )

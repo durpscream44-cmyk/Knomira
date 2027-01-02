@@ -1,6 +1,7 @@
 // Shelter regressions: recall must not starve settlers, and plans persist per colony.
 #include <QPointer>
 #include "colony_shelter.h"
+#include "../../src/game/siege.h"
 #include "colony_work_orders.h"
 #include "item_limits.h"
 #include "../../src/base/config.h"
@@ -200,6 +201,71 @@ static void raidCycle(GameManager& manager, Room* dorm, Position corner) {
     require(shelter.phase == ColonyShelter::Phase::Closed && !game->w()->isWalkableGnome(gate) &&
             !game->w()->isWalkableGnome(gap) && game->jm()->getJobAtPos(gate).isNull(), "A withdrawn opening order was still carried out");
     GameState::peaceful = true;
+
+    // Raiders who wait long enough break a gate down. The gate goes first, although the walls are of the same stone.
+    for (auto* one : game->cm()->monsters()) one->destroy();
+    for (int i = 0; i < 20; ++i) { feed(); advance(manager, 60); }
+    require(game->w()->deconstruct(gate, corner, true), "Could not take the gate down");
+    const auto plank = game->inv()->createItem(corner, "Plank", "Pine");
+    require(game->w()->construct("PlankWall", gate, 0, {plank}, corner) && Siege::toughness(gate, game) == Siege::Wood && Siege::toughness(gap, game) == Siege::Stone, "No wooden gate");
+    shelter.save();
+    Position out;
+    for (const auto& at : {gate.northOf(), gate.eastOf(), gate.southOf(), gate.westOf()}) if (!indoors(at) && game->w()->isWalkableGnome(at)) out = at;
+    require(!out.isZero(), "Nothing before the gate");
+    QList<unsigned int> band;
+    for (int i = 0; i < 3; ++i) {
+        band << game->cm()->addCreature(CreatureType::MONSTER, "Goblin", out, Gender::MALE, true, false, 1);
+        game->cm()->monster(band.last())->setRaider();
+    }
+    auto* siege = game->siege();
+    const auto came = quint64(GameState::tick);
+    quint64 begun = 0, halfway = 0, fallen = 0;
+    while (!siege->takeNews().isEmpty()) {}
+    QStringList told;
+    while (GameState::tick < came + 14400 && !fallen) {
+        feed();
+        advance(manager, 20);
+        for (auto one = siege->takeNews(); !one.isEmpty(); one = siege->takeNews()) told << one;
+        if (!begun && siege->battering()) { begun = GameState::tick; require(siege->target() == gate, "They break the wrong wall"); }
+        if (!halfway && siege->strength(gate) <= 50) {
+            halfway = GameState::tick;
+            const auto state = siege->serialize();
+            siege->load(state);
+            require(siege->serialize() == state && siege->target() == gate, "The damage is not saved");
+        }
+        if (game->w()->isWalkableGnome(gate)) fallen = GameState::tick;
+    }
+    std::printf("Siege: begun after %lld, half %lld, fallen %lld\n", qint64(begun - came), qint64(halfway - came), qint64(fallen - came));
+    for (const auto& one : told) std::puts(qPrintable(one));
+    std::fflush(stdout);
+    require(begun >= came + Siege::Parley * 600 && halfway > begun && fallen > halfway, "The gate did not fall in its time");
+    require(told.size() == 3 && told.last().contains("fallen") && siege->breached(), "Nobody was told");
+    for (int i = 0; i < 60; ++i) { shelter.update(game); advance(manager, 1); }
+    require(shelter.status.contains("broken in") && game->jm()->getJobAtPos(gate).isNull(), "A wall is ordered among raiders");
+    // What was only damaged is mended when they are gone.
+    for (auto id : band) if (auto* one = game->cm()->monster(id)) one->destroy();
+    auto state = siege->serialize();
+    state["Damage"] = QVariantList{QVariant(QVariantList{gap.toInt(), 1500})};
+    siege->load(state);
+    const int worn = siege->strength(gap);
+    for (int i = 0; i < 90; ++i) { feed(); advance(manager, 60); }
+    require(worn < 100 && siege->strength(gap) == 100 && !siege->breached(), "The wall was not mended");
+    // The broken gate closes again like any other, also with somebody in it who wants to go out.
+    require(shelter.phase != ColonyShelter::Phase::Recall, "Called home twice");
+    auto* idler = game->gm()->gnomes().first();
+    bool stood = false;
+    // The nearest block lies outside, where nobody can fetch it now.
+    const auto lost = game->inv()->createItem(out, "Block", "Granite");
+    for (int i = 0; i < 100 && game->w()->isWalkableGnome(gate); ++i) {
+        if (i < 3) { idler->forceMove(gate); stood = true; }
+        shelter.nextCheck = 0;
+        shelter.update(game);
+        if (shelter.phase == ColonyShelter::Phase::Closing) require(idler->getPos() != gate, "Somebody stands in the closing gate");
+        feed(); advance(manager, 60);
+    }
+    require(stood, "The gate was closed already");
+    require(!game->w()->isWalkableGnome(gate), "The broken gate does not close again");
+    require(game->inv()->itemExists(lost) && game->inv()->getItemPos(lost) == out, "The gate was closed with a block from outside");
 }
 
 int main(int argc, char** argv) {

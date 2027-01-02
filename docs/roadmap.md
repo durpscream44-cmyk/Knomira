@@ -114,3 +114,15 @@ the master works. The screen is on the People page (`family_board.h`), the test 
 Ten-year managed runs showed raids wiping out colonies in year four. Now one raider comes for every three
 grown settlers and one more at most, raiders go home once a third of the settlers has fallen, and after a
 raid there are 8 days of rest, 24 after a bitter one (`Diplomacy::Each`, `Enough`, `Pause`, `Mourning`).
+
+### Raiders break gates (2027-01)
+
+Two colonies with gates and a squad lost nobody in five years, because raiders never came in. Now raiders who
+find no way in wait six hours for each day of their patience and then work on a wall (`src/game/siege.h`):
+marked gates first, then the weakest and nearest wall. Wood takes 2500 points of blows, stone 8000, metal 20000;
+four ordinary raiders do about one a tick. Thieves and the monsters of legend do not do it. Damage is mended by
+itself after two quiet hours. The test is at the end of `shelter_test.cpp`.
+
+Closing a gate in time now decides a raid, so the long runs showed two old faults. Settlers with an errand
+outside waited in the opening, where no wall can be built; they step inside. And the builder's nearest block
+could lie outside, where nobody may go; a closing gate takes only material from inside the wall.

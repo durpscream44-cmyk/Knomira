@@ -698,7 +698,10 @@ quint64 EventManager::nextRaid() const
 	quint64 next = 0;
 	for ( const auto& event : m_eventList )
 	{
-		if ( event.type == EventType::INVASION && ( !next || event.tick < next ) ) next = event.tick;
+		if ( event.type != EventType::INVASION ) continue;
+		// Those who wait for the days of rest to end are not on the way yet, and nobody should close the gates for them.
+		const quint64 when = event.data.toMap().contains( "Beast" ) ? event.tick : qMax( event.tick, g->diplomacy()->calmUntil() );
+		if ( !next || when < next ) next = when;
 	}
 	return next;
 }

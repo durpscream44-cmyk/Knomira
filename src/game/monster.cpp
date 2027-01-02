@@ -19,6 +19,7 @@
  *  @brief Hostile creature implementation: aggro management, combat AI, target selection, and sprite handling.
  */
 #include "diplomacy.h"
+#include "siege.h"
 #include "grudges.h"
 #include "families.h"
 #include "stockpilemanager.h"
@@ -454,6 +455,10 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 	{
 		// on his way
 	}
+	else if ( besieges( tickNumber ) )
+	{
+		// at the gate
+	}
 	else if ( m_behaviorTree )
 	{
 		m_behaviorTree->tick();
@@ -464,6 +469,38 @@ CreatureTickResult Monster::onTick( quint64 tickNumber, bool seasonChanged, bool
 	m_lastOnTick = tickNumber;
 
 	return CreatureTickResult::OK;
+}
+
+/** @brief Nobody came out and the time for waiting is over: he works on the walls until there is somebody to fight. */
+bool Monster::besieges( quint64 tick )
+{
+	if ( !m_raider || m_thief || m_legend >= 0 || !m_blockedSince || tick < m_blockedSince + quint64( m_patience ) * Siege::Parley * Global::util->ticksPerDay / 24 ) return false;
+	if ( ( tick + m_id ) % 50 == 0 && findTarget() == BT_RESULT::SUCCESS )
+	{
+		m_blockedSince = 0;
+		m_currentPath.clear();
+		return false;
+	}
+	return g->siege()->batter( *this );
+}
+
+bool Monster::goBatter( const Position& spot, const Position& wall )
+{
+	m_currentAttackTarget = 0;
+	if ( m_position != spot )
+	{
+		if ( currentTarget() != spot )
+		{
+			m_currentPath.clear();
+			setCurrentTarget( spot );
+		}
+		actionMove( false );
+		return false;
+	}
+	m_facing = getFacing( m_position, wall );
+	if ( m_rightHandCooldown > 0 || m_globalCooldown > 0 ) return false;
+	m_rightHandCooldown = Siege::Swing;
+	return true;
 }
 
 void Monster::giveUp()
