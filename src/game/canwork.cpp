@@ -19,6 +19,7 @@
  *  @brief Mixin base class for creatures that can claim and execute jobs.
  */
 #include "canwork.h"
+#include "families.h"
 
 #include "../base/config.h"
 #include "../base/db.h"
@@ -355,6 +356,7 @@ void CanWork::cleanUpJob( bool finished )
 		{
 			QVariant sgv = DB::select( "SkillGain", "Jobs", m_job->type() );
 			gainSkill( sgv, m_job );
+			if ( auto* master = g->gm()->gnome( m_id ); master ) g->families()->worked( *master, m_job->requiredSkill(), 2 );
 			QVariant tgv = DB::select( "TechGain", "Jobs", m_job->type() );
 			gainTech( tgv, m_job );
 

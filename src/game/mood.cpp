@@ -17,6 +17,11 @@ const QList<Feeling>& Feeling::table()
 		{ "victory", "We beat the raiders", 8, 4 },
 		{ "legend", "We slew a legend", 12, 12 },
 		{ "loss", "Somebody died", -15, 8 },
+		{ "kin", "Lost one of the family", -15, 16 },
+		{ "wed", "Just married", 15, 12 },
+		{ "born", "A child was born", 12, 10 },
+		{ "neglect", "My child is neglected", -15, 3 },
+		{ "taught", "Taught the children", 3, 1 },
 		// As long as it lasts
 		{ "hungry", "Hungry", -10 },
 		{ "thirsty", "Thirsty", -10 },

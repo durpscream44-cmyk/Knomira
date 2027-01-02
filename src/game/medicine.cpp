@@ -19,6 +19,7 @@
  *  Chooses medics for wounded settlers and lets them walk there, stop the bleeding and dress the wound.
  */
 #include "medicine.h"
+#include "families.h"
 
 #include "../base/global.h"
 #include "../base/logger.h"
@@ -100,7 +101,7 @@ void Medicine::assign( Gnome& patient, bool urgent )
 	for ( auto* medic : g->gm()->gnomes() )
 	{
 		const bool self = medic == &patient;
-		if ( medic->isDead() || medic->isUnconscious() || medic->isOnMission() || m_byMedic.contains( medic->id() ) || !medic->aggroList().isEmpty() ) continue;
+		if ( !g->families()->adult( medic->id() ) || medic->isDead() || medic->isUnconscious() || medic->isOnMission() || m_byMedic.contains( medic->id() ) || !medic->aggroList().isEmpty() ) continue;
 		// Whoever loses blood gets help first.
 		if ( !self && medic->m_anatomy.bleeding() >= Urgent ) continue;
 		const bool trained  = medic->skillPrios().contains( "Medic" );

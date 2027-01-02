@@ -1,6 +1,8 @@
 // What a new colony needs, in the order it needs it. Each step can hand over its own tool.
 #pragma once
+#include "colony_needs.h"
 #include "../../src/base/gamestate.h"
+#include "../../src/game/farm.h"
 #include "../../src/game/farmingmanager.h"
 #include "../../src/game/game.h"
 #include "../../src/game/gnomemanager.h"
@@ -19,6 +21,20 @@ struct FirstSteps {
 
     static bool hidden() { return GameState::colonyPlan.value("FirstStepsHidden").toBool(); }
     static void hide(bool value = true) { GameState::colonyPlan.insert("FirstStepsHidden", value); }
+
+    // Long runs: 144 tiles fed 27 settlers through a year only just, and not 30. This leaves something for a bad harvest.
+    static constexpr int TilesEach = 8;
+    static int feeds(Game* game) {
+        int tiles = 0;
+        for (auto* farm : game->fm()->allFarms()) tiles += farm->countTiles();
+        return tiles / TilesEach;
+    }
+    // What to weigh before others are taken in.
+    static QString supplies(Game* game) {
+        const int settlers = std::max(1, int(game->gm()->gnomes().size()));
+        return QString("You have %1 settlers, food for about %2 days and fields for about %3.").arg(settlers)
+            .arg(game->inv()->numFoodItems() / (ColonyNeeds::FoodADay * settlers)).arg(feeds(game));
+    }
 
     // The first thing that is still missing. Empty once the colony can look after itself.
     static Step next(Game* game) {
@@ -40,10 +56,12 @@ struct FirstSteps {
             return {"Mark a stockpile of about 8 by 8 tiles near your settlers. They bring everything there.", "CreateStockpile", "", ""};
         if (!shop("Kitchen")) return {"Build a kitchen. The parts are in your caravan.", "BuildWorkshop", "Kitchen", ""};
         if (!shop("Distillery")) return {"Build a distillery, so that there is always something to drink.", "BuildWorkshop", "Distillery", ""};
-        if (!game->fm()->countFarms()) return {"Mark a farm of about 6 by 6 tiles on open soil.", "CreateFarm", "", ""};
+        if (!game->fm()->countFarms()) return {"Mark a farm of about 9 by 9 tiles on open soil.", "CreateFarm", "", ""};
         if (!dorm) return {"Mark a shared dorm of 5 by 2 tiles.", "CreateDorm", "", ""};
         if (beds < settlers)
             return {QString("Put beds in the dorm, one click for each. %1 of %2 are ready.").arg(beds).arg(settlers), "BuildItem", "Bed", ""};
+        if (feeds(game) < settlers && settlers > 6)
+            return {QString("Mark another farm. Your fields feed about %1 settlers, and you have %2.").arg(feeds(game)).arg(settlers), "CreateFarm", "", ""};
         if (!shop("Sawmill")) return {"Build a sawmill. It turns logs into planks.", "BuildWorkshop", "Sawmill", ""};
         if (!game->inv()->itemCount("RawStone", "any") && !shop("Stonecutter") && !shop("Stonecarver") && !shop("Quarry"))
             return {"Dig stairs down and mine for stone. The mouse wheel shows the level below.", "DigStairsDown", "", ""};

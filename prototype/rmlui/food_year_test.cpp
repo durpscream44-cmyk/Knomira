@@ -2,6 +2,7 @@
 // settlers in prepared colonies. Default caravan runs retain bundled supplies.
 #include "embark_world.h"
 #include <QPointer>
+#include "first_steps.h"
 #include "stockpile_defaults.h"
 #include "../../src/base/config.h"
 #include "../../src/base/selection.h"
@@ -136,7 +137,14 @@ int main(int argc, char** argv) {
         // Newcomers ask at the start of a season. Without an answer nobody ever joins.
         if (qEnvironmentVariableIntValue("KNOMIRA_NEWCOMERS") == 1)
             QObject::connect(connector, &EventConnector::signalEvent, connector,
-                             [connector](unsigned int id, const QString&, const QString&, bool, bool yesno) { if (yesno) connector->onAnswer(id, true); }, Qt::QueuedConnection);
+                             [connector](unsigned int id, const QString&, const QString& text, bool, bool yesno) {
+                                 // As the question says: nobody more than the fields can feed.
+                                 if (!yesno) return;
+                                 const int more = text.section(": ", 1).section('.', 0, 0).toInt();
+                                 const bool room = FirstSteps::feeds(connector->game()) >= int(connector->game()->gm()->gnomes().size()) + more;
+                                 std::printf("Newcomers %d %s | %s\n", more, room ? "welcome" : "sent on", qPrintable(FirstSteps::supplies(connector->game())));
+                                 connector->onAnswer(id, room);
+                             }, Qt::QueuedConnection);
         auto* settings = Global::newGameSettings;
         // Fix the map seed for comparisons. Preserve supplies and world parameters.
         const bool managed = qEnvironmentVariableIntValue("KNOMIRA_MANAGED_CARAVAN") == 1;

@@ -19,6 +19,7 @@
  *  @brief Hostile creature implementation: aggro management, combat AI, target selection, and sprite handling.
  */
 #include "diplomacy.h"
+#include "families.h"
 #include "stockpilemanager.h"
 #include "stockpile.h"
 #include "monster.h"
@@ -343,7 +344,8 @@ void Monster::generateAggroList()
 	Global::reseedRandom();
 	for ( auto& gn : g->gm()->gnomes() )
 	{
-		if ( !gn->isOnMission() )
+		// Nobody lays a hand on children.
+		if ( !gn->isOnMission() && g->families()->adult( gn->id() ) )
 		{
 			AggroEntry ae { rand() % 100, gn->id() };
 			m_aggroList.append( ae );
@@ -463,7 +465,7 @@ void Monster::giveUp()
 bool Monster::cornered() const
 {
 	for ( auto* gnome : g->gm()->gnomes() )
-		if ( !gnome->isDead() && !gnome->isUnconscious() && !gnome->goneOffMap() && gnome->getPos().z == m_position.z &&
+		if ( g->families()->adult( gnome->id() ) && !gnome->isDead() && !gnome->isUnconscious() && !gnome->goneOffMap() && gnome->getPos().z == m_position.z &&
 			 qMax( qAbs( gnome->getPos().x - m_position.x ), qAbs( gnome->getPos().y - m_position.y ) ) <= ( gnome->equipment().rightHandHeld.item.isEmpty() ? 1 : TooClose ) &&
 			 g->w()->regionMap().checkConnectedRegions( m_position, gnome->getPos() ) ) return true;
 	return false;
@@ -829,4 +831,4 @@ bool Monster::attack( DamageType dt, AnatomyHeight da, int skill, int strength, 
 	noteAttacker( attackerID, strength );
 
 	return true;
-}
+}

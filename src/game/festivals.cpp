@@ -27,6 +27,7 @@ const QList<Occasion>& Occasion::table()
 	// The last ones win if two fall together.
 	static const QList<Occasion> all {
 		{ "wish", "A feast", "You asked for it", 3 },
+		{ "wedding", "The wedding feast", "Two of them got married", 4 },
 		{ "harvest", "The harvest feast", "The harvest was good", 5 },
 		{ "victory", "The victory feast", "The raiders are beaten", 3 },
 		{ "legend", "The feast of heroes", "A legend is slain", 5 },

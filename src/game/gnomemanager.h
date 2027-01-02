@@ -75,6 +75,8 @@ public:
 	void modifyProfession( QString name, QString newName, QStringList skills );
 
 	void addGnome( Position pos );
+	/** @brief A newborn. Who its parents are is up to Families. */
+	Gnome* addChild( Position pos );
 	void addGnome( QVariantMap values );
 
 	unsigned int addTrader( Position pos, unsigned int workshopID, QString type );
@@ -134,4 +136,4 @@ private:
 signals:
 	void signalGnomeActivity( unsigned int id, QString skillID );
 	void signalGnomeDeath( unsigned int id );
-};
+};

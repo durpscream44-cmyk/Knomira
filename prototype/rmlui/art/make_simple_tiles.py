@@ -284,6 +284,34 @@ def weapon(t, name):
         flame(t, name, x, y - 10, .7)
 
 
+def furniture(t, name):
+    if name == "Crib":
+        t.poly([(4, 27), (15.5, 21), (28, 27), (16, 33)], (232, 226, 210))
+        t.ball(11, 26, 3, 2, (250, 250, 250))
+        for x0, y0, x1, y1 in ((4, 21, 16, 27), (28, 21, 16, 27), (4, 21, 15, 15), (28, 21, 15, 15)):
+            t.line([(x0, y0), (x1, y1)], DARKWOOD, 2)
+            for i in range(5):
+                x, y = x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4
+                t.line([(x, y), (x, y + 6)], WOOD)
+        return
+    t.poly([(3, 20), (18, 12), (29, 18), (14, 26)], WOOD)
+    t.poly([(3, 20), (14, 26), (14, 34), (3, 28)], shade(WOOD, .78))
+    t.poly([(14, 26), (29, 18), (29, 26), (14, 34)], shade(WOOD, .58))
+    if name == "CareDesk":      # a feeding bottle and folded cloth
+        t.box(18, 11, 21, 17, (244, 244, 240))
+        t.ball(19.5, 10, 1.4, 1.4, HUES["Pink"])
+        t.poly([(8, 20), (13, 17), (17, 19), (12, 22)], HUES["Cyan"])
+    elif name == "TeachDesk":   # an open book and a globe
+        t.poly([(8, 19), (14, 16), (19, 19), (13, 22)], (244, 240, 226))
+        t.line([(11, 17), (16, 20)], DARKWOOD)
+        t.ball(22, 14, 3, 3, HUES["Blue"])
+        t.ball(21, 13, 1, 1, HUES["Green"], None)
+    else:                       # a board with names
+        t.poly([(16, 5), (27, 10), (27, 18), (16, 13)], DARKWOOD)
+        for row in (7, 9, 11):
+            t.line([(18, row), (25, row + 3)], (240, 232, 206))
+
+
 def paint(name, sheet):
     t = Tile(name)
     color = month(name)
@@ -435,6 +463,8 @@ def paint(name, sheet):
                or next((c for key, c in ANIMALS.items() if name.startswith(key)), HUES["Pink"] if name.startswith("Pig") else own(name.replace("Back", ""))))
     elif sheet == "multicreatures.png":
         animal(t, name, next(c for key, c in ANIMALS.items() if name.startswith(key)))
+    elif sheet == "knomira.png":  # furniture of this game alone
+        furniture(t, name)
     elif sheet == "mushroom_biome_zygs.png":
         t.ball(15.5, 24, 6, 7, HUES["Blue" if "Blue" in name else "Red"])
         t.ball(13, 22, 1, 1.4, (250, 250, 250), None)

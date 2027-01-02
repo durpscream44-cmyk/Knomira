@@ -18,6 +18,7 @@
 /** @file gnome.cpp
  *  @brief Player-controlled gnome: tick logic, sprite building, need evaluation, and skill/schedule management.
  */
+#include "families.h"
 #include "festivals.h"
 #include "caravans.h"
 #include "eventmanager.h"
@@ -285,7 +286,7 @@ void Gnome::updateSprite()
 	m_spriteDef     = createSpriteDef( "Gnome", false );
 	m_spriteDefBack = createSpriteDef( "GnomeBack", true );
 
-	g->sf()->setCreatureSprite( m_id, m_spriteDef, m_spriteDefBack, isDead() );
+	g->sf()->setCreatureSprite( m_id, m_spriteDef, m_spriteDefBack, isDead(), g->families()->size( m_id ) );
 	m_equipmentChanged = true;
 	m_renderParamsChanged = true;
 }
@@ -523,6 +524,10 @@ void Gnome::initTaskMap()
 	m_behaviors.insert( "HasSquadPatient", std::bind( &Gnome::conditionHasSquadPatient, this, _1 ) );
 	m_behaviors.insert( "HasSquadMove", std::bind( &Gnome::conditionHasSquadMove, this, _1 ) );
 	m_behaviors.insert( "RingsBell", std::bind( &Gnome::conditionRingsBell, this, _1 ) );
+	m_behaviors.insert( "IsBaby", std::bind( &Gnome::conditionIsBaby, this, _1 ) );
+	m_behaviors.insert( "BeBaby", std::bind( &Gnome::actionBeBaby, this, _1 ) );
+	m_behaviors.insert( "HasFamilyDuty", std::bind( &Gnome::conditionHasFamilyDuty, this, _1 ) );
+	m_behaviors.insert( "FamilyDuty", std::bind( &Gnome::actionFamilyDuty, this, _1 ) );
 	m_behaviors.insert( "Celebrates", std::bind( &Gnome::conditionCelebrates, this, _1 ) );
 	m_behaviors.insert( "Celebrate", std::bind( &Gnome::actionCelebrate, this, _1 ) );
 	m_behaviors.insert( "RingBell", std::bind( &Gnome::actionRingBell, this, _1 ) );
@@ -867,8 +872,14 @@ void Gnome::die()
 		QString reason = " died";
 		if ( m_needs.value( "Hunger" ).toFloat() < -100 ) reason = " starved";
 		else if ( m_needs.value( "Thirst" ).toFloat() < -100 ) reason = " died of thirst";
+		else if ( const auto told = g->families()->dyingOf( m_id ); !told.isEmpty() ) reason = told;
+		else if ( !m_aggroList.isEmpty() ) reason = " fell in battle";
 		Global::logger().log( LogType::DEATH, m_name + reason + " at " + m_position.toString(), m_id );
-		if ( g->gm()->gnomes().contains( this ) ) g->festivals()->died();
+		if ( g->gm()->gnomes().contains( this ) )
+		{
+			g->festivals()->died();
+			g->families()->died( *this, reason );
+		}
 	}
 	Creature::die();
 	cleanUpJob( false );
@@ -944,7 +955,8 @@ bool Gnome::evalNeeds( bool seasonChanged, bool dayChanged, bool hourChanged, bo
 		m_needs.insert( "Happiness", m_mood.after( m_needs.value( "Happiness" ).toFloat(), GameState::tick ) );
 	}
 
-	if ( minuteChanged )
+	// Babies are fed by others, see Families.
+	if ( minuteChanged && !g->families()->baby( m_id ) )
 	{
 		for ( auto need : Global::needIDs )
 		{
@@ -1252,4 +1264,4 @@ void Gnome::setAllowedCarryItems( bool bandages, bool food, bool drinks )
 	m_carryBandages = bandages;
 	m_carryFood     = food;
 	m_carryDrinks   = drinks;
-}
+}

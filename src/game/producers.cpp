@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "producers.h"
+#include "families.h"
 
 #include "../base/gamestate.h"
 #include "farm.h"
@@ -151,7 +152,7 @@ void Producers::onTick( quint64 tick, bool dayChanged )
 	for ( auto* shop : g->wsm()->workshops() ) ++today( shop->id() ).seen[look( *shop )];
 	for ( auto* farm : g->fm()->allFarms() ) ++today( farm->id() ).seen[look( *farm )];
 	for ( auto* gnome : g->gm()->gnomes() )
-		if ( !gnome->isDead() && !gnome->isOnMission() ) ++today( Crew ).seen[look( *gnome )];
+		if ( !gnome->isDead() && !gnome->isOnMission() && g->families()->adult( gnome->id() ) ) ++today( Crew ).seen[look( *gnome )];
 }
 
 QVariantMap Producers::serialize() const

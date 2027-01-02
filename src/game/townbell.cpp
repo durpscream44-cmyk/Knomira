@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "townbell.h"
+#include "families.h"
 
 #include "../base/gamestate.h"
 #include "../base/global.h"
@@ -143,7 +144,7 @@ unsigned int TownBell::chooseRinger() const
 	int least         = 0;
 	for ( const auto* gnome : g->gm()->gnomes() )
 	{
-		if ( !fit( gnome ) || rope( *gnome ).isZero() ) continue;
+		if ( !fit( gnome ) || !g->families()->adult( gnome->id() ) || rope( *gnome ).isZero() ) continue;
 		int rank = 1;
 		if ( m_keeper ) rank = gnome->id() == m_keeper ? 0 : 1;
 		if ( m_squad )
@@ -261,6 +262,7 @@ bool TownBell::fights( const Gnome& gnome ) const
 
 bool TownBell::calls( const Gnome& gnome ) const
 {
+	if ( g->families()->baby( gnome.id() ) ) return false;
 	if ( m_state != RUNG || closing || m_ground.isEmpty() || ( m_forRaid && fights( gnome ) ) ) return false;
 	// Shut away somewhere else he is no use here, and walls keep raiders off him too.
 	return g->w()->regionMap().checkConnectedRegions( gnome.getPos(), Position( *m_ground.constBegin() ) );

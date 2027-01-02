@@ -19,6 +19,7 @@
  *  @brief Military system: roles, uniforms, squads, gnome assignment, target priorities, and alarm coordination.
  */
 #include "militarymanager.h"
+#include "../game/families.h"
 #include "../game/combat.h"
 #include "game.h"
 
@@ -781,7 +782,7 @@ bool MilitaryManager::assignGnome( unsigned int gnomeID, unsigned int squadID )
 	const auto* now = getSquadForGnome( gnomeID );
 	if ( ( now ? now->id : 0 ) == squadID ) return true;
 	auto* to = squadID ? squad( squadID ) : nullptr;
-	if ( squadID && !to ) return false;
+	if ( squadID && ( !to || !g->families()->adult( gnomeID ) ) ) return false;
 	// The role goes along.
 	const bool had  = now && now->posts.contains( gnomeID );
 	const auto post = had ? now->posts.value( gnomeID ) : SquadPost();

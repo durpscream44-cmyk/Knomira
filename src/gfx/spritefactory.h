@@ -179,7 +179,7 @@ public:
 	Sprite* createAnimalSprite( const QString spriteSID, const QMap<int, int>& random = QMap<int, int>() );
 	Sprite* getSprite( const int id );
 
-	Sprite* setCreatureSprite( const unsigned int gnomeUID, QVariantList components, QVariantList componentsBack, bool isDead = false );
+	Sprite* setCreatureSprite( const unsigned int gnomeUID, QVariantList components, QVariantList componentsBack, bool isDead = false, double size = 1 );
 	//unsigned int setAutomatonSprite( const unsigned int automatonID, const unsigned int id );
 	Sprite* getCreatureSprite( const unsigned int id, unsigned int& spriteID );
 
@@ -209,4 +209,4 @@ public:
 	
 	QVector<uint8_t> pixelData( int index );
 	
-};
+};

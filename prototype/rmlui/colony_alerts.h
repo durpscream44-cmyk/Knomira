@@ -2,6 +2,7 @@
 // colony cannot solve alone. The screen pauses and jumps to them unless the player switched that off.
 #pragma once
 #include "../../src/game/legends.h"
+#include "../../src/game/families.h"
 #include "../../src/game/festivals.h"
 #include "../../src/game/diplomacy.h"
 #include "farm_manager.h"
@@ -76,6 +77,11 @@ struct ColonyAlerts {
             const auto news = game->diplomacy()->takeNews(urgent);
             if (news.isEmpty()) break;
             if (urgent) add(news,ColonyShelter::homeTile(game));
+            else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
+        }
+        for (auto news = game->families()->takeNews(); !news.isEmpty(); news = game->families()->takeNews()) {
+            // Only what somebody can still change stops the game.
+            if (news.contains("looks after") || news.contains("very weak")) add(news,ColonyShelter::homeTile(game));
             else if (started) list.prepend({news,ColonyShelter::homeTile(game),GameState::tick});
         }
         // Good news goes into the list without stopping the game.

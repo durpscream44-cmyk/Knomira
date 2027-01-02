@@ -554,6 +554,18 @@
     </div>
 
     <div id="page_people" class="page">
+      <p class="eyebrow">FAMILIES</p>
+      <p class="hint" id="family_status"></p>
+      <div id="family_list" class="rows short_rows"></div>
+      <p id="family_text"></p>
+      <div id="family_learn">
+        <button id="family_parents">Learns from the parents</button>
+        <button class="half" id="family_school">Goes to school</button>
+        <button class="half" id="family_master">Next master</button>
+      </div>
+      <div id="family_tree" class="rows short_rows"></div>
+      <div id="family_story" class="hint"></div>
+      <button id="family_children">Children welcome ON</button>
       <p class="eyebrow">JOBS</p>
       <p class="hint" id="work_status"></p>
       <button id="work_open">Open jobs screen (J)</button>

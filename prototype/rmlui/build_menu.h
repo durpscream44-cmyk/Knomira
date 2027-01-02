@@ -88,7 +88,7 @@ struct BuildMenu {
             out.append({"Rooms and areas",{
                 {"CreateStockpile","","Stockpile",area}, {"CreateFarm","","Farm",area}, {"CreateGrove","","Grove",area}, {"CreatePasture","","Pasture",area},
                 {"CreateDorm","","Shared dorm",area}, {"CreateRoom","","Personal room",area}, {"CreateDining","","Dining room",area},
-                {"CreateHospital","","Hospital",area}, {"CreateNoPass","","No entry",area}}});
+                {"CreateHospital","","Hospital",area}, {"CreateNursery","","Nursery",area}, {"CreatePreschool","","Preschool",area}, {"CreateSchool","","School",area}, {"CreateNoPass","","No entry",area}}});
             out.append({"Change and remove",{
                 {"Deconstruct","","Take apart",area}, {"CancelJob","","Cancel orders",area}, {"RaisePrio","","Do sooner",area}, {"LowerPrio","","Do later",area},
                 {"RemoveDesignation","","Remove rooms and areas",area}}});

@@ -97,6 +97,14 @@ void GnomeManager::addGnome( Position pos )
 	m_gnomesByID.insert( m_gnomes.last()->id(), m_gnomes.last() );
 }
 
+Gnome* GnomeManager::addChild( Position pos )
+{
+	GnomeFactory gf( g );
+	m_gnomes.push_back( gf.createGnome( pos, true ) );
+	m_gnomesByID.insert( m_gnomes.last()->id(), m_gnomes.last() );
+	return m_gnomes.last();
+}
+
 /** @brief Creates a trader gnome at the given position, assigns it to a market stall, and loads its trade inventory.
  *  @param pos World position to spawn the trader.
  *  @param workshopID ID of the market stall workshop.
@@ -752,4 +760,4 @@ void GnomeManager::setRoleID( unsigned int gnomeID, unsigned int roleID )
 int GnomeManager::numGnomes()
 {
 	return m_gnomes.size();
-}
+}

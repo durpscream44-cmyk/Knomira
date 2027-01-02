@@ -86,6 +86,7 @@
 #include "resource_board.h"
 #include "grow_manager.h"
 #include "stockpile_defaults.h"
+#include "family_board.h"
 #include "first_steps.h"
 #include "../../src/game/roommanager.h"
 #include "../../src/game/workshopmanager.h"
@@ -738,6 +739,7 @@ public:
             shade("top_food",have.food,orders_.needs.foodMinimum(settlers));
             shade("top_drink",have.drink,orders_.needs.drinkMinimum(settlers));
             if (tab_ == "craft") RefreshShops();
+            if (tab_ == "people") RefreshFamilies();
             need("need_food","Food",have.food,orders_.needs.foodMinimum(settlers));
             need("need_drink","Drink",have.drink,orders_.needs.drinkMinimum(settlers));
             if (limits_.selected.isEmpty()) limits_.browse(game,0);
@@ -1671,6 +1673,7 @@ public:
         }
         if (auto* hud = document_->GetElementById("world_hud")) hud->SetScrollTop(0);
         if (name == "craft") RefreshShops();
+        if (name == "people") RefreshFamilies();
         if (name == "stock") RefreshPile();
         historyMode_ = name == "history" && !historyMode_ ? 1 : historyMode_;
         historyRefresh_ = 0;
@@ -1788,6 +1791,7 @@ public:
         Ask({Fallen, "The colony has fallen", "None of your settlers is left. You can go back to your last save, or wait: newcomers may find the place in the next season.", "Load the last save", "Wait for newcomers"});
     }
     static constexpr unsigned int Fallen = 0xffffffffu;
+    FamilyBoard families_;
 
     void RefreshSteps(Game* game) {
         step_ = FirstSteps::next(game);
@@ -1822,6 +1826,40 @@ public:
             rows += ListButton("shop_" + std::to_string(shop->id()), QString("%1%2").arg(shop->name()).arg(jobs ? QString(", %1 orders").arg(jobs) : QString(", no orders")), shop->id() == recipeShop_, "row");
         }
         FillList("shop_list", rows.empty() ? "<p class='hint'>No workshops yet. Choose one under Build, Workshops.</p>" : rows);
+    }
+
+    // Everybody who lives here, and the one who was chosen with the family around them.
+    void RefreshFamilies() {
+        auto* game = worldViewActive_ && Global::eventConnector ? Global::eventConnector->game() : nullptr;
+        if (!game || !document_ || tab_ != "people") return;
+        const auto text = [&](const char* id, const QString& what) {
+            if (auto* e = document_->GetElementById(id)) { auto rml = EscapeRmlText(what); for (size_t at; (at = rml.find('\n')) != std::string::npos; ) rml.replace(at, 1, "<br/>"); if (e->GetInnerRML() != rml) e->SetInnerRML(rml); }
+        };
+        const auto button = [](const std::string& id, const QString& what, bool chosen) { return ListButton(id, what, chosen, "row"); };
+        text("family_status", FamilyBoard::status(game));
+        FillList("family_list", families_.list(game, button));
+        text("family_text", families_.text(game));
+        const auto tree = families_.tree(game, button);
+        FillList("family_tree", tree);
+        if (auto* e = document_->GetElementById("family_tree")) e->SetProperty("display", tree.empty() ? "none" : "block");
+        const auto* one = game->families()->person(families_.person);
+        text("family_story", one ? one->story.join("\n") : QString());
+        if (auto* e = document_->GetElementById("family_learn")) e->SetProperty("display", families_.learns(game) ? "block" : "none");
+        text("family_children", game->families()->children ? "Children welcome ON" : "Children welcome OFF");
+    }
+
+    void FamilyAction(const std::string& id) {
+        QMetaObject::invokeMethod(this, [this, id] {
+            auto* game = worldViewActive_ && Global::eventConnector ? Global::eventConnector->game() : nullptr;
+            if (!game) return;
+            const auto said = families_.act(game, id);
+            if (id.rfind("family_see_", 0) == 0) {
+                if (auto* gnome = game->gm()->gnome(families_.person); gnome && !gnome->isOnMission()) GoTo(gnome->getPos());
+            }
+            RefreshFamilies();
+            if (!said.isEmpty()) if (auto* e = document_->GetElementById("family_status")) e->SetInnerRML(EscapeRmlText(said));
+            requestUpdate();
+        }, Qt::QueuedConnection);
     }
 
     void OpenShop(unsigned int id) {
@@ -2211,6 +2249,7 @@ public:
                         const Position at(tileId);
                         RefreshPile();
                         if (SelectedPile()) ShowTab("stock");
+                        else if (const auto here = game->gm()->gnomesAtPosition(at); !here.isEmpty() && game->families()->person(here.first()->id())) { families_.person = here.first()->id(); ShowTab("people"); }
                         else if (game->wsm()->workshopAt(at)) { ShowTab("craft"); RefreshShops(); }
                         else if (game->fm()->getFarmAtPos(at) || game->fm()->getPastureAtPos(at)) ShowTab("farm");
                     }
@@ -2226,7 +2265,7 @@ public:
                 }, Qt::QueuedConnection);
                 QObject::connect(Global::eventConnector, &EventConnector::signalEvent, this,
                                  [this](unsigned int id, const QString& title, const QString& text, bool, bool yesno) {
-                    if (yesno) Ask({id, title, text, "Welcome them", "Send them away"});
+                    if (yesno) Ask({id, title, text + (Global::eventConnector->game() ? " " + FirstSteps::supplies(Global::eventConnector->game()) : QString()), "Welcome them", "Send them away"});
                     else if (!text.isEmpty()) Global::logger().log(LogType::COLONY, text, 0);
                 }, Qt::QueuedConnection);
                 worldHudConnected_ = true;
@@ -4389,6 +4428,8 @@ void MenuEvents::ProcessEvent(Rml::Event& event) {
         window_->Answer(id == "ask_yes");
     } else if (id.rfind("step_", 0) == 0) {
         window_->StepAction(id);
+    } else if (id.rfind("family_", 0) == 0) {
+        window_->FamilyAction(id);
     } else if (id.rfind("shop_", 0) == 0) {
         window_->OpenShop(QString::fromStdString(id.substr(5)).toUInt());
     } else if (id == "squads_open") {

@@ -117,6 +117,15 @@ bool SpriteFactory::init()
 			const QString own = Global::cfg->get( "tilesheetPath" ).toString();
 			loaded = !own.isEmpty() && pm.load( own + "/" + tilesheet );
 			if ( !loaded ) loaded = pm.load( Global::cfg->get( "dataPath" ).toString() + "/tilesheet/" + tilesheet );
+			// Furniture that only this game has is in no older set of pictures.
+			if ( !loaded ) loaded = pm.load( Global::cfg->get( "dataPath" ).toString() + "/simple-tiles/" + tilesheet );
+			if ( !loaded && tilesheet == "knomira.png" )
+			{
+				qDebug() << "SpriteFactory: no pictures for the newer furniture.";
+				pm = QPixmap( 320, 36 );
+				pm.fill( Qt::transparent );
+				loaded = true;
+			}
 			if ( !loaded )
 			{
 				loaded = pm.load( tilesheet );
@@ -1575,7 +1584,7 @@ QPixmap SpriteFactory::getTintedBaseSprite( QString baseSprite, QString material
 /// @param componentsBack Back-facing layer list (bottom to top).
 /// @param isDead         True if the creature should be rendered lying down (rotated 90°).
 /// @return Pointer to the new SpriteRotations wrapping all four directional variants.
-Sprite* SpriteFactory::setCreatureSprite( const unsigned int creatureUID, QVariantList components, QVariantList componentsBack, bool isDead )
+Sprite* SpriteFactory::setCreatureSprite( const unsigned int creatureUID, QVariantList components, QVariantList componentsBack, bool isDead, double size )
 {
 	QMutexLocker ml( &m_mutex );
 	QPixmap pmfr( 32, 32 );
@@ -1630,6 +1639,16 @@ Sprite* SpriteFactory::setCreatureSprite( const unsigned int creatureUID, QVaria
 			}
 		}
 	}
+	painter.end();
+	// Children look like their parents, only smaller. They stand on the same spot.
+	const auto shrink = [size]( QPixmap& pm ) {
+		if ( size >= 1 ) return;
+		const auto small = pm.scaled( qRound( pm.width() * size ), qRound( pm.height() * size ), Qt::IgnoreAspectRatio, Qt::SmoothTransformation );
+		const int feet   = qRound( 26 * ( 1 - size ) );
+		pm.fill( Qt::transparent );
+		QPainter( &pm ).drawPixmap( ( pm.width() - small.width() ) / 2, feet, small );
+	};
+	shrink( pmfr );
 	QImage img   = pmfr.toImage();
 	QPixmap pmfl = QPixmap::fromImage( img.mirrored( true, false ) );
 
@@ -1684,6 +1703,8 @@ Sprite* SpriteFactory::setCreatureSprite( const unsigned int creatureUID, QVaria
 			}
 		}
 	}
+	painter2.end();
+	shrink( pmbr );
 	img          = pmbr.toImage();
 	QPixmap pmbl = QPixmap::fromImage( img.mirrored( true, false ) );
 

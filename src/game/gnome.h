@@ -203,6 +203,11 @@ protected:
 	BT_RESULT conditionIsFallingBack( bool halt = false );
 	BT_RESULT actionFallBack( bool halt = false );
 	friend class Medicine;
+	friend class Families;
+	BT_RESULT conditionIsBaby( bool halt = false );
+	BT_RESULT actionBeBaby( bool halt = false );
+	BT_RESULT conditionHasFamilyDuty( bool halt = false );
+	BT_RESULT actionFamilyDuty( bool halt = false );
 	friend class Packs;
 	friend class SquadTactics;
 	BT_RESULT conditionHasSquadPatient( bool halt = false );
